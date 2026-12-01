@@ -1,0 +1,74 @@
+/* Google sign-in */
+.signin-or { text-align: center; }
+.btn.google { justify-content: center; text-decoration: none; color: var(--text); }
+.gate-note { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: var(--radius); box-shadow: var(--shadow-lg); font-size: 13.5px; max-width: calc(100vw - 32px); cursor: pointer; }
+
+/* A phone: one pane at a time, full height, clear of the notch and the home bar. */
+.app.narrow { height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); box-sizing: border-box; }
+.app.narrow .sidebar { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+.app.narrow .composer-wrap { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.app.narrow .side-btn kbd, .app.narrow .kbd { display: none; }
+.app.narrow .composer textarea { font-size: 16px; } /* iOS zooms into smaller inputs */
+/* Phone sheets and touch targets are kept together in mobile.css. */
+
+/* A message found by the palette: the words, then where they were said. */
+.palette-item.hit { flex-direction: column; gap: 2px; }
+.palette-item.hit .ellipsis { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; }
+
+/* How full a thread's context is. */
+.context-meter { display: inline-flex; align-items: center; gap: 5px; }
+.context-bar { width: 32px; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.context-bar > span { display: block; height: 100%; background: var(--accent); }
+.context-meter.high .context-bar > span { background: #d97706; }
+.mcp-toggles { display: flex; flex-direction: column; gap: 4px; }
+.mcp-toggles label.check, .login-finish .decline-row { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+.login-finish { display: flex; flex-direction: column; gap: 6px; }
+.dialog.confirm { max-width: 440px; }
+.confirm-body p { margin: 0 0 10px; }
+.warn-text { color: var(--warn); }
+.project-item .pinned-mark { color: var(--muted, #7b8682); flex: none; margin-right: 4px; }
+.project-item:hover .pinned-mark { display: none; }
+
+/* Recurring work in project settings */
+.routines { display: flex; flex-direction: column; gap: 6px; }
+.routines li.paused b { opacity: 0.55; }
+.routines .row-actions { display: inline-flex; align-items: center; gap: 6px; }
+.routine-form { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+.routine-when { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.routine-form .row-actions { justify-content: flex-end; }
+.pr-failing { color: var(--danger, #c0392b); }
+.routines .btn.small { padding: 4px 10px; font-size: 12px; }
+.routines .icon-btn { width: 24px; height: 24px; }
+.pane-meta .link-btn { color: inherit; font: inherit; cursor: pointer; }
+.pane-meta a { color: inherit; }
+.two-step { display: flex; flex-direction: column; gap: 8px; }
+.two-step .qr { width: 208px; height: 208px; background: #fff; border-radius: 8px; padding: 4px; }
+.two-step .qr svg { width: 100%; height: 100%; }
+.code-input { width: 120px; letter-spacing: 2px; }
+.devices li b { font-weight: 600; }
+.diagnostics .diag-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 8px; }
+.diagnostics .diag-text { max-height: 280px; overflow: auto; font-size: 11.5px; background: var(--surface-2, var(--hover)); padding: 8px; border-radius: 6px; white-space: pre-wrap; word-break: break-all; }
+.diagnostics .diag-problems { margin: 0 0 8px; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.project-item.dragging { opacity: 0.45; }
+.project-item.drop-on { box-shadow: inset 0 2px 0 var(--accent); }
+.markup-editor { top: 16px; width: min(1100px, calc(100vw - 32px)); height: min(900px, calc(100dvh - 32px)); }
+.dialog.export-dialog, .dialog.move-thread, .dialog.digest-dialog { top: 8vh; max-height: 84dvh; }
+.markup-editor .sheet-body { display: flex; flex-direction: column; gap: 8px; flex: 1; overflow: hidden; }
+.markup-tools { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; flex: none; }
+.markup-editor .btn, .markup-tools .btn, .markup-color, .notification-settings .btn, .move-thread .btn, .export-dialog .btn { min-height: 40px; min-width: 40px; }
+.markup-tools [aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.markup-color { border: 1px solid var(--border); border-radius: 50%; width: 40px; height: 40px; }
+.markup-stage { position: relative; flex: 1; min-height: 100px; overflow: hidden; background: #737373; touch-action: none; user-select: none; }
+.markup-label { display: flex; align-items: center; gap: 8px; }
+.markup-label input { flex: 1; min-width: 0; }
+.markup-editor p { margin: 0; }
+.digest-item { display: flex; flex-direction: column; text-align: left; gap: 4px; width: 100%; min-height: 44px; padding: 8px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.move-targets { display: flex; flex-direction: column; gap: 8px; }
+.move-targets label, .move-thread label.check, .notification-settings label.check { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+/* The entire label is the tap target, including settings sections outside a dialog. */
+label.check, label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 40px; min-width: 40px; cursor: pointer; }
+.dialog label.check, .dialog label:has(> input[type="checkbox"]), .dialog label:has(> input[type="radio"]) { flex-direction: row; min-height: 40px; }
+label.check > input, label > input[type="checkbox"], label > input[type="radio"] { flex: none; }
+.move-targets > div { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.notification-settings input[type="time"] { min-height: 40px; }
+.move-thread input:not([type="checkbox"]):not([type="radio"]), .markup-label input { min-height: 40px; }

@@ -1,0 +1,41 @@
+/* Files a thread made: cards in the chat, and the viewer they open */
+.output-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 10px; }
+.msg-attachments .output-card { width: 240px; }
+.output-card { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 12px 9px 9px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); text-align: left; box-shadow: var(--shadow-sm); transition: border-color .12s, background .12s; }
+.output-card:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 40%, var(--surface)); }
+.oc-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); flex: none; }
+.viewer-head .oc-icon { width: 28px; height: 28px; border-radius: 7px; }
+.oc-body { display: flex; flex-direction: column; min-width: 0; }
+.oc-name { font-weight: 600; font-size: 13.5px; }
+.oc-sub { font-size: 12px; color: var(--muted); }
+.viewer { position: fixed; top: 12px; right: 12px; bottom: 12px; width: min(920px, calc(100vw - 24px)); display: flex; background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); z-index: 31; overflow: hidden; animation: fade .12s; }
+.viewer.with-side { left: 12px; width: auto; max-width: 1480px; margin-left: auto; }
+.viewer-side { width: clamp(300px, 34%, 440px); flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--bg); container-type: inline-size; }
+.viewer-side-head { display: flex; align-items: center; gap: 6px; height: 51px; padding: 0 14px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 13.5px; flex: none; min-width: 0; }
+.viewer-side-head .link { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--text); }
+.viewer-side .scroll-area { flex: 1; min-height: 0; }
+.viewer-side .composer-wrap { padding: 0 12px 12px; }
+.viewer-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.viewer-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 14px; border-bottom: 1px solid var(--border); flex: none; }
+.viewer-head a.btn { color: var(--text-2); text-decoration: none; }
+.viewer-title { flex: 1; min-width: 0; font-weight: 600; }
+.viewer-body { flex: 1; min-height: 0; overflow: auto; }
+.viewer-body iframe { display: block; width: 100%; height: 100%; border: none; background: #fff; }
+.viewer-body.image { display: grid; place-items: center; padding: 20px; background: var(--code-bg); }
+.viewer-body.image img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.viewer-doc { max-width: 760px; margin: 0 auto; padding: 24px 28px 48px; }
+.viewer-doc.code { max-width: none; padding: 0; }
+.viewer-doc.code .codeblock { border: none; border-radius: 0; margin: 0; }
+.viewer-empty { padding: 48px 24px; text-align: center; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.viewer-body.video { display: grid; place-items: center; background: #000; }
+.viewer-body.video video { max-width: 100%; max-height: 100%; }
+.viewer-body.audio { display: grid; place-items: center; background: var(--code-bg); }
+.viewer-audio { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(520px, 90%); color: var(--accent); }
+.viewer-audio .ellipsis { max-width: 100%; color: var(--text); font-weight: 600; }
+.viewer-audio audio { width: 100%; }
+.viewer-table { padding: 12px; }
+.viewer-table table { border-collapse: collapse; font-size: 13px; }
+.viewer-table th, .viewer-table td { padding: 6px 10px; border: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.viewer-table th { background: var(--code-bg); position: sticky; top: 0; }
+.file-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); text-decoration: none !important; }
+

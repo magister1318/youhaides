@@ -1,0 +1,25 @@
+/* Sidebar */
+.sidebar { background: var(--sidebar); display: flex; flex-direction: column; min-width: 0; padding: 10px 8px; gap: 2px; overflow: hidden; }
+.sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 10px 8px; }
+.brand { display: flex; align-items: center; gap: 8px; color: var(--brand); font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
+.brand-sub { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+.logo, .empty-mark { display: inline-block; width: 24px; height: 24px; }
+.sidebar-actions { display: flex; flex-direction: column; gap: 1px; margin-bottom: 10px; }
+.side-btn { display: flex; align-items: center; gap: 10px; width: 100%; border: none; background: none; padding: 7px 10px; border-radius: var(--radius-sm); color: var(--text-2); text-align: left; }
+.side-btn:hover { background: var(--hover); color: var(--text); }
+.side-label { font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 10px 10px 4px; }
+.projects { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.project-item { display: flex; align-items: center; border-radius: var(--radius-sm); }
+.project-item:hover { background: var(--hover); }
+.project-item.active { background: var(--active); font-weight: 600; }
+.project-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: none; background: none; padding: 7px 10px; text-align: left; }
+.project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--working); background: color-mix(in srgb, var(--working) 14%, transparent); border-radius: 99px; padding: 0 7px; }
+.hover-btn { border: none; background: none; color: var(--muted); padding: 6px 8px; border-radius: var(--radius-sm); visibility: hidden; }
+.project-item:hover .hover-btn { visibility: visible; }
+.hover-btn:hover { color: var(--danger); }
+.account { display: flex; flex-direction: column; align-items: stretch; gap: 8px; border-top: 1px solid var(--border); padding: 10px 8px 2px; margin-top: 6px; min-width: 0; }
+.account-text { min-width: 0; font-size: 13px; }
+.avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 13px; flex: none; }
+.login { display: flex; align-items: center; gap: 10px; }
+

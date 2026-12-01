@@ -1,0 +1,641 @@
+// The desktop owns the local core process and shows it in the main window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::path::BaseDirectory;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::webview::{DownloadEvent, NewWindowResponse, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Url, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_dialog::DialogExt;
+
+const UPDATE_URL: &str = "https://github.com/magister1318/youhaides/releases/latest/download/latest.json";
+
+#[derive(Default)]
+struct Core {
+    child: Mutex<Option<Child>>,
+    port: AtomicU16,
+    generation: AtomicU64,
+}
+
+fn data_dir(app: &AppHandle) -> PathBuf {
+    let dir = std::env::var_os("YOUHANESS_DATA_DIR")
+        .map(PathBuf::from)
+        .or_else(|| app.path().home_dir().ok().map(|h| h.join(".youhaness")))
+        .unwrap_or_else(|| PathBuf::from(".youhaness"));
+    std::path::absolute(&dir).unwrap_or(dir)
+}
+
+fn local_url(port: u16) -> Url {
+    Url::parse(&format!("http://127.0.0.1:{port}/")).expect("loopback URL")
+}
+
+fn start_page() -> Url {
+    let url = if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
+    Url::parse(url).expect("startup page URL")
+}
+
+fn navigate(app: &AppHandle, url: Url) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.navigate(url);
+    }
+}
+
+fn core_answers(port: u16) -> bool {
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    let timeout = Duration::from_secs(2);
+    let result = (|| -> std::io::Result<bool> {
+        let mut socket = TcpStream::connect_timeout(&address, timeout)?;
+        socket.set_read_timeout(Some(timeout))?;
+        socket.set_write_timeout(Some(timeout))?;
+        write!(socket, "GET /health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n")?;
+        let mut line = String::new();
+        BufReader::new(socket).read_line(&mut line)?;
+        Ok(line.starts_with("HTTP/1.1 204 "))
+    })();
+    result.unwrap_or(false)
+}
+
+fn open_log(app: &AppHandle) -> Option<std::fs::File> {
+    let dir = data_dir(app);
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("desktop.log");
+    // Start over once it grows past a megabyte.
+    let truncate = std::fs::metadata(&path).map(|m| m.len() > 1_000_000).unwrap_or(false);
+    let fresh = truncate || !path.exists();
+    let mut file = std::fs::OpenOptions::new().create(true).append(!truncate).write(true).truncate(truncate).open(path).ok()?;
+    // A byte-order mark so Windows tools read the Korean text as UTF-8.
+    if fresh {
+        let _ = file.write_all("\u{feff}".as_bytes());
+    }
+    Some(file)
+}
+
+fn start_core(app: &AppHandle, previous: Option<u64>) {
+    let core = app.state::<Core>();
+    let mut slot = core.child.lock().unwrap();
+    if slot.is_some() || previous.is_some_and(|id| core.generation.load(Ordering::SeqCst) != id) {
+        return;
+    }
+    let generation = core.generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let script = match app.path().resolve("resources/core.mjs", BaseDirectory::Resource) {
+        Ok(path) => path,
+        Err(error) => {
+            if let Some(mut log) = open_log(app) { let _ = writeln!(log, "Core path: {error}"); }
+            return;
+        }
+    };
+    let bundled = app.path().resolve("resources/node/node.exe", BaseDirectory::Resource).ok()
+        .filter(|path| cfg!(windows) && path.is_file());
+    let node = bundled.clone().unwrap_or_else(|| PathBuf::from("node"));
+    let mut cmd = Command::new(&node);
+    if let Some(runtime) = &bundled {
+        let mut paths = vec![runtime.parent().expect("runtime directory").to_path_buf()];
+        if let Some(current) = std::env::var_os("PATH") {
+            paths.extend(std::env::split_paths(&current));
+        }
+        if let Ok(path) = std::env::join_paths(paths) { cmd.env("PATH", path); }
+    }
+    // Pass the relative entry point so Node can resolve it from Windows resource paths.
+    let folder = script.parent().expect("resource directory").to_string_lossy();
+    cmd.current_dir(PathBuf::from(folder.trim_start_matches(r"\\?\")))
+        .arg("core.mjs")
+        .arg("--desktop")
+        .env("YOUHANESS_DATA_DIR", data_dir(app))
+        .env("YOUHANESS_NODE_SOURCE", if bundled.is_some() { "bundled" } else { "system" })
+        .env("YOUHANESS_APP_VERSION", app.package_info().version.to_string())
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let log = Arc::new(Mutex::new(open_log(app)));
+    let mut child = match cmd.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            if let Some(log) = log.lock().unwrap().as_mut() { let _ = writeln!(log, "Node를 실행하지 못했습니다: {error}"); }
+            return;
+        }
+    };
+    let pipes: [(bool, Box<dyn Read + Send>); 2] = [
+        (true, Box::new(child.stdout.take().expect("stdout pipe"))),
+        (false, Box::new(child.stderr.take().expect("stderr pipe"))),
+    ];
+    *slot = Some(child);
+    drop(slot);
+    for (stdout, pipe) in pipes {
+        let log = log.clone();
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(pipe);
+            let mut buf = Vec::new();
+            while reader.read_until(b'\n', &mut buf).map(|n| n > 0).unwrap_or(false) {
+                let line = String::from_utf8_lossy(&buf).trim_end().to_string();
+                buf.clear();
+                let core = app.state::<Core>();
+                if core.generation.load(Ordering::SeqCst) != generation { break; }
+                if !stdout || !handle_core_line(&app, &core, &line, generation) {
+                    if let Some(f) = log.lock().unwrap().as_mut() { let _ = writeln!(f, "{line}"); }
+                }
+            }
+        });
+    }
+
+    let app = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let core = app.state::<Core>();
+        let exited = {
+            let mut slot = core.child.lock().unwrap();
+            if core.generation.load(Ordering::SeqCst) != generation { return; }
+            let Some(child) = slot.as_mut() else { return; };
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    core.port.store(0, Ordering::SeqCst);
+                    *slot = None;
+                    Some(status)
+                }
+                _ => None,
+            }
+        };
+        if let Some(status) = exited {
+            navigate(&app, start_page());
+            if let Some(f) = log.lock().unwrap().as_mut() { let _ = writeln!(f, "Core exited: {status}"); }
+            std::thread::sleep(Duration::from_secs(if status.success() { 1 } else { 5 }));
+            start_core(&app, Some(generation));
+            return;
+        }
+    });
+}
+
+fn handle_core_line(app: &AppHandle, core: &Core, line: &str, generation: u64) -> bool {
+    if let Some(port) = line.strip_prefix("@@youhaness-ready ").and_then(|port| port.parse::<u16>().ok()) {
+        if port != 0 && core_answers(port) {
+            let slot = core.child.lock().unwrap();
+            if slot.is_some() && core.generation.load(Ordering::SeqCst) == generation {
+                core.port.store(port, Ordering::SeqCst);
+                drop(slot);
+                navigate(app, local_url(port));
+            }
+        }
+        return true;
+    }
+    if let Some(data) = line.strip_prefix("@@youhaness-notification ") {
+        #[derive(Deserialize)]
+        struct Notice { title: String, body: String, thread: String }
+        if let Ok(notice) = serde_json::from_str::<Notice>(data) {
+            if app.get_webview_window("main").is_some_and(|w| !w.is_focused().unwrap_or(false)) {
+                notify(app.clone(), notice.title, notice.body, notice.thread);
+            }
+        }
+        return true;
+    }
+    if let Some(count) = line.strip_prefix("@@youhaness-waiting ").and_then(|n| n.parse::<u32>().ok()) {
+        set_waiting(app.clone(), count);
+        return true;
+    }
+    if line == "@@youhaness-update" {
+        let app = app.clone();
+        std::thread::spawn(move || check_update(&app, true));
+        return true;
+    }
+    false
+}
+
+fn stop_core(app: &AppHandle) {
+    let core = app.state::<Core>();
+    let mut slot = core.child.lock().unwrap();
+    core.generation.fetch_add(1, Ordering::SeqCst);
+    core.port.store(0, Ordering::SeqCst);
+    if let Some(mut child) = slot.take() {
+        drop(child.stdin.take());
+        for _ in 0..20 {
+            if matches!(child.try_wait(), Ok(Some(_))) { return; }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+fn open_browser(url: &Url) {
+    if !matches!(url.scheme(), "http" | "https") { return; }
+    #[cfg(windows)]
+    let _ = Command::new("explorer.exe").arg(url.as_str()).spawn();
+    #[cfg(target_os = "macos")]
+    let _ = Command::new("open").arg(url.as_str()).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = Command::new("xdg-open").arg(url.as_str()).spawn();
+}
+
+/// A Windows notification from the local core. Clicking it brings Youhaness up on that thread.
+fn notify(app: AppHandle, title: String, body: String, thread: String) {
+    #[cfg(windows)]
+    {
+        use tauri_winrt_notification::Toast;
+        let id = app.config().identifier.clone();
+        let handle = app.clone();
+        let shown = Toast::new(&id)
+            .title(&title)
+            .text1(&body)
+            .on_activated(move |_| {
+                show_main(&handle);
+                if let Some(w) = handle.get_webview_window("main") {
+                    let detail = serde_json::to_string(&thread).unwrap_or_default();
+                    let _ = w.eval(format!("window.dispatchEvent(new CustomEvent('youhaness-open-thread', {{ detail: {detail} }}))"));
+                }
+                Ok(())
+            })
+            .show();
+        if let Err(e) = shown {
+            eprintln!("notification failed: {e}");
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (app, title, body, thread);
+}
+
+/// How many approvals and decisions wait for the person: on the tray's tooltip, and as a dot
+/// on the taskbar button.
+fn set_waiting(app: AppHandle, count: u32) {
+    let version = app.package_info().version.to_string();
+    if let Some(tray) = app.tray_by_id("youhaness") {
+        let tip = if count > 0 { format!("유하네스 {version} · 확인이 필요한 일 {count}개") } else { format!("유하네스 {version}") };
+        let _ = tray.set_tooltip(Some(tip));
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_overlay_icon(if count > 0 { Some(waiting_dot()) } else { None });
+    }
+}
+
+/// A small amber dot for the taskbar button.
+fn waiting_dot() -> tauri::image::Image<'static> {
+    const SIZE: u32 = 16;
+    let mut rgba = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let (dx, dy) = (x as f32 - 7.5, y as f32 - 7.5);
+            let inside = dx * dx + dy * dy <= 7.5 * 7.5;
+            rgba.extend_from_slice(if inside { &[0xE8, 0x8A, 0x1A, 0xFF] } else { &[0, 0, 0, 0] });
+        }
+    }
+    tauri::image::Image::new_owned(rgba, SIZE, SIZE)
+}
+
+// ───────────────────────────── window place ─────────────────────────────
+
+/// Where the window was and how big, so Youhaness opens there again (logical pixels).
+#[derive(Serialize, Deserialize, Clone, Copy, Default)]
+struct Place {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    maximized: bool,
+}
+
+struct LastPlace(Mutex<Option<Place>>);
+
+fn place_file(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("window.json")
+}
+
+fn read_place(app: &AppHandle) -> Option<Place> {
+    let place: Place = serde_json::from_str(&std::fs::read_to_string(place_file(app)).ok()?).ok()?;
+    (place.width >= 400.0 && place.height >= 300.0).then_some(place)
+}
+
+/// The window's place now; a maximized or minimized window keeps the size it had before.
+fn note_place(window: &tauri::Window) {
+    let Some(last) = window.try_state::<LastPlace>() else { return };
+    let mut last = last.0.lock().unwrap();
+    let maximized = window.is_maximized().unwrap_or(false);
+    if window.is_minimized().unwrap_or(false) {
+        return;
+    }
+    if maximized {
+        if let Some(p) = last.as_mut() {
+            p.maximized = true;
+        }
+        return;
+    }
+    let scale = window.scale_factor().unwrap_or(1.0);
+    if let (Ok(pos), Ok(size)) = (window.outer_position(), window.inner_size()) {
+        let (pos, size) = (pos.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
+        *last = Some(Place { x: pos.x, y: pos.y, width: size.width, height: size.height, maximized: false });
+    }
+}
+
+fn save_place(app: &AppHandle) {
+    let place = *app.state::<LastPlace>().0.lock().unwrap();
+    if let Some(place) = place {
+        let _ = std::fs::create_dir_all(data_dir(app));
+        let _ = std::fs::write(place_file(app), serde_json::to_string(&place).unwrap_or_default());
+    }
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+// ───────────────────────────── updates ─────────────────────────────
+
+#[derive(Deserialize)]
+struct Release {
+    version: String,
+    url: String,
+    sha256: String,
+}
+
+fn newer(candidate: &str, current: &str) -> bool {
+    let parse = |v: &str| v.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    parse(candidate) > parse(current)
+}
+
+fn valid_release(release: &Release) -> bool {
+    let parts: Vec<_> = release.version.split('.').collect();
+    parts.len() == 3
+        && parts.iter().all(|p| p.parse::<u64>().is_ok() && p.bytes().all(|b| b.is_ascii_digit()))
+        && release.sha256.trim().len() == 64
+        && release.sha256.trim().bytes().all(|b| b.is_ascii_hexdigit())
+        && release.url == format!(
+            "https://github.com/magister1318/youhaides/releases/download/v{0}/Youhaness-setup-{0}.exe",
+            release.version
+        )
+}
+
+fn sha256_matches(bytes: &[u8], expected: &str) -> bool {
+    let digest = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect::<String>();
+    digest.eq_ignore_ascii_case(expected.trim())
+}
+
+/// Holds the tray item that turns into "install update" once one is downloaded.
+struct UpdateItem(Mutex<Option<MenuItem<tauri::Wry>>>);
+
+fn updates_dir(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("updates")
+}
+
+/// A downloaded, checked installer newer than this app, if there is one.
+fn pending_update(app: &AppHandle) -> Option<(String, PathBuf)> {
+    let current = app.package_info().version.to_string();
+    let marker = std::fs::read_to_string(updates_dir(app).join("pending.json")).ok()?;
+    let release: Release = serde_json::from_str(&marker).ok()?;
+    if !valid_release(&release) || !newer(&release.version, &current) {
+        return None;
+    }
+    let path = updates_dir(app).join(format!("Youhaness-setup-{}.exe", release.version));
+    let bytes = std::fs::read(&path).ok()?;
+    sha256_matches(&bytes, &release.sha256).then_some((release.version, path))
+}
+
+/// Runs the installer without its window, then starts Youhaness again. The app quits so its files can be replaced.
+fn install_update(app: &AppHandle, installer: &PathBuf) {
+    stop_core(app);
+    let exe = std::env::current_exe().unwrap_or_default();
+    #[cfg(windows)]
+    let started = {
+        use std::os::windows::process::CommandExt;
+        let line = format!("start \"\" /wait \"{}\" /S & start \"\" \"{}\"", installer.display(), exe.display());
+        Command::new("cmd").arg("/C").raw_arg(line).creation_flags(0x0800_0000).spawn()
+    };
+    #[cfg(not(windows))]
+    let started = Command::new("open").arg(installer).spawn();
+    let _ = exe;
+    match started {
+        Ok(_) => app.exit(0),
+        Err(e) => {
+            app.dialog().message(format!("업데이트를 설치하지 못했습니다: {e}")).title("유하네스").blocking_show();
+            start_core(app, None);
+        }
+    }
+}
+
+/// Looks for a new version in GitHub Releases and downloads it in the background. It is installed,
+/// without asking, the next time Youhaness starts; the tray offers to do it right away.
+/// `asked` is true when the person chose the tray item, so the outcome is said out loud.
+fn check_update(app: &AppHandle, asked: bool) {
+    if let Some((version, path)) = pending_update(app) {
+        if asked {
+            install_update(app, &path);
+        } else {
+            offer_update(app, &version);
+        }
+        return;
+    }
+    let current = app.package_info().version.to_string();
+    let say = |text: String| {
+        if asked {
+            app.dialog().message(text).title("유하네스").blocking_show();
+        }
+    };
+    let release: Release = match ureq::get(UPDATE_URL).call().map_err(|e| e.to_string()).and_then(|mut r| r.body_mut().read_json().map_err(|e| e.to_string())) {
+        Ok(r) => r,
+        Err(e) => return say(format!("업데이트를 확인하지 못했습니다: {e}")),
+    };
+    if !valid_release(&release) {
+        return say("업데이트 정보가 올바르지 않습니다.".into());
+    }
+    if !newer(&release.version, &current) {
+        return say(format!("최신 버전입니다 ({current})."));
+    }
+    let downloaded = (|| -> Result<PathBuf, String> {
+        let mut res = ureq::get(&release.url).call().map_err(|e| e.to_string())?;
+        let bytes = res.body_mut().with_config().limit(200 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())?;
+        if !sha256_matches(&bytes, &release.sha256) {
+            return Err("받은 파일이 손상되었습니다. 나중에 다시 해 주세요.".into());
+        }
+        let dir = updates_dir(app);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let path = dir.join(format!("Youhaness-setup-{}.exe", release.version));
+        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+        let marker = serde_json::json!({ "version": release.version, "url": release.url, "sha256": release.sha256 });
+        std::fs::write(dir.join("pending.json"), marker.to_string()).map_err(|e| e.to_string())?;
+        Ok(path)
+    })();
+    match downloaded {
+        Ok(path) if asked => install_update(app, &path),
+        Ok(_) => offer_update(app, &release.version),
+        Err(e) => say(e),
+    }
+}
+
+fn offer_update(app: &AppHandle, version: &str) {
+    if let Some(item) = app.state::<UpdateItem>().0.lock().unwrap().as_ref() {
+        let _ = item.set_text(format!("업데이트 {version} 설치 (다시 시작)"));
+    }
+}
+
+/// A download from the app asks where to save it, starting from the folder and name the
+/// webview suggested; cancelling the dialog cancels the download.
+fn ask_where_to_save(_webview: tauri::Webview, event: DownloadEvent<'_>) -> bool {
+    match event {
+        DownloadEvent::Requested { destination, .. } => {
+            let mut dialog = rfd::FileDialog::new().set_title("저장할 위치 선택");
+            if let Some(dir) = destination.parent() {
+                dialog = dialog.set_directory(dir);
+            }
+            if let Some(name) = destination.file_name() {
+                dialog = dialog.set_file_name(name.to_string_lossy());
+            }
+            match dialog.save_file() {
+                Some(path) => {
+                    *destination = path;
+                    true
+                }
+                None => false,
+            }
+        }
+        _ => true,
+    }
+}
+
+fn follow_title(window: tauri::WebviewWindow, title: String) {
+    if !title.trim().is_empty() {
+        let _ = window.set_title(&title);
+    }
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_dialog::init())
+        .manage(UpdateItem(Mutex::new(None)))
+        .manage(Core::default())
+        .setup(|app| {
+            let handle = app.handle();
+            let mut config = app.config().app.windows.iter().find(|w| w.label == "main").expect("main window config").clone();
+            // Open where the window was last time.
+            let place = read_place(handle);
+            if let Some(p) = place {
+                config.width = p.width;
+                config.height = p.height;
+                config.x = Some(p.x);
+                config.y = Some(p.y);
+                config.maximized = p.maximized;
+            }
+            app.manage(LastPlace(Mutex::new(place)));
+            let navigation = handle.clone();
+            WebviewWindowBuilder::from_config(handle, &config)?
+                .on_navigation(move |url| {
+                    let port = navigation.state::<Core>().port.load(Ordering::SeqCst);
+                    let startup = start_page();
+                    let is_startup = url.scheme() == startup.scheme()
+                        && url.host_str() == startup.host_str()
+                        && url.port() == startup.port()
+                        && matches!(url.path(), "/" | "/index.html");
+                    is_startup || (port != 0 && url.origin() == local_url(port).origin())
+                })
+                .on_new_window(|url, _| {
+                    open_browser(&url);
+                    NewWindowResponse::Deny
+                })
+                .initialization_script("if (location.protocol === 'http:' && location.hostname === '127.0.0.1') window.__YOUHANESS_DESKTOP__ = true;")
+                .on_download(ask_where_to_save)
+                .on_document_title_changed(follow_title)
+                .build()?;
+            // A screen that is gone since: back to the middle of this one.
+            if let Some(w) = handle.get_webview_window("main") {
+                if place.is_some() && !matches!(w.current_monitor(), Ok(Some(_))) {
+                    let _ = w.center();
+                }
+            }
+            let open = MenuItem::with_id(handle, "open", "유하네스 열기", true, None::<&str>)?;
+            let autostart_on = handle.autolaunch().is_enabled().unwrap_or(false);
+            let autostart = CheckMenuItem::with_id(handle, "autostart", "로그인할 때 실행", true, autostart_on, None::<&str>)?;
+            let update = MenuItem::with_id(handle, "update", "업데이트 확인", true, None::<&str>)?;
+            let quit = MenuItem::with_id(handle, "quit", "종료", true, None::<&str>)?;
+            let sep = PredefinedMenuItem::separator(handle)?;
+            let menu = Menu::with_items(handle, &[&open, &autostart, &update, &sep, &quit])?;
+            let autostart_item = autostart.clone();
+            *app.state::<UpdateItem>().0.lock().unwrap() = Some(update.clone());
+            TrayIconBuilder::with_id("youhaness")
+                .icon(app.default_window_icon().cloned().expect("app icon"))
+                .tooltip(format!("유하네스 {}", app.package_info().version))
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(move |app, event| match event.id.as_ref() {
+                    "open" => show_main(app),
+                    "autostart" => {
+                        let launcher = app.autolaunch();
+                        let on = launcher.is_enabled().unwrap_or(false);
+                        let _ = if on { launcher.disable() } else { launcher.enable() };
+                        let _ = autostart_item.set_checked(launcher.is_enabled().unwrap_or(false));
+                    }
+                    "update" => {
+                        let app = app.clone();
+                        std::thread::spawn(move || check_update(&app, true));
+                    }
+                    "quit" => {
+                        stop_core(app);
+                        // A downloaded update goes in quietly as Youhaness closes.
+                        if let Some((_, installer)) = pending_update(app) {
+                            #[cfg(windows)]
+                            {
+                                use std::os::windows::process::CommandExt;
+                                let _ = Command::new(&installer).arg("/S").creation_flags(0x0800_0000).spawn();
+                            }
+                            let _ = installer;
+                        }
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                        show_main(tray.app_handle());
+                    }
+                })
+                .build(app)?;
+            // An update downloaded last time goes in now, before anything starts.
+            if let Some((_, installer)) = pending_update(handle) {
+                install_update(handle, &installer);
+                return Ok(());
+            }
+            start_core(handle, None);
+            let h = handle.clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(15));
+                check_update(&h, false);
+                std::thread::sleep(Duration::from_secs(6 * 3600));
+            });
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the window keeps Youhaness (and this PC's connection) running in the tray.
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    note_place(window);
+                    save_place(window.app_handle());
+                    let _ = window.hide();
+                }
+                WindowEvent::Moved(_) | WindowEvent::Resized(_) => note_place(window),
+                _ => {}
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building Youhaness")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                save_place(app);
+                stop_core(app);
+            }
+        });
+}

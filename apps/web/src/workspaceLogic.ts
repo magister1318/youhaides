@@ -1,0 +1,65 @@
+import type { PendingInput, SavedPrompt, Snapshot, Thread } from "../../../packages/core/src/types.ts";
+
+export function filterPrompts(prompts: readonly SavedPrompt[], projectId: string, query: string): SavedPrompt[] {
+  const q = query.trim().toLocaleLowerCase();
+  return prompts.filter((p) => (!p.projectId || p.projectId === projectId) && `${p.title}\n${p.body}`.toLocaleLowerCase().includes(q)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+}
+
+export function insertPrompt(text: string, body: string, start: number, end = start) {
+  return { text: text.slice(0, start) + body + text.slice(end), cursor: start + body.length };
+}
+
+export function opensPromptPicker(previous: string, next: string, prompts: readonly SavedPrompt[], projectId: string): boolean {
+  return previous === "" && next === "/" && filterPrompts(prompts, projectId, "").length > 0;
+}
+
+export function queuedInputPreview(input: PendingInput): string {
+  return input.userText ?? input.text.replace(/^<message[^>]*>\n?|\n?<\/message>$/g, "");
+}
+
+export function sortThreads(a: Thread, b: Thread): number {
+  return Number(!!b.pinnedAt) - Number(!!a.pinnedAt) || (a.pinnedAt && b.pinnedAt ? a.pinnedAt - b.pinnedAt : b.updatedAt - a.updatedAt);
+}
+
+export const BOARD_GROUPS = ["승인 대기", "작업 중", "검토 대기", "대기", "최근 완료"] as const;
+export type BoardGroup = typeof BOARD_GROUPS[number];
+export function boardGroup(s: Snapshot, t: Thread, now: number): BoardGroup | null {
+  if (t.archived || t.kind === "coordinator" || s.projects.some((p) => p.coordinatorThreadId === t.id)) return null;
+  if (s.approvals.some((a) => a.threadId === t.id) || s.decisions.some((d) => d.threadId === t.id && d.chosen === null && !d.answer && !d.withdrawn)) return "승인 대기";
+  const project = s.projects.find((p) => p.id === t.projectId);
+  const runnerId = t.runnerId ?? project?.runnerId;
+  const online = runnerId ? s.runners.some((r) => r.id === runnerId && r.online) : s.runners.some((r) => r.online);
+  if (t.pendingInputs?.length && (!online || !t.activeTurnId)) return "대기";
+  if (t.state === "working" || t.activeTurnId) return "작업 중";
+  if (t.state === "review" || t.state === "failed") return "검토 대기";
+  // Codex also returns a completed conversation to idle without an explicit done tool call.
+  if ((t.state === "done" || (t.state === "idle" && latestReply(s, t.id))) && now - (t.stateSince ?? t.updatedAt) <= 86400_000) return "최근 완료";
+  if (t.pendingInputs?.length) return "대기";
+  return null;
+}
+
+export function latestReply(s: Snapshot, threadId: string): string {
+  const replies = s.messages.filter((m) => m.threadId === threadId && (m.author === "agent" || m.author === "coordinator") && !m.activity).sort((a, b) => b.ts - a.ts);
+  for (const reply of replies) {
+    const text = replyPreview(reply.text);
+    if (text) return text;
+  }
+  return "";
+}
+
+/** Board snippets contain readable prose, never transport metadata or Markdown controls. */
+export function replyPreview(text: string): string {
+  return text
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<(decision|wake|pr-event|system-reminder|internal)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/^\s*::[a-z][\w-]*(?:\[[^\n]*\])?(?:\{[^\n]*\})?\s*$/gim, "")
+    .replace(/^\s*(?:`{3,}|~{3,})[^\n]*$/gm, "")
+    .replace(/!\[([^\]]*)\]\([^)]*\)|\[([^\]]+)\]\([^)]*\)/g, "$1$2")
+    .replace(/^\s*\[[^\]]+\]:\s+\S+.*$/gm, "")
+    .replace(/^\s*(?:[-*_]\s*){3,}$/gm, "")
+    .replace(/^\s*(?:#{1,6}\s+|>\s*|[-+*]\s+(?:\[[ xX]\]\s*)?|\d+[.)]\s+)/gm, "")
+    .replace(/\\([\\`*_{}\[\]()#+.!>~-])/g, "$1")
+    .replace(/[*_`~]/g, "")
+    .split(/\r?\n/).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean).at(-1) ?? "";
+}

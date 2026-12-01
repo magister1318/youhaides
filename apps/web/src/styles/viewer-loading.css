@@ -1,0 +1,28 @@
+/* Loading a whole file into the viewer, and downloads. */
+.viewer-loading { height: 100%; min-height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; }
+.load-bar, .download-bar { width: min(360px, 80%); height: 6px; border-radius: 6px; background: var(--border); overflow: hidden; }
+.load-bar > span, .download-bar > span { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 6px; transition: width .15s; }
+.load-bar > span.indeterminate, .download-bar > span.indeterminate { width: 35% !important; animation: slide 1.1s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+.viewer-note { padding: 8px 14px; background: var(--code-bg); border-bottom: 1px solid var(--border); flex: none; }
+.btn.downloading { position: relative; overflow: hidden; min-width: 78px; justify-content: center; font-variant-numeric: tabular-nums; }
+.btn.downloading .btn-bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); transition: width .15s; }
+.downloads { position: fixed; right: 16px; bottom: 16px; z-index: 45; display: flex; flex-direction: column; gap: 8px; width: min(340px, calc(100vw - 32px)); }
+.download { display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 12px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-lg); animation: fade .12s; }
+.download-icon { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+.download.error .download-icon { background: none; color: var(--danger); }
+.download.error .download-bar > span { background: var(--danger); }
+.download-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.download-body .download-bar { width: 100%; }
+.download-name { font-weight: 600; font-size: 13px; }
+.download .small { font-variant-numeric: tabular-nums; }
+.settings-section { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.settings-section p { margin: 0; line-height: 1.55; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.viewer-body.video { position: relative; }
+.viewer-body.video .viewer-loading, .viewer-body.video .viewer-loading .muted { color: #c9d1cd; }
+.viewer-body.video .viewer-loading .load-bar { background: rgb(255 255 255 / 18%); }
+.viewer-body.video .viewer-note { position: absolute; top: 0; left: 0; right: 0; }
+.viewer-body.video .viewer-empty { color: #c9d1cd; }
+.viewer-body.video .viewer-loading .btn { color: var(--text); }
+

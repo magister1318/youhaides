@@ -1,0 +1,4 @@
+core.mjs
+web/
+node/*
+!node/.gitignore

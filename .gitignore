@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.youhaness/
+.cache/
+target/
+*.log
+*.tsbuildinfo
+coverage/
+packages/core/src/codex/generated/
+.DS_Store

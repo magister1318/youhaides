@@ -1,0 +1,12 @@
+/* Attachments */
+.composer.dragging { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.attach-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.attach-chip { position: relative; display: flex; align-items: center; gap: 6px; height: 52px; max-width: 200px; padding: 0 26px 0 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); font-size: 12.5px; color: var(--text-2); }
+.attach-chip img { height: 50px; width: auto; max-width: 120px; margin-left: -9px; border-radius: 5px 0 0 5px; object-fit: cover; }
+.attach-chip.image-attachment { height: auto; max-width: 280px; padding: 0; }
+.attach-chip.image-attachment img { width: clamp(120px, 28vw, 220px); height: 120px; max-width: 100%; margin: 0; border-radius: 5px; }
+.attach-chip button { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 18px; height: 18px; border: none; border-radius: 50%; background: var(--hover); color: var(--text-2); padding: 0; }
+.msg-attachments { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 6px; max-width: 85%; }
+.msg-attachments img { width: clamp(120px, 28vw, 280px); height: clamp(120px, 22vw, 220px); object-fit: cover; border-radius: var(--radius); border: 1px solid var(--border); display: block; }
+.attachment-img { border: none; background: none; padding: 0; border-radius: var(--radius); }
+

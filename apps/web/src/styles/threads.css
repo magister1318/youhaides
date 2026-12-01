@@ -1,0 +1,28 @@
+/* Right pane */
+.pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--sidebar); }
+.thread-pane { background: var(--bg); }
+.pane-head { display: flex; align-items: center; gap: 4px; min-height: 50px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); flex: none; }
+.pane-head h2 { font-size: 14.5px; font-weight: 600; margin: 0 6px 0 0; }
+.pane-title { flex: 1; min-width: 0; }
+.pane-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-meta { display: flex; align-items: center; gap: 10px; margin-top: 3px; flex-wrap: wrap; }
+.pane-meta .small { display: inline-flex; align-items: center; gap: 4px; }
+.pane-body { flex: 1; overflow-y: auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; }
+.list-thread { display: flex; flex-direction: column; gap: 3px; width: 100%; border: none; background: none; border-radius: var(--radius-sm); padding: 9px 10px; text-align: left; }
+.list-thread:hover { background: var(--hover); }
+.lt-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lt-title { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt-sub { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-left: 15px; font-size: 12.5px; color: var(--muted); }
+.lt-sub > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.steps { border-bottom: 1px solid var(--border); padding: 4px 8px 8px; flex: none; max-height: 40%; overflow-y: auto; }
+.steps-head { display: flex; align-items: center; gap: 8px; width: 100%; border: none; background: none; padding: 6px 8px; border-radius: var(--radius-sm); font-weight: 600; font-size: 13px; text-align: left; }
+.steps-head > span:first-child { flex: 1; }
+.steps-head:hover { background: var(--hover); }
+.steps-list { list-style: none; margin: 2px 0 0; padding: 0 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.steps-list li { display: flex; gap: 8px; align-items: baseline; color: var(--text-2); }
+.steps-list li.done { color: var(--muted); }
+.steps-list li.doing { color: var(--text); font-weight: 500; }
+.step-mark { width: 14px; flex: none; text-align: center; color: var(--accent); }
+.thread-pane .messages { padding: 12px 16px 20px; }
+.thread-pane .composer-wrap { padding: 0 12px 12px; }
+
