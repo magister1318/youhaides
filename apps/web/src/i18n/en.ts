@@ -778,7 +778,7 @@ export const en = {
   "phone.direct_connected": "Connected directly",
   "phone.slow_details": "On this network, the phone reaches your PC through GitHub because a direct connection is unavailable.",
   "phone.slow_last_update": "Last updated {seconds}s ago",
-  "phone.slow_retry": "A direct connection is retried every 2 minutes.",
+  "phone.slow_retry": "If the first direct attempt fails, we retry after about 30 seconds, then every 2 minutes.",
   "phone.slow_budget": "Updates are batched every 10 seconds as the GitHub write limit approaches.",
   "phone.ios_pair_again": "Open Youhaness from your home screen and scan the PC’s QR code once more.",
   "phone.standalone_active": "Youhaness is connected in your home screen app.",

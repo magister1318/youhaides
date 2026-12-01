@@ -778,7 +778,7 @@ export const ko = {
   "phone.direct_connected": "직접 연결됨",
   "phone.slow_details": "이 네트워크에서는 PC에 바로 연결할 수 없어 GitHub를 거쳐 주고받아요",
   "phone.slow_last_update": "마지막 업데이트 {seconds}초 전",
-  "phone.slow_retry": "2분마다 바로 연결을 다시 시도해요",
+  "phone.slow_retry": "첫 시도가 실패하면 약 30초 후 다시 시도하고, 이후에는 2분마다 시도해요.",
   "phone.slow_budget": "GitHub 쓰기 한도에 가까워져 업데이트를 10초 간격으로 모아 보내요.",
   "phone.ios_pair_again": "홈 화면에서 유하네스를 연 뒤 PC의 QR을 한 번 더 스캔하세요.",
   "phone.standalone_active": "홈 화면 앱에서 연결하고 있어요.",

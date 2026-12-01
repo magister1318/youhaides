@@ -5,6 +5,8 @@ export const STUN = ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3
 export const CHUNK_BYTES = 12 * 1024;
 export const SLOW_LIMIT = 512 * 1024;
 export const MAX_SIGNAL_AGE = 120_000;
+export const DIRECT_ANSWER_WAIT_MS = 45_000;
+export const DIRECT_ICE_MS = 30_000;
 
 export interface Pairing {
   v: 1;
@@ -19,6 +21,11 @@ export interface Pairing {
 
 export type Connection = "direct" | "slow";
 export type Result = "direct-host" | "direct-srflx" | "direct-ipv6" | "direct-mapped" | "slow" | "failed";
+export interface DirectAttempt {
+  mappedCandidate: boolean;
+  answerReceivedMs?: number;
+  pcIce: { state: string; ms: number }[];
+}
 export interface Attempt {
   at: number;
   deviceId: string;
@@ -30,12 +37,14 @@ export interface Attempt {
   local?: string;
   remote?: string;
   network?: string;
+  directAttempts?: DirectAttempt[];
 }
 
 export type Frame =
   | { t: "hello"; proto: number; version: string; vapid?: string }
   | { t: "visibility"; visible: boolean }
   | { t: "screen"; firstScreenMs: number; directMs?: number; remote?: { address: string; port: number } }
+  | { t: "answer-received"; offerId: string; ms: number }
   | { t: "retired" }
   | { t: "ping" | "pong"; stamp: number }
   | { t: "push"; subscription: unknown }

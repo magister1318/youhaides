@@ -3,7 +3,7 @@ import { FrameWriter, parseFrame, sendWs, WsReader, type SendFrame } from "../..
 import { phoneInstall } from "../../../../packages/core/src/phone/install.ts";
 import { Mailbox, SlowQueue } from "../../../../packages/core/src/phone/mailbox.ts";
 import { branchFor, combineSignals, PHONE_PROTO, randomId, STUN, validToken, wait, type Answer, type Connection, type Frame, type Offer } from "../../../../packages/core/src/phone/protocol.ts";
-import { ParallelConnection, rememberDirect, selectedRemoteCandidate } from "./connection.ts";
+import { DirectAttemptWindow, directRetryDelay, ParallelConnection, rememberDirect, selectedRemoteCandidate } from "./connection.ts";
 import { installed } from "./push.ts";
 import { browserInstallId, savePhone, type SavedPair } from "./storage.ts";
 
@@ -14,7 +14,7 @@ type NetworkInformation = EventTarget & { effectiveType?: string; type?: string 
 type Candidate = { pc: RTCPeerConnection; send: SendFrame; stop: AbortController; reader: WsReader; hello: boolean; network: string;
   routerCandidate?: boolean };
 const DIRECT_MS = 20_000;
-const RETRY_MS = 120_000;
+const PRESENCE_MS = 120_000;
 const slowReplyTypes = new Set(["history", "fileHistory", "projectCreated", "moveInfo", "review", "library", "diagnostics", "searchResults", "memory",
   "notice", "folders", "folderPicked", "mcp", "mcpLogin", "sendFailed", "error"]);
 let active: PhoneLink | undefined;
@@ -45,8 +45,9 @@ export class PhoneLink {
   private direct?: Candidate;
   private candidate?: Candidate;
   private attempt?: AbortController;
+  private directFailures = 0;
   private etag?: string;
-  private pendingAnswer?: { id: string; found?: Answer; bootstrap?: boolean };
+  private pendingAnswer?: { id: string; found?: { value: Answer; at: number; ms: number }; bootstrap?: boolean };
   private setup?: Offer;
   private slowEnabled = false;
   private legacyStarted = false;
@@ -248,6 +249,7 @@ export class PhoneLink {
     this.lastSlowCommand = 0;
     this.slowDrainUntil = 0;
     this.lastSlowUpdate = 0;
+    this.directFailures = 0;
     this.budgetLimited = false;
     this.etag = undefined;
     clearTimeout(this.flushTimer);
@@ -271,7 +273,7 @@ export class PhoneLink {
       await boot;
       if (this.state === "looking") this.status("connecting");
       const deadline = this.started + 22_000;
-      while (!this.ready && this.slowEnabled && Date.now() < deadline) await wait(50, this.abort.signal);
+      while (!this.ready && this.slowEnabled && (Date.now() < deadline || this.attempt)) await wait(50, this.abort.signal);
       if (!this.ready && (this.state === "looking" || this.state === "connecting")) this.goOffline(false);
     } catch (error) {
       if (!this.ready && !this.abort.signal.aborted) {
@@ -285,7 +287,6 @@ export class PhoneLink {
   private async tryDirect(boot?: Promise<string>) {
     const setup = this.setup;
     if (!setup || this.attempt || this.abort.signal.aborted || this.direct) return;
-    this.nextDirect = Date.now() + RETRY_MS;
     const attempt = new AbortController();
     this.attempt = attempt;
     const signal = combineSignals(attempt.signal, this.abort.signal);
@@ -307,10 +308,7 @@ export class PhoneLink {
       const writer = new FrameWriter((raw) => channel.send(raw), () => channel.bufferedAmount, stop.signal);
       const current: Candidate = { pc, stop, send: writer.send, reader: new WsReader(), hello: false, network };
       candidate = this.candidate = current;
-      const fail = () => {
-        stop.abort();
-        if (this.direct === current) this.lostDirect();
-      };
+      const fail = () => { if (this.direct === current) this.lostDirect(); };
       channel.addEventListener("close", fail);
       channel.addEventListener("error", fail);
       pc.addEventListener("connectionstatechange", () => {
@@ -327,21 +325,26 @@ export class PhoneLink {
       if (pc.iceGatheringState !== "complete") await wait(3000, combineSignals(signal, gathered.signal)).catch(() => {});
       await boot;
       signal.throwIfAborted();
+      const timing = new DirectAttemptWindow(performance.now());
       await this.mailbox.write("offer", { ...setup, network, sdp: pc.localDescription?.sdp ?? "" }, (id) => {
         this.pendingAnswer = answering = { id };
+        this.etag = undefined;
         this.pollWake?.();
       });
-      const deadline = Date.now() + DIRECT_MS;
-      const keepTrying = () => Date.now() < deadline && !stop.signal.aborted && this.slowEnabled;
+      const keepTrying = () => timing.active(performance.now()) && !signal.aborted && !stop.signal.aborted && this.slowEnabled;
       while (!answering?.found && keepTrying()) await wait(50, signal);
-      const answer = answering?.found;
-      if (!answer?.sdp || answer.sdp.length >= 100_000 || !keepTrying()) return;
+      const receipt = answering?.found;
+      if (!receipt) return;
+      timing.answerReceived(receipt.at);
+      const answer = receipt.value;
+      if (!answer.sdp || answer.sdp.length >= 100_000 || !keepTrying()) return;
       if (answer.proto !== PHONE_PROTO) return;
       candidate.routerCandidate = /^a=candidate:youhaness 1 UDP /im.test(answer.sdp);
       await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
       while (channel.readyState !== "open" && keepTrying()) await wait(50, signal);
       if (!keepTrying()) return;
       await this.hello(current.send);
+      await current.send({ t: "answer-received", offerId: answer.offerId, ms: receipt.ms });
       // Drain commands already sent via GitHub before asking the direct bridge for its snapshot.
       while ((!current.hello || (answer.parallel && this.lastSlowCommand > this.queue.acknowledged) || this.sendingApp || this.race.waitingForSlow)
         && keepTrying()) await wait(50, signal);
@@ -361,8 +364,10 @@ export class PhoneLink {
         candidate.stop.abort();
         candidate.pc.close();
       }
-      if ((!candidate || this.direct !== candidate) && attempted && !signal.aborted) this.recordDirect(network, false);
-      if (!signal.aborted) this.nextDirect = Date.now() + RETRY_MS;
+      if ((!candidate || this.direct !== candidate) && attempted && !signal.aborted) {
+        this.recordDirect(network, false);
+        this.nextDirect = Date.now() + directRetryDelay(++this.directFailures);
+      }
       if (this.pendingAnswer === answering) this.pendingAnswer = undefined;
       if (this.candidate === candidate) this.candidate = undefined;
       this.attempt = undefined;
@@ -498,14 +503,14 @@ export class PhoneLink {
           this.ping();
         }
         if (this.slowEnabled && !this.direct &&
-          ((this.ready && this.visible && Date.now() - this.presence > RETRY_MS) || !this.presence)) await this.writePresence();
+          ((this.ready && this.visible && Date.now() - this.presence > PRESENCE_MS) || !this.presence)) await this.writePresence();
         if (this.state === "slow" && Date.now() - this.lastDown > 100_000) this.goOffline(true);
         if (this.pendingAnswer || this.slowEnabled) await this.readPc();
         if (this.direct && this.visible && Date.now() - this.presence > 20_000) {
           await this.send({ t: "visibility", visible: true });
           this.presence = Date.now();
         }
-        if (this.visible && this.ready && Date.now() - (this.pair.collected ?? 0) > 3_600_000) {
+        if (this.visible && this.ready && !this.attempt && Date.now() - (this.pair.collected ?? 0) > 3_600_000) {
           this.pair.collected = Date.now();
           this.save();
           await this.mailbox.idle();
@@ -533,13 +538,15 @@ export class PhoneLink {
     if (!head) return;
     const current = () => queue === this.queue && !this.abort.signal.aborted;
     const readAnswer = async () => {
-      if (!pending) return;
+      if (!pending || pending.found) return;
       const answer = await this.mailbox.read("answer", head);
       if (!answer || !current() || this.pendingAnswer !== pending || answer.value.offerId !== pending.id) return;
-      pending.found = answer.value;
+      const ms = this.race.elapsed();
+      pending.found = { value: answer.value, at: performance.now(), ms };
       this.mailbox.accept(answer);
       this.save();
       if (pending.bootstrap) this.pendingAnswer = undefined;
+      else if (this.slowEnabled) void this.sendSlow({ t: "answer-received", offerId: pending.id, ms }).catch(() => {});
       if (!answer.value.parallel && !this.legacyStarted && this.acceptVersion(answer.value)) {
         this.legacyStarted = true;
         await this.hello(this.sendSlow);
@@ -564,7 +571,7 @@ export class PhoneLink {
       this.save();
     };
     await Promise.all([readAnswer(), readDown()]);
-    if (current()) this.etag = changed.etag;
+    if (current() && this.pendingAnswer === pending) this.etag = changed.etag;
   }
 
   private readonly sendSlow: SendFrame = async (frame) => {

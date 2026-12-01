@@ -1,6 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ParallelConnection, rememberDirect, selectedRemoteCandidate } from "../src/phone/connection.ts";
+import { DirectAttemptWindow, directRetryDelay, ParallelConnection, rememberDirect, selectedRemoteCandidate } from "../src/phone/connection.ts";
+
+test("a late first answer gets a full 30 seconds even after the slow workspace opens", () => {
+  let elapsed = 8_000;
+  const race = new ParallelConnection(() => elapsed, false);
+  const timing = new DirectAttemptWindow(3_000);
+  race.snapshot("slow");
+  assert.equal(timing.active(33_000), true);
+  assert.equal(timing.active(48_000), false);
+  timing.answerReceived(33_000);
+  assert.equal(timing.active(62_999), true);
+  assert.equal(timing.active(63_000), false);
+  elapsed = 62_999;
+  race.snapshot("direct");
+  assert.deepEqual([race.firstScreenMs, race.directMs], [8_000, 62_999]);
+});
+
+test("only the first failed attempt gets a 30-second retry", () => {
+  assert.deepEqual([1, 2, 3].map(directRetryDelay), [30_000, 120_000, 120_000]);
+});
 
 test("screen reporting reads the remote UDP address from the selected ICE pair", async () => {
   const stats = new Map([

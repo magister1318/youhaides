@@ -45,6 +45,7 @@ export class TunnelBridge {
     orch: Orchestrator; port: number; token: string; send: SendFrame; slow: boolean; version: string; vapid?: string;
     onVisible: (visible: boolean) => void; onPush: (subscription: unknown) => void;
     onScreen?: (frame: Extract<Frame, { t: "screen" }>) => void;
+    onAnswerReceived?: (frame: Extract<Frame, { t: "answer-received" }>) => void;
     resumeThreads?: () => ReadonlySet<string> | undefined;
   }) {}
 
@@ -63,6 +64,7 @@ export class TunnelBridge {
     }
     if (!this.upToDate) return;
     if (frame.t === "screen") return this.options.onScreen?.(frame);
+    if (frame.t === "answer-received") return this.options.onAnswerReceived?.(frame);
     if (frame.t === "ping" && !this.options.slow) { this.post({ t: "pong", stamp: frame.stamp }); return; }
     if (frame.t === "visibility") return this.options.onVisible(frame.visible === true);
     if (frame.t === "push") return this.options.onPush(frame.subscription);
@@ -223,7 +225,7 @@ export class TunnelBridge {
 }
 
 export async function answerRtc(sdp: string, onChannel: (channel: DataChannel, peer: PeerConnection) => void, signal: AbortSignal,
-  options: { localTest?: boolean; port?: number } = {}) {
+  options: { localTest?: boolean; port?: number; onIceState?: (state: string) => void } = {}) {
   const native = await rtcNative();
   signal.throwIfAborted();
   const peer = new native.PeerConnection("Youhaness", {
@@ -234,6 +236,10 @@ export async function answerRtc(sdp: string, onChannel: (channel: DataChannel, p
   signal.addEventListener("abort", close, { once: true });
   try {
     const gathering = new AbortController();
+    if (options.onIceState) {
+      options.onIceState(peer.iceState());
+      peer.onIceStateChange(options.onIceState);
+    }
     peer.onGatheringStateChange((state) => { if (state === "complete") gathering.abort(); });
     peer.onDataChannel((channel) => {
       if (channel.getLabel() !== "app" || signal.aborted) channel.close();

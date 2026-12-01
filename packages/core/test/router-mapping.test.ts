@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { test } from "node:test";
 import { answerRtc } from "../src/phone/bridge.ts";
 import { IcePort, rtcNative } from "../src/phone/ice-port.ts";
-import { injectMappedCandidate, sameEndpoint } from "../src/phone/mapped-candidate.ts";
+import { directResult, injectMappedCandidate, sameEndpoint } from "../src/phone/mapped-candidate.ts";
 import { discoverIgd, externalAddress, LEASE_SECONDS, mapIgd, soapRequest, ssdpLocation, type RouterLease } from "../src/phone/router-igd.ts";
 import { RouterMapping } from "../src/phone/router-mapping.ts";
 import { mapNatPmp, mapPcp } from "../src/phone/router-pmp.ts";
@@ -66,6 +66,25 @@ test("SDP adds one public UDP ICE candidate before the data section's end marker
   }
   assert.equal(sameEndpoint(endpoint, { ...endpoint }), true);
   assert.equal(sameEndpoint(endpoint, { ...endpoint, port: internal }), false);
+});
+
+test("an active mapped host port classifies public reflexive peers without losing endpoint checks", () => {
+  const mapping = { address: fixtureExternal, port: 52345, internalPort: 51234 };
+  const local = { address: "192.168.0.32", type: "host", port: mapping.internalPort };
+  const remote = { address: "203.0.113.24", type: "prflx", port: 54001 };
+  const classify = (l = local, r = remote) => directResult({ local: l, remote: r }, undefined, undefined, mapping);
+  assert.equal(classify(), "direct-mapped");
+  assert.equal(classify(local, { ...remote, type: "srflx" }), "direct-mapped");
+  assert.equal(classify({ ...local, port: mapping.port }), "direct-srflx");
+  assert.equal(classify({ ...local, type: "srflx" }), "direct-srflx");
+  for (const address of ["192.168.0.2", "100.64.1.2", "127.0.0.1"]) {
+    assert.equal(classify(local, { ...remote, address }), "direct-srflx");
+  }
+  assert.equal(classify(local, { ...remote, type: "host" }), "direct-host");
+  assert.equal(classify(local, { ...remote, address: "2001:db8::1" }), "direct-ipv6");
+  assert.equal(directResult({ local, remote }), "direct-srflx");
+  assert.equal(directResult(null, mapping, mapping), "direct-mapped");
+  assert.equal(directResult({ local: { ...mapping, type: "srflx" }, remote }, mapping), "direct-mapped");
 });
 
 test("mock IGD discovers, maps UDP with a one-hour lease, renews and deletes only its own entry", async (t) => {

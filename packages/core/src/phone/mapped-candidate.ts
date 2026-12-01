@@ -1,7 +1,19 @@
 import { externalAddress, type RouterAddress } from "./router-igd.ts";
+import type { Result } from "./protocol.ts";
 
 export function sameEndpoint(first: RouterAddress | undefined, second: RouterAddress | undefined) {
   return !!first && !!second && first.address === second.address && first.port === second.port;
+}
+
+type CandidateEndpoint = RouterAddress & { type: string };
+
+export function directResult(pair: { local: CandidateEndpoint; remote: CandidateEndpoint } | null,
+  advertised?: RouterAddress, selectedByPhone?: RouterAddress, mapping?: { address: string; port: number; internalPort: number }): Result {
+  if (sameEndpoint(advertised, selectedByPhone) || sameEndpoint(advertised, pair?.local)) return "direct-mapped";
+  if (mapping && pair?.local.type === "host" && pair.local.port === mapping.internalPort &&
+    (pair.remote.type === "prflx" || pair.remote.type === "srflx") && externalAddress(pair.remote.address) === "public") return "direct-mapped";
+  if (pair?.local.address.includes(":") || pair?.remote.address.includes(":")) return "direct-ipv6";
+  return pair?.local.type === "host" && pair.remote.type === "host" ? "direct-host" : "direct-srflx";
 }
 
 const UDP_CANDIDATE = /^a=candidate:[\w+/]+ 1 udp \d+ (\S+) (\d+) typ (\w+)/i;

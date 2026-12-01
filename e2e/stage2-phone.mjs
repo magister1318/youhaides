@@ -80,6 +80,11 @@ const checkInsets = async (page, selector) => {
     if (selector === ".phone-root") {
       const box = await page.locator(".thread-pane .composer-bar").boundingBox();
       assert.ok(box && box.y + box.height <= 810 && box.x >= 27 && box.x + box.width <= 363);
+      const banner = page.locator(".phone-status.slow");
+      if (await banner.isVisible()) {
+        const bounds = await banner.boundingBox();
+        assert.ok(bounds && bounds.y >= 47 && bounds.x >= 27 && bounds.x + bounds.width <= 363);
+      }
     }
   } finally {
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
@@ -280,7 +285,7 @@ try {
   const bar = await phone.locator(".thread-pane .composer-bar").boundingBox();
   assert.ok(bar && bar.y + bar.height <= 844, "the phone composer send controls must fit");
   await phone.locator(".phone-status").waitFor({ state: "hidden", timeout: 5000 });
-  await phone.locator(".phone-controls.compact .phone-options").waitFor();
+  await phone.locator(".phone-header.compact .phone-options").waitFor();
   await picture(phone, "phone-390x844-04-connected");
   await checkInsets(phone, ".phone-root");
   const rename = phoneSettings.getByRole("button", { name: "이름 바꾸기" });
@@ -314,9 +319,10 @@ try {
   const state = await api("status");
   assert.ok(state.attempts.some((a) => a.result === "direct-host" || a.result === "direct-ipv6"));
   assert.equal(await phone.evaluate(() => window.sawRouterCandidate === true), true);
-  assert.ok(state.attempts.some((a) => a.directMs > 0 && a.firstScreenMs === a.directMs));
+  const initialDirect = state.attempts.find((a) => a.directMs > 0 && a.firstScreenMs === a.directMs);
+  assert.ok(initialDirect && initialDirect.directMs < 15_000);
   assert.ok(!JSON.stringify(state).includes(github.token()));
-  pass("Real WebRTC data channel paired on Chromium and recorded the selected ICE candidate types");
+  pass(`Real WebRTC data channel paired on Chromium on the first offer in ${initialDirect.directMs} ms and recorded its candidate types`);
   pass("Phone status collapsed, and desktop indicator opened settings with inline rename and disconnect confirmation");
 
   const command = async (page, text, output) => {
@@ -394,9 +400,35 @@ try {
   await openPhone(slow, slowPair.link, true);
   const slowBar = await slow.locator(".thread-pane .composer-bar").boundingBox();
   assert.ok(slowBar && slowBar.y + slowBar.height <= 844, "the slow mode composer send controls must fit");
-  await picture(slow, "phone-390x844-05-slow");
-  await slow.getByRole("button", { name: "느린 연결 · 몇 초 늦게 보여요" }).click();
-  await slow.getByText(/2분마다 바로 연결을 다시 시도해요/).waitFor();
+  if (await slow.locator(".phone-push").isVisible()) await slow.getByRole("button", { name: "나중에", exact: true }).click();
+  const banner = slow.locator(".phone-status.slow");
+  const box = await banner.boundingBox();
+  assert.ok(box && box.y + box.height <= (await slow.locator(".phone-workspace").boundingBox()).y);
+  assert.match(await banner.evaluate((el) => getComputedStyle(el).backgroundColor), /^rgb\(/);
+  await picture(slow, "phone-390x844-banner");
+  const optionsButton = slow.locator(".phone-options");
+  await optionsButton.click();
+  const menu = slow.locator(".phone-menu");
+  assert.equal(await menu.locator(".phone-menu-state").textContent(), "느린 연결");
+  const menuBox = await menu.boundingBox();
+  assert.ok(menuBox && menuBox.y > box.y + box.height && menuBox.x + menuBox.width <= 390);
+  assert.deepEqual(await menu.locator(".phone-menu-row").allTextContents(), ["연결 테스트 실행", "휴대폰 알림", "PC 추가", "이 PC 지우기"]);
+  assert.deepEqual(await menu.locator(".phone-menu-row").evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height)), [44, 44, 44, 44]);
+  await picture(slow, "phone-390x844-menu");
+  await menu.getByRole("button", { name: "연결 테스트 실행" }).focus();
+  await slow.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  assert.equal(await optionsButton.evaluate((el) => document.activeElement === el), true);
+  assert.equal(await slow.locator(".thread-pane .composer-bar").isVisible(), true);
+  await optionsButton.click();
+  await slow.getByRole("button", { name: "느린 연결 · 몇 초 늦게 보여요" }).tap();
+  await menu.waitFor({ state: "hidden" });
+  await slow.getByText(/약 30초 후 다시 시도하고, 이후에는 2분마다 시도해요/).waitFor();
+  await optionsButton.click();
+  assert.ok((await menu.boundingBox()).y > (await banner.boundingBox()).y + (await banner.boundingBox()).height);
+  await menu.getByRole("button", { name: "이 PC 지우기" }).click();
+  await slow.getByRole("dialog", { name: /연결을 지울까요/ }).getByRole("button", { name: "취소" }).click();
+  pass("Slow banner takes up its own space and the PC menu anchors below it, dismisses and confirms removal");
   await slow.getByText(/마지막 업데이트 \d+초 전/).waitFor();
   await checkInsets(slow, ".phone-root");
   await slow.getByRole("button", { name: "느린 연결 · 몇 초 늦게 보여요" }).click();
@@ -422,13 +454,59 @@ try {
     assert.deepEqual(Object.keys(JSON.parse(write.text)).sort(), ["ct", "iv", "v"]);
     assert.ok(!write.text.includes(github.token()));
   }
-  await phoneSettings.locator(".phone-device").filter({ hasText: "느린 연결" }).getByRole("button", { name: "연결 해제" }).click();
+  const forcedSlowDevice = phoneSettings.locator(".phone-device").filter({ has: desktop.getByText("Android · Chrome", { exact: true }) });
+  await forcedSlowDevice.getByText("느린 연결", { exact: true }).waitFor();
+  await forcedSlowDevice.getByRole("button", { name: "연결 해제" }).click();
   await desktop.getByRole("dialog", { name: /연결을 해제할까요/ }).getByRole("button", { name: "연결 해제" }).click();
   await until("fixture branch removed", () => !github.branches.has(`d-${slowPair.deviceId}`));
   await until("device removed from PC", async () => !(await api("status")).devices.some((d) => d.id === slowPair.deviceId));
   await slow.close();
   assert.deepEqual(pageErrors, []);
   pass("Signals were encrypted, refs used 304, and disconnect deleted the device branch");
+
+  const latePair = await api("pair", {});
+  const late = await context.newPage();
+  let answerReads = 0;
+  let answerVisibleAt = 0;
+  await late.route("https://api.github.com/**", async (route) => {
+    const url = new URL(route.request().url());
+    const localUrl = github.origin + url.pathname + url.search;
+    // Expose the slow snapshot immediately and make only the answer visible later.
+    // Keep serving the full ref so the phone checks for the answer on each poll.
+    if (url.pathname.endsWith("/git/ref/heads/pc")) {
+      const headers = await route.request().allHeaders();
+      delete headers["if-none-match"];
+      return route.fulfill({ response: await route.fetch({ url: localUrl, headers, maxRedirects: 0 }) });
+    }
+    if (!url.pathname.endsWith(`/${latePair.deviceId}/answer.json`)) return route.fallback();
+    const response = await route.fetch({ url: localUrl, maxRedirects: 0 });
+    if (response.ok()) {
+      answerReads++;
+      if (!answerVisibleAt) answerVisibleAt = Date.now() + 25_000;
+      if (Date.now() < answerVisibleAt) return route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" } });
+    }
+    await route.fulfill({ response });
+  });
+  await openPhone(late, latePair.link, true, false);
+  assert.equal(await late.evaluate(() => window.sawRouterCandidate === true), false);
+  await late.locator('.phone-options[title="직접 연결됨"]').waitFor({ timeout: 38_000 }).catch(async (error) => {
+    const received = await late.evaluate(() => window.sawRouterCandidate === true);
+    const attempts = (await api("status")).attempts.find((a) => a.deviceId === latePair.deviceId)?.directAttempts;
+    throw new Error(`The first delayed answer did not upgrade: reads=${answerReads}, candidate=${received}, attempts=${JSON.stringify(attempts)}`, { cause: error });
+  });
+  const lateRecord = await until("diagnostics for the delayed first answer", () => {
+    const state = JSON.parse(readFileSync(join(dataDir, "secrets", "phone.json"), "utf8"));
+    return state.attempts.find((a) => a.deviceId === latePair.deviceId && a.directMs && a.directAttempts?.[0]?.answerReceivedMs);
+  });
+  assert.equal(lateRecord.directAttempts.length, 1);
+  const [diagnostic] = lateRecord.directAttempts;
+  assert.deepEqual(Object.keys(diagnostic).sort(), ["answerReceivedMs", "mappedCandidate", "pcIce"]);
+  assert.equal(diagnostic.mappedCandidate, true);
+  assert.ok(diagnostic.answerReceivedMs >= 25_000 && diagnostic.answerReceivedMs < lateRecord.directMs);
+  assert.ok(diagnostic.pcIce.some(({ state, ms }) => state === "checking" && ms < diagnostic.answerReceivedMs));
+  assert.ok(diagnostic.pcIce.some(({ state }) => state === "connected" || state === "completed"));
+  await late.close();
+  pass(`A delayed PC answer upgraded on the first offer at ${lateRecord.directMs} ms and persisted its ICE diagnostics`);
 
   const longReply = "스크롤 위치를 확인하는 문장입니다. ".repeat(130).trim();
   send({ type: "send", threadId: worker.id, text: `/say ${longReply}`, clientId: "fixture-upgrade-transcript" });

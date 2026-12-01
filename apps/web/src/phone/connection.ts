@@ -1,4 +1,18 @@
-import type { Connection } from "../../../../packages/core/src/phone/protocol.ts";
+import { DIRECT_ANSWER_WAIT_MS, DIRECT_ICE_MS, type Connection } from "../../../../packages/core/src/phone/protocol.ts";
+
+export class DirectAttemptWindow {
+  private deadline: number;
+
+  constructor(started: number) { this.deadline = started + DIRECT_ANSWER_WAIT_MS; }
+
+  answerReceived(at: number) { this.deadline = at + DIRECT_ICE_MS; }
+
+  active(now: number) { return now < this.deadline; }
+}
+
+export function directRetryDelay(failures: number) {
+  return failures === 1 ? 30_000 : 120_000;
+}
 
 export async function selectedRemoteCandidate(pc: RTCPeerConnection) {
   try {
@@ -20,7 +34,7 @@ export class ParallelConnection {
   firstScreenMs?: number;
   directMs?: number;
 
-  constructor(private readonly elapsed: () => number, private readonly preferSlow: boolean) {}
+  constructor(readonly elapsed: () => number, private readonly preferSlow: boolean) {}
 
   start<T>(setupSlow: () => Promise<T>, tryDirect: (setup: Promise<T>) => Promise<void>) {
     const setup = setupSlow();

@@ -1,4 +1,4 @@
-import { Bell, Camera, Check, ChevronDown, Download, Link2, Smartphone, Wifi } from "lucide-react";
+import { Activity, Bell, Camera, Check, ChevronDown, Download, Link2, Plus, Smartphone, Trash2, Wifi } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { App } from "../App.tsx";
 import { ConfirmDialog } from "../Confirm.tsx";
@@ -212,6 +212,7 @@ function ConnectionView({ link, devices, select, onRetry, onAdd, onForget, onGui
   const [detailsNow, setDetailsNow] = useState(Date.now);
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const optionsRef = useRef<HTMLButtonElement>(null);
   const [forget, setForget] = useState(false);
   const [push, setPush] = useState<"hidden" | "offer" | "error" | "busy">("hidden");
   const [test, setTest] = useState(false);
@@ -253,8 +254,18 @@ function ConnectionView({ link, devices, select, onRetry, onAdd, onForget, onGui
     const closeOutside = (event: PointerEvent) => {
       if (event.target instanceof Node && !menuRef.current?.contains(event.target)) setMenu(false);
     };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      setMenu(false);
+      optionsRef.current?.focus();
+    };
     document.addEventListener("pointerdown", closeOutside);
-    return () => document.removeEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
   }, [menu]);
 
   const snoozeKey = `youhaness.push.dismissed.${link.pair.pcId}`;
@@ -311,46 +322,53 @@ function ConnectionView({ link, devices, select, onRetry, onAdd, onForget, onGui
 
   const slow = status === "slow";
   const showBanner = slow || directBanner;
-  const controls = <div className={`phone-controls${showBanner ? "" : " compact"}`} ref={menuRef}>
-    <button type="button" className="icon-btn phone-options" aria-label={t("phone.heading")} aria-expanded={menu}
-      aria-controls={menu ? "phone-connection-menu" : undefined} title={t(slow ? "phone.slow" : "phone.direct_connected")}
-      onClick={() => setMenu(!menu)} onKeyDown={(event) => { if (event.key === "Escape") setMenu(false); }}>
-      <Smartphone size={18} />
-    </button>
-    {menu && <div className="phone-menu" id="phone-connection-menu" onKeyDown={(event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.currentTarget.parentElement?.querySelector("button")?.focus();
-        setMenu(false);
-      }
-    }}>
-      {pcPicker || <strong>{link.pair.pcName}</strong>}
-      <button className="btn sm" onClick={() => { sessionStorage.setItem("youhaness.phone.test", "1"); onRetry(); }}>{t("phone.run_test")}</button>
-      {test && <p role="status">{t("phone.test_complete", { result: t(slow ? "phone.slow" : "phone.direct"), seconds: ((link.firstScreenMs ?? 0) / 1000).toFixed(1) })}</p>}
-      {canPush() && Notification.permission === "default" && <button className="btn sm" onClick={() => { setPush("offer"); setMenu(false); }}>{t("phone.push_enable")}</button>}
-      {!installed() && <button className="btn sm ghost" onClick={onGuide}><Download size={15} />{t("phone.add_home")}</button>}
-      <div className="phone-actions">
-        <button className="btn sm ghost" onClick={onAdd}>{t("phone.add_pc")}</button>
-        <button className="btn sm ghost danger" onClick={() => setForget(true)}>{t("phone.forget")}</button>
-      </div>
-    </div>}
-  </div>;
+  const connectionLabel = t(slow ? "phone.slow" : "phone.direct_connected");
   return <div className="phone-root">
-    {showBanner && <div className={`phone-status ${slow ? "slow" : "direct"}`}>
-      <div className="phone-connection-bar">
-        {slow ? <button type="button" className="phone-connected" aria-expanded={slowDetails}
-          aria-controls={slowDetails ? "phone-slow-details" : undefined} onClick={() => setSlowDetails(!slowDetails)}>
-          <Wifi size={16} />{t("phone.slow_banner")}<ChevronDown className="phone-details-chevron" size={14} />
-        </button> : <span role="status" className="phone-connected"><Check size={16} />{t("phone.direct_connected")}</span>}
-      </div>
-      {slow && slowDetails && <div className="phone-slow-details" id="phone-slow-details">
-        <p>{t("phone.slow_details")}</p>
-        <p>{t("phone.slow_last_update", { seconds: Math.max(0, Math.floor((detailsNow - link.lastSlowUpdate) / 1000)) })}</p>
-        <p>{t("phone.slow_retry")}</p>
-        {link.budgetLimited && <p>{t("phone.slow_budget")}</p>}
+    <div className={`phone-header${showBanner ? "" : " compact"}`}>
+      {showBanner && <div className={`phone-status ${slow ? "slow" : "direct"}`}>
+        <div className="phone-connection-bar">
+          {slow ? <button type="button" className="phone-connected" aria-expanded={slowDetails}
+            aria-controls={slowDetails ? "phone-slow-details" : undefined} onClick={() => setSlowDetails(!slowDetails)}>
+            <Wifi size={16} aria-hidden="true" /><span>{t("phone.slow_banner")}</span><ChevronDown className="phone-details-chevron" size={14} aria-hidden="true" />
+          </button> : <span role="status" className="phone-connected"><Check size={16} aria-hidden="true" />{connectionLabel}</span>}
+        </div>
+        {slow && slowDetails && <div className="phone-slow-details" id="phone-slow-details">
+          <p>{t("phone.slow_details")}</p>
+          <p>{t("phone.slow_last_update", { seconds: Math.max(0, Math.floor((detailsNow - link.lastSlowUpdate) / 1000)) })}</p>
+          <p>{t("phone.slow_retry")}</p>
+          {link.budgetLimited && <p>{t("phone.slow_budget")}</p>}
+        </div>}
       </div>}
-    </div>}
-    {controls}
+      <div className="phone-controls" ref={menuRef}>
+        <button type="button" className="icon-btn phone-options" ref={optionsRef} aria-label={t("phone.heading")} aria-expanded={menu}
+          aria-controls={menu ? "phone-connection-menu" : undefined} title={connectionLabel} onClick={() => setMenu(!menu)}>
+          <Smartphone size={18} aria-hidden="true" />
+        </button>
+        {menu && <div className="phone-menu" id="phone-connection-menu" role="group" aria-label={t("phone.heading")}>
+          <div className="phone-menu-header">
+            <div className="phone-menu-pc">
+              {pcPicker || <strong>{link.pair.pcName}</strong>}
+              <span className={`phone-menu-state ${slow ? "slow" : "direct"}`}>{connectionLabel}</span>
+            </div>
+            {!installed() && <button className="icon-btn" aria-label={t("phone.add_home")} title={t("phone.add_home")} onClick={onGuide}>
+              <Download size={17} aria-hidden="true" />
+            </button>}
+          </div>
+          <button className="phone-menu-row" onClick={() => { sessionStorage.setItem("youhaness.phone.test", "1"); onRetry(); }}>
+            <Activity size={17} aria-hidden="true" />{t("phone.run_test")}
+          </button>
+          {test && <p role="status">{t("phone.test_complete", { result: t(slow ? "phone.slow" : "phone.direct"), seconds: ((link.firstScreenMs ?? 0) / 1000).toFixed(1) })}</p>}
+          {canPush() && Notification.permission === "default" && <button className="phone-menu-row" onClick={() => { setPush("offer"); setMenu(false); }}>
+            <Bell size={17} aria-hidden="true" />{t("phone.push_enable")}
+          </button>}
+          <button className="phone-menu-row" onClick={onAdd}><Plus size={17} aria-hidden="true" />{t("phone.add_pc")}</button>
+          <hr />
+          <button className="phone-menu-row danger" onClick={() => { setMenu(false); setForget(true); }}>
+            <Trash2 size={17} aria-hidden="true" />{t("phone.forget")}
+          </button>
+        </div>}
+      </div>
+    </div>
     {push !== "hidden" && <aside className="phone-push" aria-label={t("phone.push_enable")}>
       <span className="phone-push-icon"><Bell size={19} /></span>
       <div className="phone-push-copy"><strong>{t("phone.push_enable")}</strong>

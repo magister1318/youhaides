@@ -778,7 +778,7 @@ export const ja = {
   "phone.direct_connected": "直接接続しました",
   "phone.slow_details": "このネットワークではPCに直接接続できないため、GitHubを経由して通信します",
   "phone.slow_last_update": "最終更新 {seconds}秒前",
-  "phone.slow_retry": "2分ごとに直接接続を試します",
+  "phone.slow_retry": "最初の直接接続に失敗した場合は約30秒後に再試行し、その後は2分ごとに試します。",
   "phone.slow_budget": "GitHubの書き込み上限が近いため、更新を10秒ごとにまとめて送信します。",
   "phone.ios_pair_again": "ホーム画面からユハネスを開き、PCのQRコードをもう一度読み取ってください。",
   "phone.standalone_active": "ホーム画面アプリで接続しています。",

@@ -29,6 +29,7 @@ export class RouterMapping {
   private timer?: ReturnType<typeof setTimeout>;
   private task = Promise.resolve();
   private lease?: RouterLease;
+  private internalPort?: number;
   private route?: RouterRoute;
   private expiresAt = 0;
   private renewAt = 0;
@@ -39,8 +40,8 @@ export class RouterMapping {
   }) {}
 
   get candidate() {
-    if (this.run && this.state === "mapped" && this.lease && Date.now() < this.expiresAt) {
-      return { address: this.lease.address, port: this.lease.port };
+    if (this.run && this.state === "mapped" && this.lease && this.internalPort && Date.now() < this.expiresAt) {
+      return { address: this.lease.address, port: this.lease.port, internalPort: this.internalPort };
     }
   }
 
@@ -96,7 +97,10 @@ export class RouterMapping {
     const port = await this.icePort();
     signal.throwIfAborted();
     const result = port ? await this.network.map(current, port, signal) : undefined;
-    if (result && result !== "double-nat") this.track(result);
+    if (result && result !== "double-nat") {
+      this.internalPort = port;
+      this.track(result);
+    }
     if (!signal.aborted) this.state = result === "double-nat" ? result : result ? "mapped" : "unsupported";
   }
 
@@ -110,6 +114,7 @@ export class RouterMapping {
   private async remove() {
     const lease = this.lease;
     this.lease = undefined;
+    this.internalPort = undefined;
     this.expiresAt = 0;
     await lease?.remove().catch(() => {});
   }

@@ -15,18 +15,21 @@ import { SignalError, SignalGitHub, WriteBudget } from "./github.ts";
 import { IcePort } from "./ice-port.ts";
 import { installName, validInstall } from "./install.ts";
 import { Mailbox, SlowQueue, type Cursors } from "./mailbox.ts";
-import { injectMappedCandidate, sameEndpoint } from "./mapped-candidate.ts";
+import { directResult, injectMappedCandidate } from "./mapped-candidate.ts";
 import type { RouterAddress } from "./router-igd.ts";
 import { RouterMapping, type RouterNetwork, type RouterStatus } from "./router-mapping.ts";
 import { SlowEvents } from "./slow-events.ts";
 import {
-  base64url, branchFor, DEFAULT_PWA, encodeText, PHONE_PROTO, randomId, SIGNAL_REPO, STUN, validId, validRepo, wait,
-  type Attempt, type Connection, type Frame, type Offer, type Pairing, type PhoneInstall, type Signal,
+  base64url, branchFor, DEFAULT_PWA, DIRECT_ANSWER_WAIT_MS, DIRECT_ICE_MS, encodeText, PHONE_PROTO, randomId, SIGNAL_REPO, STUN, validId, validRepo, wait,
+  type Attempt, type Connection, type DirectAttempt, type Frame, type Offer, type Pairing, type PhoneInstall, type Signal,
 } from "./protocol.ts";
 
 const PAIR_MS = 300_000;
 const PRESENT_MS = 180_000;
 const STALE_TAB_MS = 600_000;
+const ROUTER_ANSWER_WAIT_MS = 10_000;
+const ICE_STATES = new Set(["new", "checking", "connected", "completed", "disconnected", "failed", "closed"]);
+const CANDIDATE_TYPES = new Set(["host", "srflx", "prflx", "relay"]);
 const REPO_URL = "https://github.com/new?name=youhaness-signal&visibility=private&description=Youhaness%20phone%20connection";
 const SIGN_IN_URL = "https://github.com/login/device";
 const VAPID_SUBJECT = "https://github.com/magister1318/youhaides";
@@ -46,7 +49,8 @@ type Screen = Extract<Frame, { t: "screen" }>;
 interface Live {
   mail: Mailbox; head?: string; lastTraffic: number; visible: boolean; presence: number; connected?: Connection;
   direct?: { stop: AbortController; bridge: TunnelBridge; send: ReturnType<typeof rtcWriter> };
-  candidate?: AbortController;
+  candidate?: { stop: AbortController; offerId: string; extend: (ms: number) => void };
+  directAttempts?: Map<string, DirectAttempt>;
   slow?: { bridge: TunnelBridge; queue: SlowQueue; lastWrite: number; changed: SlowEvents; observed: number; sentNext: number;
     urgent: boolean; writing: boolean; timer?: ReturnType<typeof setTimeout>; due?: number; drainUntil?: number };
   offer?: Signal<"offer">;
@@ -424,7 +428,8 @@ export class PhoneService {
     const slow = live.slow!;
     if (slow.queue.receive(up.value, slow.bridge.receive)) {
       live.mail.accept(up);
-      if (live.connected !== "direct") this.seen(device, live, "slow");
+      // Receipt telemetry can be sent before the phone has opened either workspace.
+      if (live.connected !== "direct" && up.value.frames.some((frame) => frame?.t !== "answer-received")) this.seen(device, live, "slow");
       this.scheduleFlush(device, live);
       this.persist();
     }
@@ -435,6 +440,7 @@ export class PhoneService {
     const fresh = live.offer?.value.session !== value.session;
     if (fresh) {
       this.close(live);
+      live.directAttempts = undefined;
       live.retired = undefined;
     }
     live.offer = offer;
@@ -456,34 +462,60 @@ export class PhoneService {
     }
     if (setup && !value.sdp) return;
     if (live.connected === "direct") return;
-    live.candidate?.abort();
-    const stop = new AbortController();
-    live.candidate = stop;
-    void this.answer(device, live, offer, stop, !!setup);
+    live.candidate?.stop.abort();
+    void this.answer(device, live, offer, !!setup);
   }
 
-  private async answer(device: Device, live: Live, offer: Signal<"offer">, stop: AbortController, parallel: boolean) {
+  private async answer(device: Device, live: Live, offer: Signal<"offer">, parallel: boolean) {
     const value = offer.value;
-    const timeout = setTimeout(() => {
-      if (live.direct?.stop !== stop || (parallel && live.connected !== "direct")) stop.abort();
-    }, 24_000).unref();
+    const stop = new AbortController();
+    let timeout: ReturnType<typeof setTimeout>;
+    const extend = (ms: number) => {
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        if (live.direct?.stop !== stop || (parallel && live.connected !== "direct")) stop.abort();
+      }, ms).unref();
+    };
+    const answerWindow = DIRECT_ANSWER_WAIT_MS + DIRECT_ICE_MS;
+    live.candidate = { stop, offerId: offer.id, extend };
+    extend(answerWindow);
     stop.signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
     let sdp: string | undefined;
+    let diagnostic: DirectAttempt | undefined;
     if (value.sdp && !value.forceSlow) {
+      const started = performance.now();
+      const attempts = live.directAttempts ??= new Map();
+      const record: DirectAttempt = { mappedCandidate: false, pcIce: [] };
+      diagnostic = record;
+      attempts.set(offer.id, record);
+      if (attempts.size > 8) attempts.delete(attempts.keys().next().value!);
+      const onIceState = (state: string) => {
+        if (ICE_STATES.has(state) && record.pcIce.length < 12 && record.pcIce.at(-1)?.state !== state) {
+          record.pcIce.push({ state, ms: Math.round(performance.now() - started) });
+          this.saveDirectAttempts(device, live, value);
+        }
+      };
+      stop.signal.addEventListener("abort", () => {
+        if (record.pcIce.length) onIceState("closed");
+        this.saveDirectAttempts(device, live, value, live.connected !== "direct");
+      }, { once: true });
       try {
         const port = await this.ice.open(this.port);
         let advertised: RouterAddress | undefined;
-        sdp = await answerRtc(value.sdp, (channel, peer) => this.direct(device, live, channel, peer, stop, value, parallel, advertised),
-          stop.signal, { localTest: this.options.testRtc, port });
-        if (port && this.router.status().state === "checking") {
-          await Promise.race([this.updateRouter(), wait(1500, stop.signal)]);
-        }
+        [sdp] = await Promise.all([
+          answerRtc(value.sdp, (channel, peer) => this.direct(device, live, channel, peer, stop, value, parallel, advertised),
+            stop.signal, { localTest: this.options.testRtc, port, onIceState }),
+          port && this.router.status().state === "checking"
+            ? Promise.race([this.updateRouter(), wait(ROUTER_ANSWER_WAIT_MS, stop.signal)]) : undefined,
+        ]);
         const candidate = this.router.candidate;
-        if (candidate && port) {
+        if (candidate && port === candidate.internalPort) {
           const mapped = injectMappedCandidate(sdp, candidate, port);
           if (mapped !== sdp) advertised = candidate;
           sdp = mapped;
         }
+        record.mappedCandidate = !!advertised;
+        this.saveDirectAttempts(device, live, value);
       } catch { /* unavailable direct path */ }
     }
     if (stop.signal.aborted || live.offer !== offer || !this.state.devices.includes(device)) return;
@@ -491,11 +523,29 @@ export class PhoneService {
       await live.mail.write("answer", { offerId: offer.id, sdp, proto: PHONE_PROTO, version: this.options.version, parallel });
     } catch { stop.abort(); }
     if (!sdp) stop.abort();
+    else if (!stop.signal.aborted && diagnostic?.answerReceivedMs === undefined) extend(answerWindow);
+  }
+
+  private saveDirectAttempts(device: Device, live: Live, offer: Offer, failed = false) {
+    if (!this.state.devices.includes(device) || live.offer?.value.session !== offer.session || !live.directAttempts) return;
+    const row = this.state.attempts.find((entry) => entry.deviceId === device.id && entry.session === offer.session);
+    if (row) {
+      row.directAttempts = [...live.directAttempts.values()];
+      this.persist();
+    } else if (failed) this.attempt(device, offer, "failed");
   }
 
   private bridge(device: Device, live: Live, send: ReturnType<typeof rtcWriter>, slow: boolean, onScreen: (screen: Screen) => void) {
     return new TunnelBridge({ orch: this.options.orch, port: this.port, token: this.options.token, send,
       slow, version: this.options.version, vapid: this.state.vapid?.publicKey, onScreen,
+      onAnswerReceived: ({ offerId, ms }) => {
+        if (!validId(offerId) || !Number.isSafeInteger(ms) || ms < 0 || !live.offer) return;
+        const entry = live.directAttempts?.get(offerId);
+        if (!entry || entry.answerReceivedMs !== undefined) return;
+        entry.answerReceivedMs = ms;
+        if (live.candidate?.offerId === offerId && !live.candidate.stop.signal.aborted) live.candidate.extend(DIRECT_ICE_MS + 5000);
+        this.saveDirectAttempts(device, live, live.offer.value);
+      },
       resumeThreads: () => live.slow?.bridge.viewedThreads,
       onVisible: (visible) => {
         if ((slow && live.connected === "direct") || (!slow && live.connected !== "direct")) return;
@@ -532,9 +582,7 @@ export class PhoneService {
       this.visibility(device, live, visible);
       this.seen(device, live, "direct");
       const pair = peer.getSelectedCandidatePair();
-      const result = sameEndpoint(advertised, screen?.remote) || sameEndpoint(advertised, pair?.local) ? "direct-mapped"
-        : pair?.local.address.includes(":") || pair?.remote.address.includes(":") ? "direct-ipv6"
-        : pair?.local.type === "host" && pair?.remote.type === "host" ? "direct-host" : "direct-srflx";
+      const result = directResult(pair, advertised, screen?.remote, this.router.candidate);
       this.attempt(device, offer, result, screen, pair?.local.type, pair?.remote.type);
     };
     bridge = this.bridge(device, live, send, false, promote);
@@ -662,7 +710,11 @@ export class PhoneService {
     const now = Date.now();
     const started = Number(offer.started);
     const network = previous?.network ?? (typeof offer.network === "string" && /^[\w-]{1,24}$/.test(offer.network) ? offer.network : "unknown");
-    const row: Attempt = { at: previous?.at ?? now, deviceId: device.id, session: offer.session, result, local, remote, network };
+    const live = this.live.get(device.id);
+    const diagnostics = live?.offer?.value.session === offer.session && live.directAttempts;
+    const row: Attempt = { at: previous?.at ?? now, deviceId: device.id, session: offer.session, result,
+      local: local && CANDIDATE_TYPES.has(local) ? local : undefined, remote: remote && CANDIDATE_TYPES.has(remote) ? remote : undefined,
+      network, directAttempts: diagnostics ? [...diagnostics.values()] : previous?.directAttempts };
     if (screen) {
       row.firstScreenMs = previous?.firstScreenMs ?? Math.max(0, screen.firstScreenMs);
       if (result.startsWith("direct-")) row.directMs = Number.isSafeInteger(screen.directMs) ? Math.max(row.firstScreenMs, screen.directMs!) : row.firstScreenMs;
@@ -729,7 +781,7 @@ export class PhoneService {
   }
 
   private close(live: Live) {
-    live.candidate?.abort();
+    live.candidate?.stop.abort();
     live.direct?.stop.abort();
     this.closeSlow(live);
     live.connected = undefined;
