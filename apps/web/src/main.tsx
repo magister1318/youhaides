@@ -4,14 +4,17 @@ import { App } from "./App.tsx";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./styles.css";
 import { applyTheme } from "./theme.ts";
+import { isRemote } from "./phone/link.ts";
+import { takePairFragment } from "./phone/storage.ts";
 
-if ("serviceWorker" in navigator && window.isSecureContext) {
+if (!isRemote && "serviceWorker" in navigator && window.isSecureContext) {
   void navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
 applyTheme();
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const root = createRoot(document.getElementById("root")!);
+if (isRemote) {
+  const initialPair = takePairFragment();
+  void import("./phone/RemoteApp.tsx").then(({ RemoteApp }) => root.render(<RemoteApp initialPair={initialPair} />));
+}
+else root.render(<StrictMode><App /></StrictMode>);

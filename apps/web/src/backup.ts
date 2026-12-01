@@ -1,9 +1,10 @@
 import { t as translate } from "./i18n/index.ts";
+import { appFetch } from "./phone/transport.ts";
 import type { Message, Thread } from "../../../packages/core/src/types.ts";
 import type JSZip from "jszip";
 
 export async function backupJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...init, cache: "no-store" });
+  const res = await appFetch(path, { ...init, cache: "no-store" });
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }

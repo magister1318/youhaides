@@ -90,7 +90,7 @@ export function App() {
             </ErrorBoundary>
           ) : (
             <div className="welcome">
-              <img className="empty-mark" src="/logo.svg" alt="" />
+              <img className="empty-mark" src={`${import.meta.env.BASE_URL}logo.svg`} alt="" />
               <h2>{translate("app.welcome_to_youhaness")}</h2>
               <p>{translate("app.create_a_project_and_the_coordinator_will")}</p>
               <button className="btn primary" disabled={!state.connected} onClick={() => setCreating(true)}>

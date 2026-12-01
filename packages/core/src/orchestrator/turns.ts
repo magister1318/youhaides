@@ -89,7 +89,7 @@ export function updatePendingInput(ctx: Context, threadId: string, inputId: stri
 }
 
 /** The person writes in a thread (project chat = the coordinator thread). */
-export async function sendUserMessage(ctx: Context, threadId: string, text: string, uploads: Upload[] = [], clientId?: string): Promise<void> {
+export async function sendUserMessage(ctx: Context, threadId: string, text: string, uploads: Upload[] = [], clientId?: string, steer = false): Promise<void> {
   const thread = ctx.mustThread(threadId);
   // The page sends a message again when it is unsure the first one arrived.
   if (ctx.arrived(thread.id, clientId)) return;
@@ -98,7 +98,7 @@ export async function sendUserMessage(ctx: Context, threadId: string, text: stri
   const message = ctx.addMessage(thread.id, "user", text, { ...(attachments.length ? { attachments } : {}), ...(clientId ? { clientId } : {}) });
   if (thread.kind === "coordinator") ctx.undelegated.set(thread.id, withAttachments(text, attachments));
   const body = wrapMessage("user", withAttachments(text, attachments));
-  return ctx.deliver(thread, body, imagesOf(attachments), { id: id("input"), text: body, images: imagesOf(attachments), userText: text, messageId: message.id, attachmentCount: attachments.length, waitForTurn: true });
+  return ctx.deliver(thread, body, imagesOf(attachments), { id: id("input"), text: body, images: imagesOf(attachments), userText: text, messageId: message.id, attachmentCount: attachments.length, waitForTurn: !steer });
 }
 
 export function setThreadModel(ctx: Context, threadId: string, model: string | null, effort: string | null): void {
@@ -171,8 +171,14 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
       if (thread.pendingMove && !thread.activeTurnId) break;
       const runner = ctx.runnerFor(thread);
       if (!runner) break;
-      const input = thread.pendingInputs[0]!;
-      if (thread.activeTurnId && input.waitForTurn && !input.delivery) { waitingForTurn = true; break; }
+      let input = thread.pendingInputs[0]!;
+      if (thread.activeTurnId && input.waitForTurn && !input.delivery) {
+        // A request to steer can pass queued work. An in-flight delivery stays at the front.
+        const steerAt = thread.pendingInputs.findIndex((item) => item.waitForTurn === false);
+        if (steerAt < 0) { waitingForTurn = true; break; }
+        input = thread.pendingInputs.splice(steerAt, 1)[0]!;
+        thread.pendingInputs.unshift(input);
+      }
       if (thread.kind === "coordinator") {
         const said = /^<message from="user">\n([\s\S]*)\n<\/message>$/.exec(input.text)?.[1];
         if (said) ctx.undelegated.set(thread.id, said);
@@ -206,7 +212,8 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
     }
   }).finally(() => {
     ctx.queues.delete(thread.id);
-    if ((reconnect || (waitingForTurn && !thread.activeTurnId)) && thread.pendingInputs?.length && ctx.runnerFor(thread)) void ctx.drain(thread);
+    if ((reconnect || (waitingForTurn && (!thread.activeTurnId || thread.pendingInputs?.some((item) => item.waitForTurn === false))))
+      && thread.pendingInputs?.length && ctx.runnerFor(thread)) void ctx.drain(thread);
   }), thread.id);
   ctx.queues.set(thread.id, next);
   return next;

@@ -11,6 +11,8 @@ import { MIME, mimeOf, UNTRUSTED } from "./mime.ts";
 import type { Orchestrator } from "./orchestrator.ts";
 import type { UiCommand, UiEvent } from "./types.ts";
 import { uploadRoute } from "./uploads-http.ts";
+import { phoneRoute } from "./phone/http.ts";
+import type { PhoneService } from "./phone/service.ts";
 
 const loopback = /^(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i;
 const localHost = (host: string | undefined) => !!host && loopback.test(host);
@@ -27,7 +29,7 @@ const digest = (value: string) => createHash("sha256").update(value).digest();
  * Local UI server: serves the built web app (if any) and a WebSocket at /ws.
  * Binds to 127.0.0.1 only; Youhaness is a single-user local app.
  */
-export function startUiServer(orch: Orchestrator, opts: { port: number; host: LocalHost; token: string; backup?: Backups; staticDir?: string }): Server {
+export function startUiServer(orch: Orchestrator, opts: { port: number; host: LocalHost; token: string; backup?: Backups; phone?: PhoneService; staticDir?: string }): Server {
   if (!/^[\w-]{43}$/.test(opts.token)) throw new Error("Invalid local access token configuration");
   const expected = digest(opts.token);
   const matches = (value: string | null | undefined) => !!value && timingSafeEqual(digest(value), expected);
@@ -68,6 +70,10 @@ export function startUiServer(orch: Orchestrator, opts: { port: number; host: Lo
     }
     if (req.url?.startsWith("/api/backup/") && opts.backup) {
       void backupRoute(opts.backup, orch, req, res);
+      return;
+    }
+    if (req.url?.startsWith("/api/phone/") && opts.phone) {
+      void phoneRoute(opts.phone, req, res);
       return;
     }
     if (req.url?.startsWith("/api/uploads")) {

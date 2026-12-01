@@ -1,5 +1,6 @@
 import { t as translate } from "./i18n/index.ts";
 import { useSyncExternalStore } from "react";
+import { appFetch } from "./phone/transport.ts";
 
 /**
  * Files the app keeps on this computer so a large video or PDF opens at once the next time:
@@ -42,7 +43,7 @@ export interface Probe {
 
 /** The file's size and etag, from its first byte; throws with the server’s error when it can't be read. */
 export async function probe(url: string): Promise<Probe> {
-  const res = await fetch(url, { headers: { range: "bytes=0-0" }, cache: "no-store" });
+  const res = await appFetch(url, { headers: { range: "bytes=0-0" }, cache: "no-store" });
   if (!res.ok) throw new HttpError(res.status, await res.text());
   void res.body?.cancel();
   const size = Number(/\/(\d+)$/.exec(res.headers.get("content-range") ?? "")?.[1] ?? res.headers.get("content-length") ?? 0);
@@ -174,7 +175,7 @@ export async function loadFile(url: string, opts: { keepIt: boolean; probed?: Pr
   }
   const copy = await kept(url, p.etag);
   if (copy) return { blob: copy, fromCache: true };
-  const res = await fetch(url, { signal: opts.signal, cache: "no-store" });
+  const res = await appFetch(url, { signal: opts.signal, cache: "no-store" });
   if (!res.ok) throw new HttpError(res.status, await res.text());
   const blob = await readWithProgress(res, opts.onProgress ?? (() => {}), opts.signal, p.size || undefined);
   if (opts.keepIt) await keep(url, p.etag, blob);

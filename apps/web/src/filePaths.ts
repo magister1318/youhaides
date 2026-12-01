@@ -1,6 +1,7 @@
 import { linkPath, outputPath } from "../../../packages/core/src/outputs.ts";
+import { tunnelUrl } from "./phone/transport.ts";
 
-export const threadFileUrl = (threadId: string, path: string) => `/thread-files/${encodeURIComponent(threadId)}/${path.split("/").map(encodeURIComponent).join("/")}`;
+export const threadFileUrl = (threadId: string, path: string) => tunnelUrl(`/thread-files/${encodeURIComponent(threadId)}/${path.split("/").map(encodeURIComponent).join("/")}`);
 
 /** Resolve against the document's folder, never the app URL or a different thread. */
 export function relativeThreadFile(href: string, threadId: string, documentPath: string): { name: string; path: string; url: string; threadId: string } | null {

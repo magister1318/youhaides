@@ -12,6 +12,7 @@ import { LOCAL_RUNNER } from "./orchestrator.ts";
 import { createLocalOrchestrator } from "./local.ts";
 import { startUiServer } from "./server.ts";
 import { TESTED_CODEX_VERSION } from "./types.ts";
+import { PhoneService } from "./phone/service.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = resolve(process.env.YOUHANESS_DATA_DIR ?? join(homedir(), ".youhaness"));
@@ -107,6 +108,7 @@ function ensureCodex(): Promise<void> {
 orch.checkCodex = ensureCodex;
 
 const stop = () => {
+  phone.stop();
   orch.store.flush();
   codex?.stop();
   process.exit(0);
@@ -151,7 +153,20 @@ function manageUpdates(codex: CodexAppServer): void {
 }
 
 const backup = new Backups(orch, host, !mock);
-const server = startUiServer(orch, { port, host, token, backup, staticDir: bundled ? join(here, "web") : join(here, "../../../apps/web/dist") });
+const mockGitHub = mock && process.env.YOUHANESS_MOCK_GITHUB_URL;
+const mockOrigin = mockGitHub && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(mockGitHub) ? mockGitHub : undefined;
+const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "0.2.0", testRtc: mock,
+  ...(mock ? {
+    clientId: mockOrigin ? undefined : "",
+    fetcher: ((input, init) => {
+      if (!mockOrigin) throw new Error("Mock mode has no GitHub server");
+      const url = new URL(String(input));
+      return fetch(mockOrigin + url.pathname + url.search, init);
+    }) as typeof fetch,
+    cli: async () => mockOrigin ? "mock_github_cli_fixture_credential" : undefined,
+  } : {}),
+});
+const server = startUiServer(orch, { port, host, token, backup, phone, staticDir: bundled ? join(here, "web") : join(here, "../../../apps/web/dist") });
 try {
   await once(server, "listening");
 } catch (error) {
@@ -161,6 +176,7 @@ try {
 }
 const address = server.address();
 if (!address || typeof address === "string") throw new Error("Local server did not bind a port");
+phone.start(address.port);
 if (desktop) {
   const announceLocale = (locale: string) => console.log(`@@youhaness-locale ${locale}`);
   orch.on("locale", announceLocale);

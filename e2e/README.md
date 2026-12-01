@@ -5,3 +5,5 @@ Run `npm run build -w @youhaness/web` and then `node e2e/stage0-local.cjs` from 
 When Playwright is available on the Node module path, the script also checks onboarding, language changes, and the backup and notification screens. Set `YOUHANESS_E2E_SHOTS` to an output directory to capture the Korean screens at 1440×900 and 390×844 and the English and Japanese main screens at 1440×900. If needed, set `YOUHANESS_E2E_BROWSER` to a Chromium executable.
 
 `node e2e/office.cjs` uses the same local mock setup with Playwright to check Word, PowerPoint, and Excel previews. The fixture documents are in `e2e/office/`.
+
+For phone connection, build the local and remote web apps, install Chromium with `npx playwright install chromium`, and run `node --import tsx e2e/stage2-phone.mjs`. This runs a loopback GitHub mock and connects the phone viewport over a real WebRTC data channel, then repeats with forced slow mode. `YOUHANESS_S2_SHOTS` saves the phone and PC wizard screenshots in light and dark. The QR in those screenshots uses fixture credentials.

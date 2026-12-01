@@ -3,6 +3,7 @@ import { defaultPreferences, type NotificationKind } from "../../../packages/cor
 import type { Snapshot, UiCommand } from "../../../packages/core/src/types.ts";
 import { t } from "./i18n/index.ts";
 import { useNotificationPermission } from "./notify.ts";
+import { isRemote } from "./phone/link.ts";
 
 const kinds: NotificationKind[] = ["approval", "decision", "done", "failed"];
 
@@ -23,8 +24,8 @@ export function NotificationSettings({ state, send }: { state: Snapshot; send: (
         }} />
         {t(`notifications.${kind}`)}
       </label>)}
-      {permission.supported && permission.permission === "default" && <button className="btn sm" onClick={permission.ask}>{t("sidebar.enable_desktop_notifications")}</button>}
-      <button className="btn sm" onClick={() => { send({ type: "testNotification" }); setTested(true); }}>{t("notifications.test")}</button>
+      {!isRemote && permission.supported && permission.permission === "default" && <button className="btn sm" onClick={permission.ask}>{t("sidebar.enable_desktop_notifications")}</button>}
+      {!isRemote && <button className="btn sm" onClick={() => { send({ type: "testNotification" }); setTested(true); }}>{t("notifications.test")}</button>}
       {tested && <p className="muted small" role="status">{t("notifications.test_sent")}</p>}
     </section>
   );

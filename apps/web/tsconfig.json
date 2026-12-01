@@ -6,7 +6,7 @@
     "jsx": "react-jsx",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "allowImportingTsExtensions": true,
-    "types": []
+    "types": ["vite/client"]
   },
   "include": ["src"]
 }

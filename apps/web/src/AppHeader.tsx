@@ -5,6 +5,7 @@ import { ExportDialog } from "./Backup.tsx";
 import { MoreMenu } from './MoreMenu.tsx';
 import { IconButton } from "./ui.tsx";
 import type { AppWorkspace } from './useAppWorkspace.ts';
+import { PhoneIndicator } from "./phone/PhoneSettings.tsx";
 type Props = Pick<AppWorkspace,
   | 'state'
   | 'setSettings'
@@ -54,6 +55,7 @@ export function AppHeader({ workspace }: { workspace: Props }) {
               )}
             </div>
             <div className="spacer" />
+            <PhoneIndicator />
             {project && (
               <IconButton label={translate("appHeader.library_all_project_files")} onClick={() => setLibrary(true)}>
                 <Library size={17} />

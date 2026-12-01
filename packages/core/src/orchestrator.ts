@@ -420,7 +420,9 @@ export class Orchestrator extends EventEmitter {
   refreshModels(runnerId?: string): Promise<ModelOption[]> { return runners.refreshModels(this.context, runnerId); }
   login(method: "chatgpt" | "chatgptDeviceCode" | undefined = undefined, runnerId?: string): Promise<AccountState> { return runners.login(this.context, method, runnerId); }
   createProject(input: { name: string; repoPath?: string; repoUrl?: string; instructions?: string; runnerId?: string }): Promise<Project> { return threads.createProject(this.context, input); }
-  sendUserMessage(threadId: string, text: string, uploads: Upload[] | undefined = undefined, clientId?: string): Promise<void> { return turns.sendUserMessage(this.context, threadId, text, uploads, clientId); }
+  sendUserMessage(threadId: string, text: string, uploads: Upload[] | undefined = undefined, clientId?: string, steer = false): Promise<void> {
+    return turns.sendUserMessage(this.context, threadId, text, uploads, clientId, steer);
+  }
   private saveUploads(thread: Thread, uploads: Upload[]): Promise<Attachment[]> { return uploadsModule.saveUploads(this.context, thread, uploads); }
   private writeUploads(thread: Thread, uploads: Upload[]): Promise<Attachment[]> { return uploadsModule.writeUploads(this.context, thread, uploads); }
   private keepThumbnail(projectId: string, file: string, attachment: Attachment, value: unknown): Promise<void> { return uploadsModule.keepThumbnail(this.context, projectId, file, attachment, value); }

@@ -40,6 +40,7 @@
     ],
     "resources": [
       "resources/core.mjs",
+      "resources/phone-native/",
       "resources/web/",
       "resources/node/"
     ],

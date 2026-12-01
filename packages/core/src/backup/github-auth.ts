@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -7,6 +8,17 @@ import { t } from "../i18n.ts";
 
 const execute = promisify(execFile);
 const launch = { windowsHide: true, timeout: 5_000, maxBuffer: 8_192, encoding: "utf8" } as const;
+
+export async function githubCliToken(): Promise<string | undefined> {
+  const env = { ...process.env, GH_PROMPT_DISABLED: "1" };
+  delete (env as NodeJS.ProcessEnv).GH_TOKEN;
+  delete (env as NodeJS.ProcessEnv).GITHUB_TOKEN;
+  try {
+    const { stdout } = await execute("gh", ["auth", "token", "--hostname", "github.com"], { ...launch, env });
+    const value = stdout.trim();
+    if (value && !/\s/.test(value)) return value;
+  } catch { /* CLI absent or signed out. Never surface its stdout or stderr. */ }
+}
 
 interface DeviceGrant {
   device_code: string;
@@ -26,14 +38,8 @@ export class GitHubAuth {
   }
 
   async credential(): Promise<string | undefined> {
-    const env = { ...process.env, GH_PROMPT_DISABLED: "1" };
-    delete (env as NodeJS.ProcessEnv).GH_TOKEN;
-    delete (env as NodeJS.ProcessEnv).GITHUB_TOKEN;
-    try {
-      const { stdout } = await execute("gh", ["auth", "token", "--hostname", "github.com"], { ...launch, env });
-      const value = stdout.trim();
-      if (value && !/\s/.test(value)) return value;
-    } catch { /* CLI absent or signed out. Never surface its stdout or stderr. */ }
+    const cli = await githubCliToken();
+    if (cli) return cli;
 
     if (!existsSync(this.file)) return;
     try {
@@ -80,35 +86,39 @@ export class GitHubAuth {
   }
 
   async save(credential: string, signal: AbortSignal): Promise<void> {
-    const folder = dirname(this.file);
-    const temp = this.file + ".tmp";
-    let created = false;
-    try {
-      mkdirSync(folder, { recursive: true, mode: 0o700 });
-      if (!lstatSync(folder).isDirectory()) throw new Error();
-      if (process.platform === "win32") {
-        const { stdout } = await execute("whoami.exe", ["/user", "/fo", "csv", "/nh"], launch);
-        const sid = /"(S-1-[\d-]+)"/i.exec(stdout)?.[1];
-        if (!sid) throw new Error();
-        await execute("icacls.exe", [folder, "/inheritance:r", "/grant:r", `*${sid}:(OI)(CI)F`], launch);
-        writeFileSync(temp, "", { flag: "wx", mode: 0o600 });
-        created = true;
-        await execute("icacls.exe", [temp, "/inheritance:r", "/grant:r", `*${sid}:F`], launch);
-      } else chmodSync(folder, 0o700);
-      signal.throwIfAborted();
-      writeFileSync(temp, JSON.stringify({ accessToken: credential }), { flag: created ? "r+" : "wx", mode: 0o600 });
-      created = true;
-      renameSync(temp, this.file);
-    } catch {
-      // The temporary file lives in the protected directory.
-      if (!signal.aborted) throw new Error(t("backup.credential_store"));
-      signal.throwIfAborted();
-    } finally {
-      if (created) try { rmSync(temp, { force: true }); } catch { /* already renamed or inaccessible */ }
-    }
+    await saveSecret(this.file, { accessToken: credential }, signal);
   }
 
   disconnect(): void {
     rmSync(this.file, { force: true });
+  }
+}
+
+/** The same user-only storage for backup credentials and phone keys. */
+export async function saveSecret(file: string, value: unknown, signal: AbortSignal): Promise<void> {
+  const folder = dirname(file);
+  const temp = file + ".tmp-" + randomUUID();
+  let created = false;
+  try {
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    if (!lstatSync(folder).isDirectory()) throw new Error();
+    if (process.platform === "win32") {
+      const { stdout } = await execute("whoami.exe", ["/user", "/fo", "csv", "/nh"], launch);
+      const sid = /"(S-1-[\d-]+)"/i.exec(stdout)?.[1];
+      if (!sid) throw new Error();
+      await execute("icacls.exe", [folder, "/inheritance:r", "/grant:r", `*${sid}:(OI)(CI)F`], launch);
+      writeFileSync(temp, "", { flag: "wx", mode: 0o600 });
+      created = true;
+      await execute("icacls.exe", [temp, "/inheritance:r", "/grant:r", `*${sid}:F`], launch);
+    } else chmodSync(folder, 0o700);
+    signal.throwIfAborted();
+    writeFileSync(temp, JSON.stringify(value), { flag: created ? "r+" : "wx", mode: 0o600 });
+    created = true;
+    renameSync(temp, file);
+  } catch {
+    if (!signal.aborted) throw new Error(t("backup.credential_store"));
+    signal.throwIfAborted();
+  } finally {
+    if (created) try { rmSync(temp, { force: true }); } catch { /* already renamed or inaccessible */ }
   }
 }
