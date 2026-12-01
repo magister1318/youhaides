@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU16, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::path::BaseDirectory;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::webview::{DownloadEvent, NewWindowResponse, WebviewWindowBuilder};
+use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewWindowBuilder};
 use tauri::{AppHandle, Manager, Url, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
@@ -525,7 +525,9 @@ fn install_update(app: &AppHandle, installer: &PathBuf) {
     match started {
         Ok(_) => app.exit(0),
         Err(e) => {
-            app.dialog().message(format!("업데이트를 설치하지 못했습니다: {e}")).title("유하네스").blocking_show();
+            let lang = language(app);
+            let text = lang.text("업데이트를 설치하지 못했습니다", "Could not install the update", "アップデートをインストールできませんでした");
+            app.dialog().message(format!("{text}: {e}")).title(lang.title()).blocking_show();
             start_core(app, None);
         }
     }
@@ -544,26 +546,27 @@ fn check_update(app: &AppHandle, asked: bool) {
         return;
     }
     let current = app.package_info().version.to_string();
+    let lang = language(app);
     let say = |text: String| {
         if asked {
-            app.dialog().message(text).title("유하네스").blocking_show();
+            app.dialog().message(text).title(lang.title()).blocking_show();
         }
     };
     let release: Release = match ureq::get(UPDATE_URL).call().map_err(|e| e.to_string()).and_then(|mut r| r.body_mut().read_json().map_err(|e| e.to_string())) {
         Ok(r) => r,
-        Err(e) => return say(format!("업데이트를 확인하지 못했습니다: {e}")),
+        Err(e) => return say(format!("{}: {e}", lang.text("업데이트를 확인하지 못했습니다", "Could not check for updates", "アップデートを確認できませんでした"))),
     };
     if !valid_release(&release) {
-        return say("업데이트 정보가 올바르지 않습니다.".into());
+        return say(lang.text("업데이트 정보가 올바르지 않습니다.", "The update information is not valid.", "アップデート情報が正しくありません。").into());
     }
     if !newer(&release.version, &current) {
-        return say(format!("최신 버전입니다 ({current})."));
+        return say(format!("{} ({current})", lang.text("최신 버전입니다", "You have the latest version", "最新バージョンです")));
     }
     let downloaded = (|| -> Result<PathBuf, String> {
         let mut res = ureq::get(&release.url).call().map_err(|e| e.to_string())?;
         let bytes = res.body_mut().with_config().limit(200 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())?;
         if !sha256_matches(&bytes, &release.sha256) {
-            return Err("받은 파일이 손상되었습니다. 나중에 다시 해 주세요.".into());
+            return Err(lang.text("받은 파일이 손상되었습니다. 나중에 다시 해 주세요.", "The download was damaged. Please try again later.", "ダウンロードしたファイルが壊れています。しばらくしてからもう一度お試しください。").into());
         }
         let dir = updates_dir(app);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -617,6 +620,9 @@ fn follow_title(window: tauri::WebviewWindow, title: String) {
     }
 }
 
+/// Whether the main window has been shown once since the app started.
+static FIRST_SHOWN: AtomicBool = AtomicBool::new(false);
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
@@ -639,6 +645,8 @@ fn main() {
                 config.maximized = p.maximized;
             }
             app.manage(LastPlace(Mutex::new(place)));
+            // Stay hidden until the startup page has painted, so the window never opens as a blank white frame.
+            config.visible = false;
             let navigation = handle.clone();
             WebviewWindowBuilder::from_config(handle, &config)?
                 .on_navigation(move |url| {
@@ -655,9 +663,22 @@ fn main() {
                     NewWindowResponse::Deny
                 })
                 .initialization_script("if (location.protocol === 'http:' && location.hostname === '127.0.0.1') window.__YOUHANESS_DESKTOP__ = true;")
+                .on_page_load(|window, payload| {
+                    if payload.event() == PageLoadEvent::Finished && !FIRST_SHOWN.swap(true, Ordering::SeqCst) {
+                        let _ = window.show();
+                    }
+                })
                 .on_download(ask_where_to_save)
                 .on_document_title_changed(follow_title)
                 .build()?;
+            // If the startup page never reports that it loaded, show the window anyway.
+            let late = handle.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(3));
+                if !FIRST_SHOWN.swap(true, Ordering::SeqCst) {
+                    if let Some(w) = late.get_webview_window("main") { let _ = w.show(); }
+                }
+            });
             // A screen that is gone since: back to the middle of this one.
             if let Some(w) = handle.get_webview_window("main") {
                 if place.is_some() && !matches!(w.current_monitor(), Ok(Some(_))) {

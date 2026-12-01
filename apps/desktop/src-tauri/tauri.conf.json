@@ -48,8 +48,19 @@
         "installMode": "currentUser",
         "languages": [
           "Korean",
-          "English"
-        ]
+          "English",
+          "Japanese"
+        ],
+        "displayLanguageSelector": false,
+        "template": "installer/installer.nsi",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
+        "customLanguageFiles": {
+          "Korean": "installer/Korean.nsh",
+          "English": "installer/English.nsh",
+          "Japanese": "installer/Japanese.nsh"
+        }
       }
     }
   }
