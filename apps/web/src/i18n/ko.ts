@@ -164,6 +164,8 @@ export const ko = {
   "composer.default_2": "기본",
   "composer.model_default": "모델 기본값",
   "conversation.chat": "대화",
+  "sidebar.projects": "프로젝트",
+  "threadList.title": "스레드",
   "conversation.thread": "스레드",
   "conversation.resume": "이어서 진행",
   "conversation.scroll_up_to_load_earlier_messages": "위로 스크롤하면 이전 대화를 불러옵니다",

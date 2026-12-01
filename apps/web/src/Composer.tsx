@@ -361,7 +361,7 @@ function ModelMenu({ models, thread, fallback, send }: { models: ModelOption[]; 
         <Dropdown.Root>
           <Dropdown.Trigger asChild>
             <button className="btn ghost sm model-trigger" title={translate("composer.reasoning_effort_for_this_thread_starting_with")}>
-              <span>{effort ?? translate("composer.default", { value: fallback.effort ? ` (${fallback.effort})` : "" })}</span>
+              <span>{effort ?? fallback.effort ?? translate("composer.default", { value: "" })}</span>
               <ChevronDown size={13} />
             </button>
           </Dropdown.Trigger>

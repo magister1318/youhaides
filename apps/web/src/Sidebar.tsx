@@ -70,7 +70,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
           <Settings size={16} />{translate("sidebar.settings")}{" "}</button>
       </div>
 
-      <div className="side-label">{translate("savedPrompts.project")}</div>
+      <div className="side-label">{translate("sidebar.projects")}</div>
       <nav className="projects">
         {state.projects.length === 0 && <div className="muted small pad">{translate("sidebar.no_projects_yet")}</div>}
         {projects.map((p) => {

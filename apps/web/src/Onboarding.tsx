@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, FolderOpen } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronLeft, FolderOpen, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import type { CodexStatus, UiCommand } from "../../../packages/core/src/types.ts";
 import { compareVersions } from "../../../packages/core/src/versions.ts";
 import * as Dialog from "./Dialog.tsx";
@@ -57,7 +57,7 @@ export function Onboarding({ state, send, finish, openProject, restore }: {
     <Dialog.Root open onOpenChange={(open) => { if (!open) finish(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content title={t("onboarding.guide")} className="dialog onboarding" aria-describedby={undefined} onPointerDownOutside={(e) => e.preventDefault()}>
+        <Dialog.Content title={t("onboarding.guide")} className="dialog onboarding" aria-describedby={undefined} onPointerDownOutside={(e) => e.preventDefault()} onOpenAutoFocus={(e) => { e.preventDefault(); heading.current?.focus(); }}>
           <div className="onboarding-content">
             <div className="onboarding-progress" aria-label={t("onboarding.step", { step })}>
               {[1, 2, 3].map((n) => <span key={n} className={n <= step ? "on" : ""} />)}
@@ -66,14 +66,22 @@ export function Onboarding({ state, send, finish, openProject, restore }: {
             <h2 ref={heading} tabIndex={-1}>{headingText}</h2>
             {step === 1 && <>
               <p>{t("onboarding.intro")}<br />{t("onboarding.threads")}</p>
-              <p className="onboarding-note">{t("onboarding.privacy")}</p>
+              <p className="onboarding-note"><ShieldCheck size={17} aria-hidden /> <span>{t("onboarding.privacy")}</span></p>
               <LanguagePicker value={state.preferences?.language ?? "system"} send={send} />
             </>}
             {step === 2 && <>
               <p>{t("onboarding.codex_description")}</p>
-              <div className="onboarding-note" role="status">{codexLabel(state.codexStatus)}</div>
-              <RunnerAccount runner={runner} send={send} compact />
-              <button type="button" className="btn sm" onClick={() => send({ type: "checkCodex" })}>{t("onboarding.check")}</button>
+              <div className="onboarding-checks">
+                <div className="onboarding-check" role="status">
+                  <CheckIcon state={state.codexStatus?.state === "ready" ? "ok" : state.codexStatus?.state === "failed" ? "bad" : "wait"} />
+                  <div className="onboarding-check-body"><b>Codex</b><span className="muted small">{codexLabel(state.codexStatus)}</span></div>
+                  <button type="button" className="btn ghost sm" onClick={() => send({ type: "checkCodex" })}><RefreshCw size={13} /> {t("onboarding.check")}</button>
+                </div>
+                <div className="onboarding-check">
+                  <CheckIcon state={runner?.account.loggedIn ? "ok" : runner?.account.pendingLogin ? "wait" : "bad"} />
+                  <div className="onboarding-check-body"><b>ChatGPT</b><RunnerAccount runner={runner} send={send} compact /></div>
+                </div>
+              </div>
             </>}
             {step === 3 && <>
               <p>{t("onboarding.project_description")}</p>
@@ -112,4 +120,10 @@ export function Onboarding({ state, send, finish, openProject, restore }: {
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+function CheckIcon({ state }: { state: "ok" | "wait" | "bad" }) {
+  if (state === "ok") return <CheckCircle2 className="check-icon ok" size={20} aria-hidden />;
+  if (state === "wait") return <Loader2 className="check-icon wait" size={20} aria-hidden />;
+  return <AlertCircle className="check-icon bad" size={20} aria-hidden />;
 }

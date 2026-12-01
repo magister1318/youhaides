@@ -29,7 +29,7 @@ export function RunnerAccount({ runner, send, compact = false }: { runner: Runne
         {!compact && <div className="runner-chip"><Monitor size={13} /> {runner.name}</div>}
         {account.loggedIn ? (
           <div className="account-row">
-            <span className="avatar">{(account.email ?? "C")[0]!.toUpperCase()}</span>
+            {!compact && <span className="avatar" aria-hidden>{(account.email ?? "C")[0]!.toUpperCase()}</span>}
             <div className="account-text">
               <div className="ellipsis">{account.email ?? "ChatGPT"}</div>
               <div className="muted small">

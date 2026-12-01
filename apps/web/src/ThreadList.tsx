@@ -37,7 +37,7 @@ export function ThreadList({ replies, workers, archived, onSelect, onClose, send
   return (
     <aside className="pane">
       <header className="pane-head">
-        <h2>{translate("conversation.thread")}</h2>
+        <h2>{translate("threadList.title")}</h2>
         <span className="muted small">{translate("threadList.count", { count: workers.length })}</span>
         <div className="spacer" />
         <IconButton label={translate("appHeader.close_right_pane")} shortcut="Ctrl J" onClick={onClose}><X size={16} /></IconButton>

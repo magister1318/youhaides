@@ -164,6 +164,8 @@ export const ja = {
   "composer.default_2": "既定",
   "composer.model_default": "モデルの既定値",
   "conversation.chat": "チャット",
+  "sidebar.projects": "プロジェクト",
+  "threadList.title": "スレッド",
   "conversation.thread": "スレッド",
   "conversation.resume": "再開",
   "conversation.scroll_up_to_load_earlier_messages": "上にスクロールすると以前の会話を読み込みます",
