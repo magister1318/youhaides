@@ -185,6 +185,11 @@ export class PhoneService {
       return this.status();
     }
     if (action === "pair") return this.pair();
+    if (action === "clear-attempts") {
+      this.state.attempts = [];
+      this.persist();
+      return this.status();
+    }
     const device = this.state.devices.find((d) => d.id === body.id);
     if (!device) throw new Error(t("phone.device_missing"));
     if (action === "remove") await this.remove(device);
@@ -223,7 +228,7 @@ export class PhoneService {
     const payload: Pairing = { v: 1, repo, token: credential.token, pcId, pcName: hostname().slice(0, 100) || "Youhaness",
       deviceId: device.id, key: device.key, stun: STUN };
     const link = `${this.pwa}#pair=${base64url(encodeText(JSON.stringify(payload)))}`;
-    const qr = await qrcode.toDataURL(link, { errorCorrectionLevel: "L", margin: 3, width: 320 });
+    const qr = await qrcode.toDataURL(link, { errorCorrectionLevel: "L", margin: 4, width: 320 });
     this.state.devices.push(device);
     this.persist();
     this.schedule(0);

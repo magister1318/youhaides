@@ -66,6 +66,24 @@ const picture = async (page, name) => {
   }
   await page.emulateMedia({ colorScheme: "light" });
 };
+const checkInsets = async (page, selector) => {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, left: 27, right: 27, bottom: 34 } });
+    const padding = await page.locator(selector).evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft];
+    });
+    assert.deepEqual(padding, ["47px", "27px", "34px", "27px"]);
+    if (selector === ".phone-root") {
+      const box = await page.locator(".thread-pane .composer-bar").boundingBox();
+      assert.ok(box && box.y + box.height <= 810 && box.x >= 27 && box.x + box.width <= 363);
+    }
+  } finally {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
+    await cdp.detach();
+  }
+};
 let browser, socket;
 try {
   const port = await Promise.race([listen, exited.then(() => { throw new Error("Mock core stopped before startup"); }),
@@ -102,6 +120,8 @@ try {
   browser = await chromium.launch({ executablePath: process.env.YOUHANESS_E2E_BROWSER,
     args: ["--disable-features=WebRtcHideLocalIpsWithMdns", "--disable-background-timer-throttling"] });
   const desktop = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ko-KR", colorScheme: "light" });
+  await desktop.context().route("https://**/*", (route) => route.abort());
+  await desktop.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   try { await desktop.goto(`${origin}/?token=${access}`); }
   catch { throw new Error("Desktop browser could not open its local session"); }
   await desktop.getByRole("heading", { name: project.name, exact: true }).waitFor();
@@ -110,15 +130,27 @@ try {
   await desktop.locator(".palette-item").getByText("휴대폰", { exact: true }).click();
   const phoneSettings = desktop.locator("#phone");
   await phoneSettings.getByRole("button", { name: "저장소 확인" }).waitFor();
+  assert.equal(await phoneSettings.locator(".phone-steps .future").count(), 2);
   await picture(desktop, "desktop-1280x800-01-repository");
   await phoneSettings.getByRole("button", { name: "저장소 확인" }).click();
   await phoneSettings.getByRole("button", { name: "로그인 코드 받기" }).click();
   await phoneSettings.getByText("TEST-4321", { exact: true }).waitFor();
   await picture(desktop, "desktop-1280x800-02-device-code");
   await phoneSettings.getByRole("button", { name: "설치 확인" }).waitFor();
+  assert.equal(await phoneSettings.locator(".phone-step-body:visible").count(), 1);
+  assert.equal(await phoneSettings.getByRole("button", { name: "새 코드 받기" }).count(), 0);
   await picture(desktop, "desktop-1280x800-03-install");
   await phoneSettings.getByRole("button", { name: "설치 확인" }).click();
   await phoneSettings.getByRole("button", { name: "QR 표시" }).waitFor();
+  const wizard = phoneSettings.locator(".phone-steps");
+  assert.equal(await wizard.isVisible(), false);
+  await phoneSettings.getByRole("button", { name: "설정 보기" }).click();
+  assert.equal(await wizard.getByRole("button", { name: "다시 하기" }).count(), 3);
+  assert.equal(await wizard.locator(".phone-step-body").count(), 0);
+  await wizard.getByRole("button", { name: "다시 하기" }).last().click();
+  assert.equal(await wizard.locator(".phone-step-body:visible").count(), 1);
+  await wizard.getByRole("button", { name: "취소" }).click();
+  await phoneSettings.getByRole("button", { name: "설정 접기" }).click();
   pass("Desktop wizard created, authorized and verified a private fixture repository");
 
   const signalRequests = [];
@@ -128,9 +160,11 @@ try {
     // Headless permission UI varies by build. Exercise the app's pre-permission explanation.
     if (typeof Notification !== "undefined") Object.defineProperty(Notification, "permission", { get: () => "default" });
     if (!("PushManager" in window)) Object.defineProperty(window, "PushManager", { value: class {} });
+    Object.defineProperty(navigator, "connection", { value: { effectiveType: "4g" } });
   });
   await context.route("https://api.github.com/**", async (route) => {
     const url = new URL(route.request().url());
+    if (route.request().method() === "PUT" && url.pathname.endsWith("/offer.json")) await delay(350);
     const response = await route.fetch({ url: github.origin + url.pathname + url.search, maxRedirects: 0 });
     signalRequests.push(`${route.request().method()} ${response.status()}`);
     await route.fulfill({ response });
@@ -141,16 +175,30 @@ try {
   phone.on("pageerror", (error) => pageErrors.push(error.message));
   await phone.goto(pwa);
   await phone.getByRole("heading", { name: "휴대폰 연결" }).waitFor();
+  await phone.getByText("PC 유하네스 → 설정 → 휴대폰 → QR 표시").waitFor();
   await picture(phone, "phone-390x844-01-pairing");
   await phone.getByRole("button", { name: "홈 화면에 추가" }).click();
+  assert.equal(await phone.getByRole("button", { name: "Android", exact: true }).getAttribute("aria-pressed"), "true");
   await picture(phone, "phone-390x844-02b-add-to-home-android");
   await phone.getByRole("button", { name: "iPhone", exact: true }).click();
   await picture(phone, "phone-390x844-02-add-to-home");
   await phone.getByRole("button", { name: "뒤로", exact: true }).click();
   await phoneSettings.getByRole("button", { name: "QR 표시" }).click();
-  const pairing = phoneSettings.getByRole("textbox", { name: "연결 링크" });
-  const link = await pairing.inputValue();
+  const pairing = phoneSettings.locator(".phone-qr");
+  const qr = pairing.locator("img");
+  await qr.waitFor();
+  assert.equal(await pairing.getByRole("textbox").count(), 0);
+  assert.ok((await qr.boundingBox()).width >= 260);
+  const countdown = pairing.locator(".phone-qr-time");
+  const time = await countdown.textContent();
+  assert.match(time, /\d:\d{2} 뒤에 숨겨져요/);
+  await until("QR countdown to tick", async () => (await countdown.textContent()) !== time, 2500);
   await picture(desktop, "desktop-1280x800-04-qr");
+  await pairing.getByRole("button", { name: "링크 복사" }).click();
+  await pairing.getByRole("button", { name: "복사했어요" }).waitFor();
+  const link = await desktop.evaluate(() => navigator.clipboard.readText());
+  assert.ok(link.startsWith(pwa + "#pair="), "Clipboard contains the local pairing link");
+  pass("QR preview has a countdown and copies the fixture link without displaying it");
 
   const openPhone = async (page, link, slow) => {
     const target = new URL(link);
@@ -159,9 +207,9 @@ try {
     if (slow) target.searchParams.set("forceSlow", "");
     try { await page.goto(target.href); }
     catch { throw new Error("Phone browser could not open the pairing page"); }
-    await page.locator(".phone-state").getByText(slow ? "연결 중…" : "PC를 찾는 중…", { exact: true }).waitFor({ timeout: 25_000 });
+    await page.locator(".phone-state [aria-current=step]").getByText(slow ? "연결 맺기" : "PC 찾기", { exact: true }).waitFor({ timeout: 25_000 });
     await picture(page, slow ? "phone-390x844-03b-connecting-slow" : "phone-390x844-03-connecting");
-    await page.locator(".phone-connected").getByText(slow ? /느린 연결/ : "직접 연결").waitFor({ timeout: 55_000 }).catch(async (error) => {
+    await page.locator(".phone-connected").getByText(slow ? /느린 연결/ : "직접 연결됨").waitFor({ timeout: 55_000 }).catch(async (error) => {
       const state = await api("status");
       const status = await page.locator(".phone-state, .phone-connected").first().textContent({ timeout: 1000 }).catch(() => "");
       const slots = github.writes.map((entry) => entry.path.split("/").at(-1));
@@ -172,21 +220,54 @@ try {
   };
   await openPhone(phone, link, false);
   await pairing.waitFor({ state: "hidden" });
+  await phoneSettings.locator(".phone-pair-success").getByText(/가 연결됐어요/).waitFor();
   await phone.locator(".phone-push").waitFor();
   await picture(phone, "phone-390x844-06-push-explanation");
   await phone.getByRole("button", { name: "나중에", exact: true }).click();
+  const snoozedFor = await phone.evaluate(() => {
+    const key = Object.keys(localStorage).find((key) => key.startsWith("youhaness.push.dismissed."));
+    return Number(localStorage.getItem(key)) - Date.now();
+  });
+  assert.ok(snoozedFor > 7 * 86400000 - 10_000 && snoozedFor <= 7 * 86400000);
   const bar = await phone.locator(".thread-pane .composer-bar").boundingBox();
   assert.ok(bar && bar.y + bar.height <= 844, "the phone composer send controls must fit");
+  await phone.locator(".phone-status").waitFor({ state: "hidden", timeout: 5000 });
+  await phone.locator(".phone-controls.compact .phone-options").waitFor();
   await picture(phone, "phone-390x844-04-connected");
-  await phoneSettings.getByRole("textbox", { name: "휴대폰 이름" }).first().waitFor();
+  await checkInsets(phone, ".phone-root");
+  const rename = phoneSettings.getByRole("button", { name: "이름 바꾸기" });
+  const nameInput = phoneSettings.getByRole("textbox", { name: "휴대폰 이름" });
+  await rename.click();
+  await nameInput.fill("취소할 이름");
+  await nameInput.press("Escape");
+  await nameInput.waitFor({ state: "hidden" });
+  await phoneSettings.locator(".phone-device-name").getByText("Android", { exact: true }).waitFor();
+  await rename.click();
+  await nameInput.fill("Galaxy S24");
+  await nameInput.press("Enter");
+  await phoneSettings.locator(".phone-device-name").getByText("Galaxy S24", { exact: true }).waitFor();
+  await rename.click();
+  await nameInput.fill("Galaxy S24 Ultra");
+  await phoneSettings.getByRole("heading", { name: "연결한 휴대폰" }).click();
+  await phoneSettings.locator(".phone-device-name").getByText("Galaxy S24 Ultra", { exact: true }).waitFor();
+  await phoneSettings.getByRole("button", { name: "연결 해제" }).click();
+  await desktop.getByRole("dialog", { name: "Galaxy S24 Ultra 연결을 해제할까요?" }).getByRole("button", { name: "취소" }).click();
+  await desktop.getByRole("dialog", { name: "설정", exact: true }).getByRole("button", { name: "닫기", exact: true }).first().click();
+  await desktop.getByRole("button", { name: /휴대폰 1대 연결됨/ }).click();
+  await phoneSettings.getByRole("heading", { name: "휴대폰 연결" }).waitFor();
   await picture(desktop, "desktop-1280x800-05-devices");
-  await phoneSettings.getByRole("table").getByText(/직접/).waitFor();
+  const directResult = phoneSettings.getByRole("table").getByText(/직접 \(/);
+  await directResult.waitFor();
+  assert.match(await directResult.getAttribute("title"), /host/);
+  await phoneSettings.getByRole("table").getByText(/\d+\.\d초/).waitFor();
+  await phoneSettings.getByRole("table").getByText("LTE", { exact: true }).waitFor();
   await phoneSettings.getByRole("table").evaluate((table) => table.scrollIntoView({ block: "center" }));
   await picture(desktop, "desktop-1280x800-06-test-results");
   const state = await api("status");
   assert.ok(state.attempts.some((a) => a.result === "direct-host" || a.result === "direct-ipv6"));
   assert.ok(!JSON.stringify(state).includes(github.token()));
   pass("Real WebRTC data channel paired on Chromium and recorded the selected ICE candidate types");
+  pass("Phone status collapsed, and desktop indicator opened settings with inline rename and disconnect confirmation");
 
   const command = async (page, text, output) => {
     const box = page.locator(".thread-pane .composer textarea");
@@ -252,6 +333,7 @@ try {
   await phone.getByRole("button", { name: "휴대폰", exact: true }).click();
   await phone.getByRole("button", { name: "연결 테스트 실행" }).click();
   await phone.locator(".phone-menu [role=status]").getByText(/직접 연결/).waitFor({ timeout: 35_000 });
+  assert.equal(await phone.locator(".phone-push").count(), 0);
   assert.ok((await api("status")).attempts.filter((a) => a.result.startsWith("direct-")).length >= 2);
   pass("Phone connection test performed a fresh connection and reported its result");
   await phone.close();
@@ -263,6 +345,10 @@ try {
   const slowBar = await slow.locator(".thread-pane .composer-bar").boundingBox();
   assert.ok(slowBar && slowBar.y + slowBar.height <= 844, "the slow mode composer send controls must fit");
   await picture(slow, "phone-390x844-05-slow");
+  await slow.getByRole("button", { name: "느린 연결이에요 · 몇 초씩 늦게 보여요" }).click();
+  await slow.getByText(/2분마다 직접 연결을 다시 시도해요/).waitFor();
+  await checkInsets(slow, ".phone-root");
+  await slow.getByRole("button", { name: "느린 연결이에요 · 몇 초씩 늦게 보여요" }).click();
   await command(slow, "/say slow-from-phone", "slow-from-phone");
   await approve(slow, "slow-phone");
   const oversized = await slow.evaluate(async (path) => {
@@ -280,11 +366,63 @@ try {
     assert.deepEqual(Object.keys(JSON.parse(write.text)).sort(), ["ct", "iv", "v"]);
     assert.ok(!write.text.includes(github.token()));
   }
-  await api("remove", { id: slowPair.deviceId });
-  assert.equal(github.branches.has(`d-${slowPair.deviceId}`), false);
-  assert.equal((await api("status")).devices.some((d) => d.id === slowPair.deviceId), false);
+  await phoneSettings.locator(".phone-device").filter({ hasText: "느린 연결" }).getByRole("button", { name: "연결 해제" }).click();
+  await desktop.getByRole("dialog", { name: /연결을 해제할까요/ }).getByRole("button", { name: "연결 해제" }).click();
+  await until("fixture branch removed", () => !github.branches.has(`d-${slowPair.deviceId}`));
+  await until("device removed from PC", async () => !(await api("status")).devices.some((d) => d.id === slowPair.deviceId));
   assert.deepEqual(pageErrors, []);
   pass("Signals were encrypted, refs used 304, and disconnect deleted the device branch");
+
+  await phoneSettings.getByRole("button", { name: "기록 지우기" }).click();
+  await phoneSettings.getByText("아직 연결 기록이 없어요.").waitFor();
+  assert.equal((await api("status")).attempts.length, 0);
+  pass("Connection history can be cleared from the PC");
+
+  const missingPair = await api("pair", {});
+  const missing = await context.newPage();
+  await missing.addInitScript(() => {
+    const media = window.matchMedia.bind(window);
+    window.matchMedia = (query) => query === "(display-mode: standalone)" ? { matches: true } : media(query);
+  });
+  await missing.route("https://api.github.com/**", (route) => route.request().method() === "PUT" && route.request().url().endsWith("/offer.json")
+    ? route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, json: { content: { sha: "fixture" } } })
+    : route.fallback());
+  const absent = new URL(missingPair.link);
+  absent.searchParams.set("forceSlow", "");
+  try { await missing.goto(absent.href); }
+  catch { throw new Error("Phone browser could not open the missing-PC fixture"); }
+  await missing.locator(".phone-state").waitFor();
+  assert.equal(await missing.locator(".phone-elapsed").count(), 0);
+  assert.equal(await missing.getByRole("button", { name: "홈 화면에 추가" }).count(), 0);
+  await missing.locator(".phone-elapsed").waitFor({ timeout: 7000 });
+  await checkInsets(missing, ".phone-page");
+  await missing.getByRole("heading", { name: "PC에 연결할 수 없어요" }).waitFor({ timeout: 24_000 });
+  assert.equal(await missing.locator(".phone-failure li").count(), 2);
+  await checkInsets(missing, ".phone-page");
+  await missing.getByRole("button", { name: "다시 시도" }).click();
+  await missing.locator(".phone-state").waitFor();
+  await missing.locator(".phone-card-top .icon-btn").click();
+  await missing.getByRole("menuitem", { name: "이 PC 지우기" }).click();
+  await missing.getByRole("dialog", { name: /연결을 지울까요/ }).getByRole("button", { name: "이 PC 지우기" }).click();
+  await missing.getByRole("heading", { name: "휴대폰 연결" }).waitFor();
+  pass("Unanswered connection shows a retry card, installed PWA hides install, and forgetting a PC needs confirmation");
+
+  for (const [locale, pairingTitle, installTitle] of [
+    ["en-US", "Connect a phone", "Add to home screen"],
+    ["ja-JP", "スマートフォンを接続", "ホーム画面に追加"],
+  ]) {
+    const ios = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale,
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1" });
+    await ios.context().route("https://**/*", (route) => route.abort());
+    await ios.goto(pwa);
+    await ios.getByRole("heading", { name: pairingTitle }).waitFor();
+    await checkInsets(ios, ".phone-page");
+    await ios.getByRole("button", { name: installTitle, exact: true }).click();
+    assert.equal(await ios.getByRole("button", { name: "iPhone", exact: true }).getAttribute("aria-pressed"), "true");
+    await checkInsets(ios, ".phone-page");
+    await ios.close();
+  }
+  pass("English and Japanese pairing and iPhone guides honor all four simulated safe-area insets");
   console.log(`Stage 2 passed ${count} checks`);
 } finally {
   socket?.close();

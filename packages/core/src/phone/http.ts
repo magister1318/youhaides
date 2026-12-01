@@ -7,7 +7,7 @@ export async function phoneRoute(phone: PhoneService, req: IncomingMessage, res:
     "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer",
   }).end(JSON.stringify(value));
   if (req.method === "GET" && req.url === "/api/phone/status") { send(200, phone.status()); return; }
-  const action = /^\/api\/phone\/(repository|signin|verify|pair|device|remove)$/.exec(req.url ?? "")?.[1];
+  const action = /^\/api\/phone\/(repository|signin|verify|pair|device|remove|clear-attempts)$/.exec(req.url ?? "")?.[1];
   if (!action || req.method !== "POST") { send(404, { error: t("phone.command_failed") }); return; }
   try {
     const chunks: Buffer[] = [];

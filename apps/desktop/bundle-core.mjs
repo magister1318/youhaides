@@ -54,8 +54,8 @@ await build({
   external: ["bufferutil", "utf-8-validate", "node-datachannel"],
   define: {
     "process.env.YOUHANESS_GITHUB_CLIENT_ID": JSON.stringify(process.env.YOUHANESS_GITHUB_CLIENT_ID ?? ""),
-    "process.env.YOUHANESS_GITHUB_APP_CLIENT_ID": JSON.stringify(process.env.YOUHANESS_GITHUB_APP_CLIENT_ID ?? ""),
-    "process.env.YOUHANESS_GITHUB_APP_SLUG": JSON.stringify(process.env.YOUHANESS_GITHUB_APP_SLUG ?? ""),
+    "process.env.YOUHANESS_GITHUB_APP_CLIENT_ID": JSON.stringify(process.env.YOUHANESS_GITHUB_APP_CLIENT_ID ?? "Iv23ctp4NkntHbKUWMjY"),
+    "process.env.YOUHANESS_GITHUB_APP_SLUG": JSON.stringify(process.env.YOUHANESS_GITHUB_APP_SLUG ?? "youhaness"),
     "process.env.YOUHANESS_COMPILED_PWA_URL": JSON.stringify(process.env.YOUHANESS_PWA_URL ?? ""),
   },
   banner: { js: "import { createRequire as createBundledRequire } from 'node:module'; const require = createBundledRequire(import.meta.url);" },

@@ -42,7 +42,10 @@ export function AppSettingsDialog({ open, onOpenChange, onDiagnose, state, send,
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content title={translate("appSettings.settings")} className="dialog wide" aria-describedby={undefined} onOpenAutoFocus={(e) => {
+        <Dialog.Content title={translate("appSettings.settings")} className="dialog wide" aria-describedby={undefined}
+          onEscapeKeyDown={(e) => {
+            if (e.target instanceof HTMLInputElement && e.target.closest(".phone-device-name")) e.preventDefault();
+          }} onOpenAutoFocus={(e) => {
           if (section) e.preventDefault();
         }}>
           <section className="settings-section">

@@ -1,9 +1,12 @@
-import { Camera, ChevronLeft, EllipsisVertical, Link2, Plus, Share, Smartphone, Wifi } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Bell, Camera, Check, ChevronDown, Download, Link2, Smartphone, Wifi } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { App } from "../App.tsx";
+import { ConfirmDialog } from "../Confirm.tsx";
 import { t, useLocale } from "../i18n/index.ts";
+import { MoreMenu } from "../MoreMenu.tsx";
+import { InstallGuide } from "./InstallGuide.tsx";
 import { activeLink, PhoneLink, setActiveLink } from "./link.ts";
-import { canPush, installed, ios, registerPush } from "./push.ts";
+import { canPush, installed, registerPush } from "./push.ts";
 import { importPair, phones, removePhone, type SavedPair } from "./storage.ts";
 import { installWorkerRelay } from "./transport.ts";
 import "./phone.css";
@@ -17,6 +20,7 @@ type NoticeWindow = Window & { __youhanessPendingThread?: string };
 const url = new URL(location.href);
 const selectionKey = "youhaness.phone.active";
 const logo = `${import.meta.env.BASE_URL}logo.svg`;
+const pushSnoozeMs = 7 * 24 * 60 * 60 * 1000;
 
 export function RemoteApp({ initialPair }: { initialPair?: string }) {
   const locale = useLocale();
@@ -94,7 +98,8 @@ export function RemoteApp({ initialPair }: { initialPair?: string }) {
   };
   const retry = () => setEpoch((n) => n + 1);
   const forget = async () => {
-    if (!pair || !confirm(t("phone.forget_confirm", { name: pair.pcName }))) return;
+    if (!pair) return;
+    link?.stop();
     await removePhone(pair.pcId);
     const list = await phones();
     setDevices(list);
@@ -107,8 +112,11 @@ export function RemoteApp({ initialPair }: { initialPair?: string }) {
     onRetry={retry} onAdd={() => setAdding(true)} onForget={() => void forget()} onGuide={() => setGuide(true)} /> : <PhoneCard><p role="status">{t("phone.loading")}</p></PhoneCard>;
 }
 
-function PhoneCard({ children }: { children: React.ReactNode }) {
-  return <main className="phone-page"><section className="phone-card"><img className="phone-logo" src={logo} alt="" />{children}</section></main>;
+function PhoneCard({ children, brand = false, version = false }: { children: ReactNode; brand?: boolean; version?: boolean }) {
+  return <main className="phone-page">
+    <section className="phone-card">{brand && <img className="phone-logo" src={logo} alt="" />}{children}</section>
+    {version && <footer className="phone-version">{t("phone.version", { version: __YOUHANESS_VERSION__ })}</footer>}
+  </main>;
 }
 
 function PairScreen({ error, onPair, onGuide, onBack }: {
@@ -123,9 +131,10 @@ function PairScreen({ error, onPair, onGuide, onBack }: {
     setPending(true);
     try { await onPair(value); } finally { setPending(false); }
   };
-  return <PhoneCard>
+  return <PhoneCard brand version>
     <h1>{t("phone.pair_title")}</h1>
     <p>{t("phone.pair_explain")}</p>
+    <p className="phone-pair-path">{t("phone.pair_path")}</p>
     {scan ? <Scanner onResult={(value) => void submit(value)} onClose={() => setScan(false)} />
       : <button className="btn primary" onClick={() => setScan(true)} disabled={pending}><Camera size={18} />{t("phone.scan")}</button>}
     <form className="phone-paste" onSubmit={(event) => { event.preventDefault(); if (input.trim()) void submit(input); }}>
@@ -136,7 +145,7 @@ function PairScreen({ error, onPair, onGuide, onBack }: {
     {error && <p role="alert" className="phone-error">{t("phone.bad_pair")}</p>}
     <div className="phone-actions">
       {onBack && <button className="btn ghost" onClick={onBack}>{t("phone.back")}</button>}
-      {!installed() && <button className="btn ghost" onClick={onGuide}>{t("phone.add_home")}</button>}
+      {!installed() && <button className="btn phone-install-button" onClick={onGuide}><Download size={16} />{t("phone.add_home")}</button>}
     </div>
   </PhoneCard>;
 }
@@ -189,109 +198,172 @@ function Scanner({ onResult, onClose }: { onResult: (value: string) => void; onC
   </div>;
 }
 
-function InstallGuide({ onClose }: { onClose: () => void }) {
-  const [apple, setApple] = useState(ios);
-  const Icon = apple ? Share : EllipsisVertical;
-  return <PhoneCard>
-    <h1>{t("phone.add_home")}</h1>
-    <div className="seg"><button className={apple ? "on" : ""} onClick={() => setApple(true)}>iPhone</button>
-      <button className={!apple ? "on" : ""} onClick={() => setApple(false)}>Android</button></div>
-    <div className="phone-illustration" aria-hidden="true">
-      <div className="phone-illustration-screen"><div className="phone-illustration-bar" /><Icon size={26} /><span><Plus size={17} /></span></div>
-      <img src={logo} alt="" />
-    </div>
-    <ol><li>{t(apple ? "phone.ios_first" : "phone.android_first")}</li>
-      <li>{t(apple ? "phone.ios_second" : "phone.android_second")}</li>
-      <li>{t("phone.install_open")}</li></ol>
-    <button className="btn" onClick={onClose}><ChevronLeft size={16} />{t("phone.back")}</button>
-  </PhoneCard>;
-}
-
 function ConnectionView({ link, devices, select, onRetry, onAdd, onForget, onGuide }: {
   link: PhoneLink; devices: SavedPair[]; select: (id: string) => void; onRetry: () => void; onAdd: () => void;
   onForget: () => void; onGuide: () => void;
 }) {
   useSyncExternalStore(link.subscribe, link.snapshot, link.snapshot);
   const [elapsed, setElapsed] = useState(0);
+  const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [directBanner, setDirectBanner] = useState(false);
+  const [slowDetails, setSlowDetails] = useState(false);
   const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [forget, setForget] = useState(false);
   const [push, setPush] = useState<"hidden" | "offer" | "error" | "busy">("hidden");
-  const [viewed, setViewed] = useState(false);
   const [test, setTest] = useState(false);
   const status = link.state;
+  const ready = link.ready;
+  const waiting = status === "looking" || status === "connecting";
+
   useEffect(() => {
+    if (!waiting && !ready) return;
     const tick = () => setElapsed(Math.max(0, Math.floor((Date.now() - link.started) / 1000)));
     tick();
-    if (link.ready) return;
+    if (!waiting) return;
     const timer = setInterval(tick, 250);
     return () => clearInterval(timer);
-  }, [link, status]);
+  }, [link, waiting, ready]);
   useEffect(() => {
-    if (!link.ready || !link.vapid || !canPush()) return;
+    if (!ready) { setWorkspaceReady(false); return; }
+    const timer = setTimeout(() => setWorkspaceReady(true), 400);
+    if (sessionStorage.getItem("youhaness.phone.test")) {
+      sessionStorage.removeItem("youhaness.phone.test");
+      setTest(true);
+      setMenu(true);
+    }
+    return () => clearTimeout(timer);
+  }, [ready]);
+  useEffect(() => {
+    setDirectBanner(status === "direct");
+    if (status !== "slow") setSlowDetails(false);
+    if (status !== "direct") return;
+    const timer = setTimeout(() => setDirectBanner(false), 3000);
+    return () => clearTimeout(timer);
+  }, [status]);
+  useEffect(() => {
+    if (!menu) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) setMenu(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [menu]);
+
+  const snoozeKey = `youhaness.push.dismissed.${link.pair.pcId}`;
+  const vapid = ready ? link.vapid : undefined;
+  useEffect(() => {
+    if (!vapid || !canPush()) return;
     if (Notification.permission === "granted") {
       void registerPush(link, false).catch(() => setPush("error"));
-    } else if (Notification.permission === "default" && !viewed && !localStorage.getItem(`youhaness.push.dismissed.${link.pair.pcId}`)) setPush("offer");
-  }, [link, status, viewed]);
-  const ask = () => {
-    setViewed(true);
+    } else if (Notification.permission === "default" && Number(localStorage.getItem(snoozeKey)) <= Date.now()) {
+      setPush("offer");
+    }
+  }, [link, snoozeKey, vapid]);
+  const askPush = () => {
     setPush("busy");
     void registerPush(link, true).then((ok) => setPush(ok ? "hidden" : "error"), () => setPush("error"));
   };
-  const dismiss = () => {
-    setViewed(true);
-    localStorage.setItem(`youhaness.push.dismissed.${link.pair.pcId}`, "1");
+  const dismissPush = () => {
+    localStorage.setItem(snoozeKey, String(Date.now() + pushSnoozeMs));
     setPush("hidden");
   };
   const pcPicker = devices.length > 1 && <select aria-label={t("phone.switch_pc")} value={link.pair.pcId} onChange={(event) => select(event.target.value)}>
     {devices.map((d) => <option key={d.pcId} value={d.pcId}>{d.pcName}</option>)}
   </select>;
-  const actions = <div className="phone-actions">
-    {!installed() && <button className="btn sm ghost" onClick={onGuide}>{t("phone.add_home")}</button>}
-    <button className="btn sm ghost" onClick={onAdd}>{t("phone.add_pc")}</button>
-    <button className="btn sm ghost" onClick={onForget}>{t("phone.forget")}</button>
-  </div>;
-  if (!link.ready) return <PhoneCard>
-    <h1>{link.pair.pcName}</h1>
-    {pcPicker}
-    <div className="phone-state" role="status">
-      {(status === "connecting" || status === "looking") && <span className="spinner" />}
-      <strong>{t(`phone.${status}`)}</strong>
-      {(status === "connecting" || status === "looking") && <span className="muted">{t("phone.elapsed", { seconds: elapsed })}</span>}
+  const pcActions = [
+    { label: t("phone.add_pc"), run: onAdd },
+    { label: t("phone.forget"), run: () => setForget(true) },
+  ];
+  const forgetDialog = <ConfirmDialog open={forget} onOpenChange={setForget}
+    title={t("phone.forget_confirm", { name: link.pair.pcName })} confirm={t("phone.forget")} onConfirm={onForget}>
+    <p>{t("phone.forget_explain")}</p>
+  </ConfirmDialog>;
+
+  if (!ready || !workspaceReady) return <PhoneCard>
+    <div className="phone-card-top">
+      <h1>{status === "off" ? t("phone.off_title") : link.pair.pcName}</h1>
+      <MoreMenu items={pcActions} />
     </div>
+    {pcPicker}
+    {(waiting || ready) && <div className="phone-state">
+      <ConnectionProgress stage={ready ? 2 : status === "connecting" ? 1 : 0} />
+      {waiting && elapsed >= 5 && <p className="phone-elapsed">{t("phone.elapsed", { seconds: elapsed })}</p>}
+    </div>}
+    {status === "off" && <div className="phone-failure" role="status">
+      <p>{t("phone.off_explain")}</p>
+      <ul><li>{t("phone.off_sleep")}</li><li>{t("phone.off_app")}</li></ul>
+    </div>}
+    {!waiting && !ready && status !== "off" && <p role="status">{t(`phone.${status}`)}</p>}
     {status === "update" && <button className="btn primary" onClick={() => void link.send({ t: "update" }).catch(() => {})}>{t("phone.update_pc")}</button>}
     {status === "pwa_update" && <button className="btn primary" onClick={() => location.reload()}>{t("phone.retry")}</button>}
     {["off", "other", "auth", "rate", "unavailable"].includes(status) && <button className="btn primary" onClick={onRetry}>{t("phone.retry")}</button>}
-    {actions}
+    {!installed() && <button className="btn phone-install-button" onClick={onGuide}><Download size={16} />{t("phone.add_home")}</button>}
+    {forgetDialog}
   </PhoneCard>;
-  return <div className="phone-root">
-    <div className="phone-connection-bar">
-      <span className="phone-connected"><Wifi size={15} />{t(status === "slow" ? "phone.slow_banner" : "phone.direct")}</span>
-      <button className="btn ghost icon phone-options" aria-label={t("phone.heading")} aria-expanded={menu} onClick={() => setMenu(!menu)}><Smartphone size={17} /></button>
-    </div>
-    {menu && <div className="phone-menu">
+
+  const slow = status === "slow";
+  const showBanner = slow || directBanner;
+  const controls = <div className={`phone-controls${showBanner ? "" : " compact"}`} ref={menuRef}>
+    <button type="button" className="icon-btn phone-options" aria-label={t("phone.heading")} aria-expanded={menu}
+      aria-controls={menu ? "phone-connection-menu" : undefined} title={t(slow ? "phone.slow" : "phone.direct_connected")}
+      onClick={() => setMenu(!menu)} onKeyDown={(event) => { if (event.key === "Escape") setMenu(false); }}>
+      <Smartphone size={18} />
+    </button>
+    {menu && <div className="phone-menu" id="phone-connection-menu" onKeyDown={(event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.currentTarget.parentElement?.querySelector("button")?.focus();
+        setMenu(false);
+      }
+    }}>
       {pcPicker || <strong>{link.pair.pcName}</strong>}
       <button className="btn sm" onClick={() => { sessionStorage.setItem("youhaness.phone.test", "1"); onRetry(); }}>{t("phone.run_test")}</button>
-      {test && <p role="status">{t("phone.test_complete", { result: t(status === "slow" ? "phone.slow" : "phone.direct"), seconds: elapsed })}</p>}
-      {canPush() && Notification.permission === "default" && <button className="btn sm" onClick={() => setPush("offer")}>{t("phone.push_enable")}</button>}
-      {actions}
-    </div>}
-    <TestResult status={status} elapsed={elapsed} onResult={() => { setTest(true); setMenu(true); }} />
-    {push !== "hidden" && <aside className="phone-push" aria-label={t("phone.push_enable")}>
-      <strong>{t("phone.push_enable")}</strong><p>{t(push === "error" ? "phone.push_error" : "phone.push_explain")}</p>
+      {test && <p role="status">{t("phone.test_complete", { result: t(slow ? "phone.slow" : "phone.direct"), seconds: elapsed })}</p>}
+      {canPush() && Notification.permission === "default" && <button className="btn sm" onClick={() => { setPush("offer"); setMenu(false); }}>{t("phone.push_enable")}</button>}
+      {!installed() && <button className="btn sm ghost" onClick={onGuide}><Download size={15} />{t("phone.add_home")}</button>}
       <div className="phone-actions">
-        {push !== "error" && <button className="btn sm primary" disabled={push === "busy"} onClick={ask}>{t("phone.allow")}</button>}
-        <button className="btn sm ghost" onClick={dismiss}>{t("phone.later")}</button>
+        <button className="btn sm ghost" onClick={onAdd}>{t("phone.add_pc")}</button>
+        <button className="btn sm ghost danger" onClick={() => setForget(true)}>{t("phone.forget")}</button>
+      </div>
+    </div>}
+  </div>;
+  return <div className="phone-root">
+    {showBanner && <div className={`phone-status ${slow ? "slow" : "direct"}`}>
+      <div className="phone-connection-bar">
+        {slow ? <button type="button" className="phone-connected" aria-expanded={slowDetails}
+          aria-controls={slowDetails ? "phone-slow-details" : undefined} onClick={() => setSlowDetails(!slowDetails)}>
+          <Wifi size={16} />{t("phone.slow_banner")}<ChevronDown className="phone-details-chevron" size={14} />
+        </button> : <span role="status" className="phone-connected"><Check size={16} />{t("phone.direct_connected")}</span>}
+      </div>
+      {slow && slowDetails && <p className="phone-slow-details" id="phone-slow-details">{t("phone.slow_details")}</p>}
+    </div>}
+    {controls}
+    {push !== "hidden" && <aside className="phone-push" aria-label={t("phone.push_enable")}>
+      <span className="phone-push-icon"><Bell size={19} /></span>
+      <div className="phone-push-copy"><strong>{t("phone.push_enable")}</strong>
+        <p role={push === "error" ? "alert" : undefined}>{t(push === "error" ? "phone.push_error" : "phone.push_explain")}</p>
+      </div>
+      <div className="phone-push-actions">
+        {push !== "error" && <button className="btn primary" disabled={push === "busy"} onClick={askPush}>{t("phone.allow")}</button>}
+        <button className="btn ghost" onClick={dismissPush}>{t("phone.later")}</button>
       </div>
     </aside>}
-    <div className="phone-workspace"><App /></div>
+    <div className={`phone-workspace${showBanner ? "" : " phone-compact"}`}>
+      <App />
+    </div>
+    {forgetDialog}
   </div>;
 }
 
-function TestResult({ status, elapsed, onResult }: { status: string; elapsed: number; onResult: () => void }) {
-  useEffect(() => {
-    if (sessionStorage.getItem("youhaness.phone.test") && (status === "slow" || status === "direct")) {
-      sessionStorage.removeItem("youhaness.phone.test");
-      onResult();
-    }
-  }, [status, elapsed, onResult]);
-  return null;
+const progressSteps = ["phone.find_pc", "phone.make_connection", "phone.done"] as const;
+
+function ConnectionProgress({ stage }: { stage: 0 | 1 | 2 }) {
+  return <><span className="sr-only" role="status">{t(progressSteps[stage])}</span><ol className="phone-progress">
+    {progressSteps.map((label, index) => <li key={label} aria-current={stage === index ? "step" : undefined}>
+      <span className="phone-progress-dot" aria-hidden="true">
+        {stage > index || stage === 2 ? <Check size={14} /> : index + 1}
+      </span><span>{t(label)}</span>
+    </li>)}
+  </ol></>;
 }
