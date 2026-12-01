@@ -17,7 +17,6 @@ type Context = Pick<OrchestratorContext,
   | 'deleteThreadNow'
   | 'deliver'
   | 'drain'
-  | 'dropFiles'
   | 'emitUi'
   | 'hostCall'
   | 'hostOf'
@@ -31,7 +30,6 @@ type Context = Pick<OrchestratorContext,
   | 'runnerIdOf'
   | 'runnerIdOfThread'
   | 'runners'
-  | 'saveApprovals'
   | 'saveUploads'
   | 'sendUserMessage'
   | 'spawnWorker'
@@ -156,7 +154,7 @@ export async function spawnFromUser(ctx: Context, projectId: string, text: strin
   return ctx.spawnWorker(project, title, withAttachments(text, attachments), coord, { from: "user", images: imagesOf(attachments), attachments, userText: text });
 }
 
-/** Removes a project from ADE. Files on disk (project folder, worktrees, memory) are left alone. */
+/** Removes a project from Youhaness. Files on disk (project folder, worktrees, memory) are left alone. */
 export function deleteProject(ctx: Context, projectId: string): void {
   return ctx.approvalTransaction(() => ctx.deleteProjectNow(projectId));
 }
@@ -168,21 +166,17 @@ export function deleteProjectNow(ctx: Context, projectId: string): void {
     ctx.approvals.delete(a.id);
     ctx.emitUi({ type: "approvalResolved", id: a.id });
   }
-  ctx.saveApprovals();
   for (const t of ctx.store.threadsOf(projectId)) {
     const codex = ctx.runners.get(ctx.runnerIdOfThread(t))?.codex;
     if (codex && t.codexThreadId && t.activeTurnId) void codex.interruptTurn(t.codexThreadId, t.activeTurnId).catch(() => {});
-    ctx.dropFiles(`t/${t.id}/`);
   }
-  ctx.dropFiles(`u/${projectId}/`);
-  ctx.dropFiles(`s/${projectId}/`);
-  ctx.dropFiles(`thumb/u/${projectId}/`, ctx.opts.thumbnailFiles ?? ctx.opts.files);
+  void ctx.track(Promise.resolve(ctx.opts.thumbnailFiles?.remove(`thumb/u/${projectId}/`))).catch((error) => console.error("Removing project thumbnails:", error));
   ctx.store.removeProject(projectId);
   ctx.emitUi({ type: "projectRemoved", id: projectId });
 }
 
 /**
-   * Removes a thread from ADE: its work stops and its conversation is gone. Its folder and
+   * Removes a thread from Youhaness: its work stops and its conversation is gone. Its folder and
    * worktree on the PC are left alone, like a project's.
    */
 export function deleteThread(ctx: Context, threadId: string): void {
@@ -202,8 +196,6 @@ export function deleteThreadNow(ctx: Context, threadId: string): void {
     } catch {}
     ctx.emitUi({ type: "approvalResolved", id: a.id });
   }
-  ctx.saveApprovals();
-  ctx.dropFiles(`t/${t.id}/`);
   const removedMessages = [...ctx.store.fileMessages(t.id)];
   ctx.store.removeThread(t.id);
   // An upload can be referenced by several conversations; remove only this thread's own.
@@ -212,8 +204,7 @@ export function deleteThreadNow(ctx: Context, threadId: string): void {
     if (remaining.some((other) => other.url === a.url)) continue;
     if (ctx.store.threadsOf(t.projectId).some((other) => ctx.store.references(other.id, a.path) || other.pendingInputs?.some((input) => input.text.includes(a.path) || input.images.includes(a.path)))) continue;
     const file = decodeURIComponent(a.url.split("/").pop()!);
-    void ctx.track(Promise.resolve(ctx.opts.files?.removeOne(`u/${t.projectId}/${file}`)));
-    void ctx.track(Promise.resolve((ctx.opts.thumbnailFiles ?? ctx.opts.files)?.removeOne(`thumb/u/${t.projectId}/${file}`)));
+    void ctx.track(Promise.resolve(ctx.opts.thumbnailFiles?.removeOne(`thumb/u/${t.projectId}/${file}`)));
   }
   ctx.emitUi({ type: "threadRemoved", id: t.id });
 }

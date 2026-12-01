@@ -1,7 +1,7 @@
 /**
  * Project memory: one markdown file per subject. Every thread of the project gets the index
  * in its instructions and can read and write files. The local app keeps them as files
- * (memory-fs.ts); the hub keeps them in its database.
+ * (memory-fs.ts).
  */
 export interface Memory {
   list(): Array<{ name: string; description: string }>;

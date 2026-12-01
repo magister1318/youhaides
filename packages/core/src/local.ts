@@ -23,6 +23,6 @@ export async function createLocalOrchestrator(
     settings: opts.ephemeral ? undefined : new FileSettings(join(opts.dataDir, "settings.json")),
   });
   const host = new LocalHost(opts.dataDir);
-  await orch.connectRunner(LOCAL_RUNNER, { codex, host, fresh: true, name: "이 PC" });
+  await orch.connectRunner(LOCAL_RUNNER, { codex, host, fresh: true, name: "이 PC", appVersion: process.env.YOUHANESS_APP_VERSION });
   return { orch, host };
 }

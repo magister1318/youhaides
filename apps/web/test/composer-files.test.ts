@@ -9,7 +9,7 @@ test("markup produces a named file and retains it for only its owning thread's c
   Object.defineProperty(globalThis, "window", { configurable: true, value: events });
   t.after(() => { if (original) Object.defineProperty(globalThis, "window", original); else Reflect.deleteProperty(globalThis, "window"); });
   const delivered: string[] = [];
-  events.addEventListener("ade:compose-files", (e) => {
+  events.addEventListener("youhaness:compose-files", (e) => {
     const owner = (e as CustomEvent<string>).detail;
     assert.ok(stagedComposerFiles(owner)?.length, "files exist before the composer is notified and viewer closes");
     delivered.push(owner);

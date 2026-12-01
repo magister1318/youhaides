@@ -4,13 +4,13 @@ import * as Dialog from "./Dialog.tsx";
 import { activatePaletteEntry, paletteIndex, paletteKeyDown, settingsPaletteEntries } from "./palette.ts";
 import type { SettingsSection } from "./settingsNavigation.ts";
 import { STATE_LABEL } from "./ui.tsx";
-import { type AdeState, type PageCommand } from "./useAde.ts";
+import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
 
 export function CommandPalette({ open, onOpenChange, state, send, onSelect, onNew, onBoard, onSettings }: {
   onBoard: () => void;
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  state: AdeState;
+  state: YouhanessState;
   send: (cmd: PageCommand) => void;
   onSelect: (id: string) => void;
   onNew: () => void;
@@ -22,7 +22,7 @@ export function CommandPalette({ open, onOpenChange, state, send, onSelect, onNe
   const entries = [
     { id: "board", label: "상태 보드", sub: "", run: onBoard },
     { id: "new", label: "새 프로젝트 만들기", sub: "", run: onNew },
-    ...settingsPaletteEntries(!!state.hub, onSettings),
+    ...settingsPaletteEntries(onSettings),
     ...state.projects.map((p) => ({ id: p.id, label: p.name, sub: "프로젝트 채팅", run: () => onSelect(p.coordinatorThreadId) })),
     ...state.threads
       .filter((t) => t.kind === "worker")

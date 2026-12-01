@@ -7,8 +7,6 @@ type Props = Pick<AppWorkspace,
   | 'setSettings'
   | 'setMemory'
   | 'setLibrary'
-  | 'setChatMove'
-  | 'setChatExport'
   | 'chat'
   | 'project'
   | 'panes'
@@ -22,8 +20,6 @@ export function AppHeader({ workspace }: { workspace: Props }) {
     setSettings,
     setMemory,
     setLibrary,
-    setChatMove,
-    setChatExport,
     chat,
     project,
     panes,
@@ -49,7 +45,7 @@ export function AppHeader({ workspace }: { workspace: Props }) {
                   {chat && chat.state === "working" && <span className="muted small"><span className="spinner" /> 코디네이터 응답 중</span>}
                 </>
               ) : (
-                <h1>ADE</h1>
+                <h1>유하네스</h1>
               )}
             </div>
             <div className="spacer" />
@@ -69,7 +65,6 @@ export function AppHeader({ workspace }: { workspace: Props }) {
               </IconButton>
             )}
             {project && <MoreMenu items={[
-              ...(state.hub && chat ? [{ label: "대화 내보내기", run: () => setChatExport(true) }, { label: "다른 PC로 옮기기", run: () => setChatMove(true) }] : []),
               { label: "프로젝트 메모리", run: () => setMemory(true) },
               { label: "프로젝트 설정", run: () => setSettings(true) },
             ]} />}

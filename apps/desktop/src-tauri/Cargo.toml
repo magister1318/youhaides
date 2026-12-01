@@ -1,7 +1,8 @@
 [package]
-name = "ade-desktop"
-version = "0.1.18"
-description = "ADE for Codex"
+name = "youhaness-desktop"
+version = "0.1.0"
+description = "Youhaness for Codex"
+license = "Apache-2.0"
 edition = "2021"
 
 [build-dependencies]

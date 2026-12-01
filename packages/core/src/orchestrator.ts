@@ -3,8 +3,7 @@ import type { CodexClient } from "./codex/client.ts";
 import type { RateLimitSnapshot } from "./codex/protocol.ts";
 import { type ApprovalDecision, type DynamicToolCallParams, type DynamicToolCallResponse, type ThreadItem } from "./codex/protocol.ts";
 import type { IncomingNotification, IncomingRequest } from "./codex/rpc.ts";
-import { type FileStore } from "./files.ts";
-import { type ByteRange, type FileData, type FileRef, type Host } from "./host.ts";
+import { type ByteRange, type FileData, type Host } from "./host.ts";
 import type { Memory } from "./memory.ts";
 import * as approvals from './orchestrator/approvals.ts';
 import type { OrchestratorContext } from './orchestrator/context.ts';
@@ -66,12 +65,12 @@ export class Orchestrator extends EventEmitter {
 
   private readonly settings: Settings;
 
-  /** Answers to recent tool calls by call id, so a call asked again after a hub restart is not done twice. */
+  /** Answers to recent tool calls by call id, so a call asked again more than once is not done twice. */
   private toolResults: Map<string, DynamicToolCallResponse>;
 
   private scheduling = false;
 
-  /** Failures ADE told threads about, for the diagnostics screen (since the last restart). */
+  /** Failures Youhaness told threads about, for the diagnostics screen (since the last restart). */
   private problems: Array<{ ts: number; threadId: string; text: string }> = [];
 
   private prCheckedAt = 0;
@@ -80,7 +79,6 @@ export class Orchestrator extends EventEmitter {
   /** Turning it on also answers the thread's waiting approval requests. */
   private approvalDepth = 0;
 
-  private cleaning?: Promise<void>;
 
 
   // ─────────────────────────────── stalled turns ───────────────────────────────
@@ -92,11 +90,8 @@ export class Orchestrator extends EventEmitter {
   private stallRestarts = new Map<string, number>();
 
 
-  /** Shared-folder uploads under way, one per project and PC. */
-  private readonly sharedPushes = new Set<string>();
 
 
-  private fileCopies = new Map<string, Promise<void>>();
 
 
   /** Messages whose files are still being saved: the same message sent again meanwhile is the same message. */
@@ -129,11 +124,8 @@ export class Orchestrator extends EventEmitter {
       get problems() { return owner.problems; }, set problems(value) { owner.problems = value; },
       get prCheckedAt() { return owner.prCheckedAt; }, set prCheckedAt(value) { owner.prCheckedAt = value; },
       get approvalDepth() { return owner.approvalDepth; }, set approvalDepth(value) { owner.approvalDepth = value; },
-      get cleaning() { return owner.cleaning; }, set cleaning(value) { owner.cleaning = value; },
       get turnActivity() { return owner.turnActivity; }, set turnActivity(value) { owner.turnActivity = value; },
       get stallRestarts() { return owner.stallRestarts; }, set stallRestarts(value) { owner.stallRestarts = value; },
-      get sharedPushes() { return owner.sharedPushes; },
-      get fileCopies() { return owner.fileCopies; }, set fileCopies(value) { owner.fileCopies = value; },
       get taken() { return owner.taken; }, set taken(value) { owner.taken = value; },
       get uploadsBusy() { return owner.uploadsBusy; }, set uploadsBusy(value) { owner.uploadsBusy = value; },
       get fileChanges() { return owner.fileChanges; }, set fileChanges(value) { owner.fileChanges = value; },
@@ -196,8 +188,6 @@ export class Orchestrator extends EventEmitter {
       writeUploadPart: (...args) => this.writeUploadPart(...args),
       takeUpload: (...args) => this.takeUpload(...args),
       completedUpload: (...args) => this.completedUpload(...args),
-      bringUploads: (...args) => this.bringUploads(...args),
-      uploadOn: (...args) => this.uploadOn(...args),
       spawnFromUser: (...args) => this.spawnFromUser(...args),
       deleteProject: (...args) => this.deleteProject(...args),
       deleteProjectNow: (...args) => this.deleteProjectNow(...args),
@@ -243,17 +233,11 @@ export class Orchestrator extends EventEmitter {
       interrupt: (...args) => this.interrupt(...args),
       resolveApproval: (...args) => this.resolveApproval(...args),
       resolveApprovalNow: (...args) => this.resolveApprovalNow(...args),
-      saveApprovals: (...args) => this.saveApprovals(...args),
       respondApproval: (...args) => this.respondApproval(...args),
       answerDecision: (...args) => this.answerDecision(...args),
       chooseDecision: (...args) => this.chooseDecision(...args),
       setThreadState: (...args) => this.setThreadState(...args),
       memoryOf: (...args) => this.memoryOf(...args),
-      storageStatus: (...args) => this.storageStatus(...args),
-      setStorageBudget: (...args) => this.setStorageBudget(...args),
-      cleanupDue: (...args) => this.cleanupDue(...args),
-      reserveFile: (...args) => this.reserveFile(...args),
-      cleanupStorage: (...args) => this.cleanupStorage(...args),
       activityOf: (...args) => this.activityOf(...args),
       heard: (...args) => this.heard(...args),
       orphaned: (...args) => this.orphaned(...args),
@@ -277,12 +261,6 @@ export class Orchestrator extends EventEmitter {
       spawnWorker: (...args) => this.spawnWorker(...args),
       outputsOf: (...args) => this.outputsOf(...args),
       attachTurnOutputs: (...args) => this.attachTurnOutputs(...args),
-      syncShared: (...args) => this.syncShared(...args),
-      pushShared: (...args) => this.pushShared(...args),
-      keepOutputs: (...args) => this.keepOutputs(...args),
-      keepFile: (...args) => this.keepFile(...args),
-      copyFile: (...args) => this.copyFile(...args),
-      dropFiles: (...args) => this.dropFiles(...args),
       onNotification: (...args) => this.onNotification(...args),
       onItem: (...args) => this.onItem(...args),
       onServerRequest: (...args) => this.onServerRequest(...args),
@@ -314,16 +292,15 @@ export class Orchestrator extends EventEmitter {
       this.store.touch();
     }
     this.settings = opts.settings ?? new MemorySettings();
-    if (opts.hub) for (const a of this.settings.get<PendingApproval[]>("approvals.pending") ?? []) this.approvals.set(a.id, a);
+    
     // The local app runs Codex itself, so its turns end with it. Say so and offer to pick the work
-    // up again. The hub's PCs keep running theirs; each is checked when its PC connects again.
-    if (!opts.hub) this.markInterrupted(() => true, "앱이 다시 시작되어 진행 중이던 작업이 멈췄습니다.");
+    // up again. A surviving Codex process can reconcile its turns on reconnect.
+    if (!opts.preserveRunningTurns) this.markInterrupted(() => true, "앱이 다시 시작되어 진행 중이던 작업이 멈췄습니다.");
     for (const t of this.store.threads) if (t.activeTurnId) {
       const open = this.store.messagesOf(t.id).filter((m) => ["command", "tool"].includes(m.activity?.kind ?? "") && ["running", "inProgress"].includes(m.activity?.status ?? "")).map((m) => m.id.replace(/^msg_/, ""));
       if (open.length) this.turnActivity.set(t.id, { turnId: t.activeTurnId, at: Date.now(), open: new Set(open) });
     }
     this.toolResults = new Map(this.settings.get<Array<[string, DynamicToolCallResponse]>>("tools.recent") ?? []);
-    // The hub's Durable Object drives tick() from alarms instead, so it can hibernate when idle.
     if (opts.timers === false) return;
     const watch = setInterval(() => this.checkQuietTurns(), this.quietCheckMs);
     (watch as { unref?: () => void }).unref?.();
@@ -389,8 +366,6 @@ export class Orchestrator extends EventEmitter {
   private writeUploadPart(uploadId: string, offset: number, bytes: Uint8Array): Promise<{ received: number; done: boolean }> { return uploadsModule.writeUploadPart(this.context, uploadId, offset, bytes); }
   private takeUpload(uploadId: string, thread: Thread): Attachment { return uploadsModule.takeUpload(this.context, uploadId, thread); }
   private completedUpload(uploadId: string, thread: Thread) { return uploadsModule.completedUpload(this.context, uploadId, thread); }
-  private bringUploads(thread: Thread, runner: Runner, text: string, images: string[]): Promise<{ text: string; images: string[] }> { return uploadsModule.bringUploads(this.context, thread, runner, text, images); }
-  private uploadOn(runner: Runner, projectId: string, file: string): Promise<string | null> { return uploadsModule.uploadOn(this.context, runner, projectId, file); }
   spawnFromUser(projectId: string, text: string, uploads: Upload[] | undefined = undefined, clientId?: string): Promise<Thread | null> { return threads.spawnFromUser(this.context, projectId, text, uploads, clientId); }
   deleteProject(projectId: string): void { return threads.deleteProject(this.context, projectId); }
   private deleteProjectNow(projectId: string): void { return threads.deleteProjectNow(this.context, projectId); }
@@ -436,17 +411,11 @@ export class Orchestrator extends EventEmitter {
   interrupt(threadId: string): Promise<void> { return turns.interrupt(this.context, threadId); }
   resolveApproval(approvalId: string, decision: ApprovalDecision | "acceptForProject", note?: string, content?: Record<string, unknown>): void { return approvals.resolveApproval(this.context, approvalId, decision, note, content); }
   private resolveApprovalNow(approvalId: string, decision: ApprovalDecision | "acceptForProject", note?: string, content?: Record<string, unknown>): void { return approvals.resolveApprovalNow(this.context, approvalId, decision, note, content); }
-  private saveApprovals(): void { return approvals.saveApprovals(this.context); }
   private respondApproval(a: PendingApproval, decision: ApprovalDecision, content?: Record<string, unknown>): void { return approvals.respondApproval(this.context, a, decision, content); }
   answerDecision(decisionId: string, text: string): Promise<void> { return approvals.answerDecision(this.context, decisionId, text); }
   chooseDecision(decisionId: string, choice: number): Promise<void> { return approvals.chooseDecision(this.context, decisionId, choice); }
   setThreadState(threadId: string, state: ThreadState): void { return approvals.setThreadState(this.context, threadId, state); }
   memoryOf(projectId: string): Memory { return integrations.memoryOf(this.context, projectId); }
-  storageStatus() { return filesModule.storageStatus(this.context); }
-  setStorageBudget(bytes: number): void { return filesModule.setStorageBudget(this.context, bytes); }
-  private cleanupDue(): number { return filesModule.cleanupDue(this.context); }
-  private reserveFile(key: string, size: number): Promise<void> { return filesModule.reserveFile(this.context, key, size); }
-  cleanupStorage(now: number | undefined = undefined): Promise<void> { return filesModule.cleanupStorage(this.context, now); }
   private activityOf(thread: Thread, turnId: string) { return recovery.activityOf(this.context, thread, turnId); }
   private heard(thread: Thread, turnId: string | undefined, item?: { id: string; done: boolean }): void { return recovery.heard(this.context, thread, turnId, item); }
   private orphaned(thread: Thread): boolean { return recovery.orphaned(this.context, thread); }
@@ -476,19 +445,6 @@ export class Orchestrator extends EventEmitter {
   ): Promise<Thread> { return threads.spawnWorker(this.context, project, title, task, parent, opts); }
   private outputsOf(thread: Thread, text: string, attached: string[]): Promise<{ outputs: OutputFile[]; outside: string[] }> { return filesModule.outputsOf(this.context, thread, text, attached); }
   private attachTurnOutputs(thread: Thread): Promise<void> { return filesModule.attachTurnOutputs(this.context, thread); }
-  private syncShared(project: Project, runner: Runner): Promise<string | null> { return filesModule.syncShared(this.context, project, runner); }
-  private pushShared(
-    project: Project,
-    runner: Runner,
-    files: FileStore,
-    host: Host,
-    local: Array<{ path: string; size: number; mtime: number }>,
-    kept: Map<string, { path: string; size: number; mtime: number }>,
-  ): void { return filesModule.pushShared(this.context, project, runner, files, host, local, kept); }
-  private keepOutputs(thread: Thread): Promise<void> { return filesModule.keepOutputs(this.context, thread); }
-  private keepFile(files: FileStore, host: Host, ref: FileRef, key: string, f: { size: number; mtime: number }): Promise<void> { return filesModule.keepFile(this.context, files, host, ref, key, f); }
-  private copyFile(files: FileStore, host: Host, ref: FileRef, key: string, f: { size: number; mtime: number }): Promise<void> { return filesModule.copyFile(this.context, files, host, ref, key, f); }
-  private dropFiles(prefix: string, files: FileStore | undefined | undefined = undefined): void { return filesModule.dropFiles(this.context, prefix, files); }
   private onNotification(runnerId: string, { method, params }: IncomingNotification): void { return notifications.onNotification(this.context, runnerId, { method, params }); }
   private onItem(thread: Thread, item: ThreadItem, completed: boolean, turnId: string): void { return notifications.onItem(this.context, thread, item, completed, turnId); }
   private onServerRequest(runnerId: string, req: IncomingRequest): Promise<void> { return approvals.onServerRequest(this.context, runnerId, req); }

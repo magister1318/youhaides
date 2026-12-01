@@ -41,7 +41,7 @@ export async function createWorktree(
 ): Promise<{ path: string; branch: string; base?: string; baseBranch?: string } | null> {
   if (!(await isGitRepo(repoPath))) return null;
   const short = threadId.slice(-6);
-  const branch = `ade/${slugify(title)}-${short}`;
+  const branch = `youhaness/${slugify(title)}-${short}`;
   const path = join(rootDir, `${slugify(title)}-${short}`);
   mkdirSync(dirname(path), { recursive: true });
   // An empty repo has no HEAD to branch from; use an orphan branch then.
@@ -56,7 +56,7 @@ export async function createWorktree(
 /**
  * A cloud project's repository on this PC, at `dir`: cloned the first time, then fetched and
  * reset to the remote's default branch, so threads start from what is on the remote now.
- * Only ADE uses this checkout; threads work in worktrees made from it.
+ * Only Youhaness uses this checkout; threads work in worktrees made from it.
  */
 export async function syncRepo(url: string, dir: string): Promise<string> {
   if (!existsSync(join(dir, ".git"))) {

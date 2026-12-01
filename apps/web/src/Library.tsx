@@ -5,7 +5,7 @@ import type { LibraryItem, Project, Thread } from "../../../packages/core/src/ty
 import { FileCard } from "./Outputs.tsx";
 import { libraryFileView } from "./fileViews.ts";
 import { formatBytes } from "./fileCache.ts";
-import type { AdeState, PageCommand } from "./useAde.ts";
+import type { YouhanessState, PageCommand } from "./useYouhaness.ts";
 import { Ago } from "./ui.tsx";
 
 const KINDS: Array<{ id: LibraryItem["kind"] | "all"; label: string }> = [
@@ -19,7 +19,7 @@ const KINDS: Array<{ id: LibraryItem["kind"] | "all"; label: string }> = [
 export function LibraryDialog({ open, onOpenChange, state, project, send }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  state: AdeState;
+  state: YouhanessState;
   project: Project;
   send: (cmd: PageCommand) => void;
 }) {
@@ -29,7 +29,7 @@ export function LibraryDialog({ open, onOpenChange, state, project, send }: {
   const load = () => send({ type: "loadLibrary", projectId: project.id });
   const removeShared = (path: string | null) => {
     const what = path === null ? "공용 폴더의 모든 파일을" : `공용 폴더의 ${path}을(를) (폴더면 안의 파일까지)`;
-    if (!window.confirm(`${what} 지울까요? 허브와 모든 PC의 사본이 함께 지워지고 되돌릴 수 없습니다.`)) return;
+    if (!window.confirm(`${what} 지울까요? 이 PC에서 삭제되며 되돌릴 수 없습니다.`)) return;
     send({ type: "deleteShared", projectId: project.id, path });
   };
   useEffect(() => {

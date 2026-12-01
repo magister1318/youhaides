@@ -14,7 +14,7 @@ const thread = (id: string, projectId = "p1"): Thread => ({
 const msg = (i: number, threadId = "t1"): Message => ({ id: `m${i}`, threadId, author: "agent", text: `#${i}`, ts: i });
 
 test("messages persist to SQLite, including edits, and page from the newest", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-store-"));
+  const dir = mkdtempSync(join(tmpdir(), "youhaness-store-"));
   const a = new Store(openBackend(dir));
   a.addProject({ id: "p1", name: "P", repoPath: "/", instructions: "", coordinatorThreadId: "t0", createdAt: 0 });
   a.addThread(thread("t1"));
@@ -23,7 +23,7 @@ test("messages persist to SQLite, including edits, and page from the newest", ()
   m3.text = "edited";
   a.touchMessage(m3);
   a.flush();
-  assert.ok(existsSync(join(dir, "ade.db")));
+  assert.ok(existsSync(join(dir, "youhaness.db")));
 
   const b = new Store(openBackend(dir));
   assert.equal(b.messagesOf("t1").length, 10);
@@ -41,7 +41,7 @@ test("messages persist to SQLite, including edits, and page from the newest", ()
 });
 
 test("an old state.json moves into SQLite once", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-store-"));
+  const dir = mkdtempSync(join(tmpdir(), "youhaness-store-"));
   writeFileSync(join(dir, "state.json"), JSON.stringify({
     version: 1,
     projects: [{ id: "p1", name: "Old", repoPath: "/", instructions: "", coordinatorThreadId: "t1", createdAt: 0 }],
@@ -57,8 +57,8 @@ test("an old state.json moves into SQLite once", () => {
 });
 
 test("the JSON fallback applies row deltas, message edits and thread cascades", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-json-"));
-  writeFileSync(join(dir, "ade.db"), "not a database: exercise the file fallback");
+  const dir = mkdtempSync(join(tmpdir(), "youhaness-json-"));
+  writeFileSync(join(dir, "youhaness.db"), "not a database: exercise the file fallback");
   const a = new Store(openBackend(dir));
   a.addProject({ id: "p1", name: "JSON", repoPath: "/", instructions: "", coordinatorThreadId: "t1", createdAt: 0 });
   a.addThread(thread("t1")); a.addMessage(msg(1)); a.flush();

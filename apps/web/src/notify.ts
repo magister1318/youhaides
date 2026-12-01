@@ -1,17 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import type { AdeState } from "./useAde.ts";
-import { takeThreadFromUrl } from "./push.ts";
+import type { YouhanessState } from "./useYouhaness.ts";
 
-/** Spelled out while the name "ADE" is still new to people. */
-const APP_TITLE = "ADE (Agent Development Environment)";
+const APP_TITLE = "유하네스";
 
-/** The desktop app, when this page runs in it: Windows notifications and the tray's count. */
-interface DesktopBridge {
-  core: { invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown> };
-}
-const desktop = (): DesktopBridge | null => ((window as { __TAURI__?: DesktopBridge }).__TAURI__?.core ? (window as unknown as { __TAURI__: DesktopBridge }).__TAURI__ : null);
+const desktop = () => !!(window as Window & { __YOUHANESS_DESKTOP__?: boolean }).__YOUHANESS_DESKTOP__;
 
-/** Whether ADE can show desktop notifications here, and a way to ask. */
+/** Whether Youhaness can show desktop notifications here, and a way to ask. */
 export function useNotificationPermission() {
   if (desktop()) return { supported: true, permission: "granted" as NotificationPermission, ask: () => {} };
   const supported = typeof Notification !== "undefined";
@@ -28,7 +22,7 @@ export function useNotificationPermission() {
  * and counts unseen events in the tab title until the window is focused again.
  * The title also names the open project; the desktop app copies it to its window.
  */
-export function useNotifications(state: AdeState, onOpen: (threadId: string) => void, openProject: string | null, waiting: number) {
+export function useNotifications(state: YouhanessState, onOpen: (threadId: string) => void, openProject: string | null, waiting: number) {
   const seen = useRef<Map<string, string> | null>(null);
   const seenAsks = useRef<Set<string> | null>(null);
   const seenReplies = useRef<Set<string> | null>(null);
@@ -41,12 +35,7 @@ export function useNotifications(state: AdeState, onOpen: (threadId: string) => 
     const notify = (title: string, body: string, threadId: string) => {
       if (!away()) return;
       setUnseen((n) => n + 1);
-      const app = desktop();
-      if (app) {
-        // A Windows notification; clicking it brings ADE up and opens the thread (see below).
-        void app.core.invoke("notify", { title, body: body.slice(0, 200), thread: threadId }).catch(() => {});
-        return;
-      }
+      if (desktop()) return;
       if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
       const n = new Notification(title, { body, tag: threadId });
       n.onclick = () => {
@@ -55,7 +44,7 @@ export function useNotifications(state: AdeState, onOpen: (threadId: string) => 
         n.close();
       };
     };
-    const projectName = (projectId: string) => state.projects.find((p) => p.id === projectId)?.name ?? "ADE";
+    const projectName = (projectId: string) => state.projects.find((p) => p.id === projectId)?.name ?? "유하네스";
 
     // The first snapshot is the baseline; only later changes are news.
     const first = seen.current === null;
@@ -96,24 +85,23 @@ export function useNotifications(state: AdeState, onOpen: (threadId: string) => 
       const id = (e as CustomEvent<string>).detail;
       if (id) open.current(id);
     };
-    window.addEventListener("ade-open-thread", onClick);
-    return () => window.removeEventListener("ade-open-thread", onClick);
+    window.addEventListener("youhaness-open-thread", onClick);
+    return () => window.removeEventListener("youhaness-open-thread", onClick);
   }, []);
 
-  // A phone notification that started the app names its thread in the address.
+  // A direct link may name a thread in the address.
   const fromUrl = useRef(/thread=([\w-]+)/.exec(location.hash)?.[1] ?? null);
   useEffect(() => {
     const id = fromUrl.current;
     if (id && state.threads.some((t) => t.id === id)) {
       fromUrl.current = null;
-      takeThreadFromUrl();
+      history.replaceState(history.state, "", location.pathname + location.search);
       open.current(id);
     }
   }, [state.threads]);
 
-  // The tray shows how many things wait for the person.
+  // The browser icon shows how many things wait for the person.
   useEffect(() => {
-    void desktop()?.core.invoke("set_waiting", { count: waiting }).catch(() => {});
     // The installed web app (phone, or a PC's browser) shows it on its icon.
     const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
     if (!desktop()) void (waiting ? nav.setAppBadge?.(waiting) : nav.clearAppBadge?.())?.catch(() => {});

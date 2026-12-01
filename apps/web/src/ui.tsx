@@ -94,7 +94,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; label: strin
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error(`ADE: ${this.props.label} crashed`, error, info.componentStack);
+    console.error(`유하네스: ${this.props.label} crashed`, error, info.componentStack);
   }
 
   render() {

@@ -1,14 +1,14 @@
 /**
- * The subset of the `codex app-server` v2 protocol ADE uses, hand-copied from
+ * The subset of the `codex app-server` v2 protocol Youhaness uses, hand-copied from
  * `codex app-server generate-ts --experimental` (codex-cli 0.164.0; checked
- * again against 0.169.1 on 2026-11-18: everything ADE uses is unchanged, only optional fields were added).
+ * again against 0.169.1 on 2026-11-18: everything Youhaness uses is unchanged, only optional fields were added).
  * Run `npm run gen:protocol` to regenerate the full bindings for reference
  * when bumping the pinned Codex version.
  */
 
 export type SandboxMode = "read-only" | "workspace-write" | "danger-full-access";
 export type AskForApproval = "untrusted" | "on-request" | "never";
-/** Who answers approval requests. `auto_review` has a Codex subagent decide, so ADE never sees them. */
+/** Who answers approval requests. `auto_review` has a Codex subagent decide, so Youhaness never sees them. */
 export type ApprovalsReviewer = "user" | "auto_review" | "guardian_subagent";
 export type TurnStatus = "completed" | "interrupted" | "failed" | "inProgress";
 
@@ -154,7 +154,7 @@ export interface RateLimitSnapshot {
   planType?: string | null;
 }
 
-/** mcpServerStatus/list entry (the fields ADE reads). */
+/** mcpServerStatus/list entry (the fields Youhaness reads). */
 export interface McpServerStatus {
   name: string;
   tools: Record<string, { name: string; description?: string | null } | undefined>;

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, Brain, Check, ChevronRight, Copy, GitFork, Pencil, FilePen, Globe, Hammer, ListChecks, Terminal } from "lucide-react";
 import type { Approval, ApprovalChange, Attachment, Decision, FormField, Message, Thread } from "../../../packages/core/src/types.ts";
-import type { AdeState, Outgoing, PageCommand } from "./useAde.ts";
+import type { YouhanessState, Outgoing, PageCommand } from "./useYouhaness.ts";
 import { Markdown } from "./Markdown.tsx";
 import { FileCard, OutputCards, linkedFile, openFile } from "./Outputs.tsx";
 import { attachmentFileView } from "./fileViews.ts";
@@ -42,7 +42,7 @@ function buildItems(messages: Message[], decisions: Decision[], quiet: boolean):
 }
 
 export function MessageList({ state, send, thread, onSelect, openId }: {
-  state: AdeState;
+  state: YouhanessState;
   send: Send;
   thread: Thread;
   onSelect: (id: string) => void;
@@ -202,7 +202,7 @@ function MessageRow({ m, thread, threadsById, onSelect, openId, send }: {
   // A worker at rest can be split from any message: from an answer, carrying it on; from the person's own, to say it differently.
   const fork = thread.kind === "worker" && !thread.activeTurnId
     ? (before: boolean) => {
-        window.dispatchEvent(new CustomEvent("ade:forking", { detail: { parent: thread.id, text: before ? m.text : "" } }));
+        window.dispatchEvent(new CustomEvent("youhaness:forking", { detail: { parent: thread.id, text: before ? m.text : "" } }));
         send({ type: "forkThread", threadId: thread.id, messageId: m.id, before });
       }
     : undefined;

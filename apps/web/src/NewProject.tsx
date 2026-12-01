@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
-import { ArrowUp, Cloud, Folder, FolderOpen, GitBranch, HardDrive, List, Monitor } from "lucide-react";
+import { ArrowUp, Folder, FolderOpen, GitBranch, HardDrive, List, Monitor } from "lucide-react";
 import type { FolderListing, Project, RunnerInfo, UiCommand } from "../../../packages/core/src/types.ts";
-import type { AdeState } from "./useAde.ts";
+import type { YouhanessState } from "./useYouhaness.ts";
 
 type Send = (cmd: UiCommand) => void;
 
@@ -14,13 +14,12 @@ export function nameFrom(source: string): string {
 export function NewProjectDialog({ open, onOpenChange, state, defaultRunner, send }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  state: AdeState;
+  state: YouhanessState;
   defaultRunner: string | undefined;
   send: Send;
 }) {
-  const hub = !!state.hub;
   const runners = state.runners;
-  const [where, setWhere] = useState<"cloud" | "folder">("cloud");
+  const [where, setWhere] = useState<"automatic" | "folder">("automatic");
   const [name, setName] = useState("");
   const [repoUrl, setRepoUrl] = useState("");
   const [path, setPath] = useState("");
@@ -45,7 +44,7 @@ export function NewProjectDialog({ open, onOpenChange, state, defaultRunner, sen
     setPicking(false);
   };
   const source = where === "folder" ? path : repoUrl;
-  const ready = where === "cloud" || (!!path.trim() && !!pc);
+  const ready = where === "automatic" || (!!path.trim() && !!pc);
   const recent = [...new Set(state.projects.filter((p) => p.repoPath && (p.runnerId ?? "local") === pc?.id).map((p) => p.repoPath!))].slice(0, 5);
 
   return (
@@ -72,34 +71,34 @@ export function NewProjectDialog({ open, onOpenChange, state, defaultRunner, sen
             <div className="field">
               <div className="field-label">어디서 작업하나요?</div>
               <div className="choice-row" role="radiogroup">
-                <button type="button" role="radio" aria-checked={where === "cloud"} className={`choice ${where === "cloud" ? "on" : ""}`} onClick={() => setWhere("cloud")}>
-                  <Cloud size={18} />
+                <button type="button" role="radio" aria-checked={where === "automatic"} className={`choice ${where === "automatic" ? "on" : ""}`} onClick={() => setWhere("automatic")}>
+                  <Folder size={18} />
                   <span>
-                    <b>{hub ? "클라우드" : "폴더 없이"}</b>
-                    <span className="muted small">{hub ? "어느 PC에서나 이어서 합니다. 켜져 있는 PC가 일을 맡고, 결과 파일은 허브에 보관됩니다." : "스레드마다 ADE가 작업 폴더를 만듭니다."}</span>
+                    <b>폴더 없이</b>
+                    <span className="muted small">스레드마다 유하네스가 작업 폴더를 만듭니다.</span>
                   </span>
                 </button>
                 <button type="button" role="radio" aria-checked={where === "folder"} className={`choice ${where === "folder" ? "on" : ""}`} onClick={() => setWhere("folder")}>
                   <Monitor size={18} />
                   <span>
-                    <b>{hub ? "PC 폴더" : "이 PC의 폴더"}</b>
-                    <span className="muted small">{hub ? "한 PC의 폴더에서 작업합니다. 그 PC가 켜져 있을 때만 일합니다." : "이미 있는 폴더나 git 저장소에서 작업합니다."}</span>
+                    <b>이 PC의 폴더</b>
+                    <span className="muted small">이미 있는 폴더나 Git 저장소에서 작업합니다.</span>
                   </span>
                 </button>
               </div>
             </div>
 
-            {where === "cloud" && (
+            {where === "automatic" && (
               <label>
                 <span>Git 저장소 <span className="muted">(선택)</span></span>
                 <input placeholder="https://github.com/me/repo" value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} spellCheck={false} />
-                <span className="muted small">코드 작업이면 넣으세요. 일을 맡은 PC가 저장소를 받아 스레드마다 브랜치로 작업하고, 병합하면 원격에 올립니다.</span>
+                <span className="muted small">코드 작업이면 넣으세요. 이 PC에 저장소를 받아 스레드마다 브랜치로 작업하고, 병합하면 원격에 올립니다.</span>
               </label>
             )}
 
             {where === "folder" && (
               <>
-                {hub && runners.length > 0 && (
+                {runners.length > 0 && (
                   <label>
                     PC
                     <select value={pc?.id} onChange={(e) => (setRunnerId(e.target.value), setPath(""), setBrowsing(false))}>

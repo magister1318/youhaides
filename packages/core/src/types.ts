@@ -1,4 +1,4 @@
-/** The Codex CLI version ADE's app-server protocol use was tested against. */
+/** The Codex CLI version Youhaness's app-server protocol use was tested against. */
 export const TESTED_CODEX_VERSION = "0.169.1";
 
 export type ThreadKind = "coordinator" | "worker";
@@ -20,7 +20,7 @@ export interface Project {
   /** Standing instructions for every agent in the project. */
   instructions: string;
   coordinatorThreadId: string;
-  /** Folder projects: the PC whose Codex and folder the project uses (hub only; the local app has one). */
+  /** Folder projects: the id of the local runner. */
   runnerId?: string;
   /** Explicit mappings of this PC-folder project on other PCs. */
   folderMappings?: Record<string, string>;
@@ -30,17 +30,12 @@ export interface Project {
   pinned?: boolean;
   /** Place in the project list once the person has dragged projects into an order. */
   order?: number;
-  /** MCP servers (added in ADE) this project's threads go without. */
+  /** MCP servers (added in Youhaness) this project's threads go without. */
   mcpOff?: string[];
   /** Default model and effort for the coordinator and for new threads; unset = Codex config. */
   defaults?: { coordinator?: ModelChoice; thread?: ModelChoice };
   /** Work that starts a new thread on a schedule. */
   routines?: Routine[];
-  /**
-   * Shared-folder files the person deleted ("" = the whole folder) and when, so PCs that were
-   * off, or run an ADE without deletion, drop their copies instead of sending them back.
-   */
-  sharedDeleted?: Array<{ path: string; at: number }>;
   createdAt: number;
 }
 
@@ -127,7 +122,7 @@ export interface Thread {
   wake?: { at: number; note: string };
   /** A pull request whose CI and reviews wake the thread. `seen`: events already delivered. */
   pr?: { url: string; state: "open" | "merged" | "closed"; seen: string[]; checkedAt?: number; failing?: string[] };
-  /** The person chose "always allow": ADE answers this thread's approval requests itself. */
+  /** The person chose "always allow": Youhaness answers this thread's approval requests itself. */
   alwaysAllow?: boolean;
   /** The app restarted while this thread was working; the turn was lost. */
   interrupted?: boolean;
@@ -246,7 +241,6 @@ export interface ThreadReview {
   files: Array<{ path: string; size: number; mtime: number; url: string }>;
   /** Links the thread's messages mention. */
   links: string[];
-  /** The thread's PC is off; `files` are the copies the hub kept. */
   stored?: boolean;
 }
 
@@ -347,9 +341,9 @@ export interface RunnerInfo {
   seenAt: number;
   account: AccountState;
   models: ModelOption[];
-  /** What Codex uses when ADE does not pick: its config.toml model and effort, and its version. */
+  /** What Codex uses when Youhaness does not pick: its config.toml model and effort, and its version. */
   codexDefaults: ModelChoice & { version: string | null };
-  /** The ADE desktop app running this PC's runner; null for a runner started by hand. */
+  /** The Youhaness desktop app running this PC's runner; null for a runner started by hand. */
   appVersion?: string | null;
 }
 
@@ -378,32 +372,13 @@ export interface PcDiagnostics {
   logFile: string | null;
 }
 
-export interface HubCounts { threads: number; messages: number; pendingInputs: number; pendingApprovals: number }
-export interface HubUsageDay {
-  day: string;
-  awakeMs: number;
-  idleMs: number;
-  wakes: number;
-  rowsWritten: number;
-  lastRestart: number;
-  counts?: HubCounts;
-}
-export interface HubStatus {
-  days: HubUsageDay[];
-  lastRestart: number;
-  counts: HubCounts;
-  month: { name: string; gbSeconds: number; allowance: number };
-}
-
-/** One PC's state and recent trouble, to see what went wrong or to send along. */
 export interface Diagnostics {
   at: number;
   runner: RunnerInfo;
   pc: PcDiagnostics | null;
   /** Why `pc` is missing: the PC is off, or too old to answer. */
   pcError?: string;
-  hub?: HubStatus;
-  /** Recent failures ADE noted in threads that run on this PC (newest first). */
+  /** Recent failures Youhaness noted in threads that run on this PC (newest first). */
   problems: Array<{ ts: number; threadId: string; title: string; text: string }>;
   threads: { total: number; working: number };
 }
@@ -420,8 +395,6 @@ export interface SavedPrompt {
 export interface Snapshot {
   savedPrompts?: SavedPrompt[];
   runners: RunnerInfo[];
-  /** Served by the hub (several PCs, sign-in) rather than the local app. */
-  hub?: boolean;
   projects: Project[];
   threads: Thread[];
   messages: Message[];
@@ -487,9 +460,6 @@ export type UiCommand =
   | { type: "mcpLogin"; runnerId: string; name: string }
   /** A sign-in finished on another device: the localhost address its page ended at, for the PC to open. */
   | { type: "finishLogin"; runnerId: string; url: string }
-  | { type: "pairRunner"; code: string; name: string }
-  | { type: "renameRunner"; runnerId: string; name: string }
-  | { type: "removeRunner"; runnerId: string }
   | { type: "deleteProject"; projectId: string }
   /** `clientId`: the page's id for the message; a message sent twice with it arrives once. */
   | { type: "send"; threadId: string; text: string; uploads?: Upload[]; clientId?: string }
@@ -531,13 +501,13 @@ export type UiCommand =
   | { type: "updateProject"; projectId: string; name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Routine[] };
 
 /**
- * An MCP server ADE adds to every PC's Codex (`mcp_servers.<name>` in config.toml), so every
+ * An MCP server Youhaness adds to every PC's Codex (`mcp_servers.<name>` in config.toml), so every
  * thread on any PC can use it. Either a streamable HTTP `url` or a `command` Codex starts.
  */
 export interface McpServer {
   name: string;
   url?: string;
-  /** Sent as "Authorization: Bearer …". Kept by the hub and the PCs, never sent to pages. */
+  /** Sent as "Authorization: Bearer …". Kept in local settings and omitted from UI responses. */
   bearerToken?: string;
   command?: string;
   args?: string[];
@@ -555,7 +525,7 @@ export interface McpServerView {
   envKeys: string[];
 }
 
-/** One MCP server as one PC's Codex sees it. `managed`: added in ADE (else from that PC's own config.toml). */
+/** One MCP server as one PC's Codex sees it. `managed`: added in Youhaness (else from that PC's own config.toml). */
 export interface McpStatus {
   name: string;
   managed: boolean;

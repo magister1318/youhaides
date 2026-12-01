@@ -46,7 +46,7 @@ function pc() {
   const host = {
     resolvePath: async (path: string) => path,
     syncRepo: async () => "/repo",
-    createWorktree: async () => ({ path: "/worktree", branch: "ade/test" }),
+    createWorktree: async () => ({ path: "/worktree", branch: "youhaness/test" }),
     threadFolder: async () => "/thread",
     sharedFolder: async () => ({ path: "/shared", files: [] }),
     review: async () => ({ files: [] }),
@@ -57,8 +57,8 @@ function pc() {
   return { starts, codex, host, link: () => ({ codex: codex as unknown as CodexClient, host: host as unknown as Host, fresh: true }) };
 }
 
-function orchestrator(store = new Store(null), files?: FileStore) {
-  return new Orchestrator({ store, files, hub: true, timers: false, memory: () => ({ index: () => "" }) as Memory });
+function orchestrator(store = new Store(null), thumbnailFiles?: FileStore) {
+  return new Orchestrator({ store, thumbnailFiles, preserveRunningTurns: true, timers: false, memory: () => ({ index: () => "" }) as Memory });
 }
 
 async function settled(orch: Orchestrator) {
@@ -75,7 +75,7 @@ test("offline inputs survive a rebuilt store and start when their PC connects", 
   await first.sendUserMessage(project.coordinatorThreadId, "첫 요청", [], "client-1");
   await first.sendUserMessage(project.coordinatorThreadId, "둘째 요청");
   const worker = (await first.spawnFromUser(project.id, "새 스레드도 기다립니다"))!;
-  assert.equal(first.busy(), false, "no promise keeps the hub awake while waiting");
+  assert.equal(first.busy(), false, "disconnected delivery is idle");
   assert.equal(first.nextDueAt(), null, "offline deliveries do not poll");
   first.store.flush();
 
@@ -95,21 +95,6 @@ test("offline inputs survive a rebuilt store and start when their PC connects", 
   assert.match(runner.starts.find((s) => /둘째 요청/.test(s.input[0].text)).input[0].text, /둘째 요청/);
   assert.ok(second.store.thread(worker.id)!.activeTurnId);
   assert.ok(second.store.threads.every((t) => !t.pendingInputs?.length));
-  second.store.flush();
-});
-
-test("cloud inputs wait for any PC across a restart", async () => {
-  const backend = new SavedBackend();
-  const first = orchestrator(new Store(backend));
-  const project = await first.createProject({ name: "Cloud" });
-  await first.sendUserMessage(project.coordinatorThreadId, "클라우드 요청");
-  assert.equal(first.busy(), false);
-  first.store.flush();
-  const second = orchestrator(new Store(backend));
-  const runner = pc();
-  await second.connectRunner("new-pc", runner.link());
-  await settled(second);
-  assert.match(runner.starts[0].input[0].text, /클라우드 요청/);
   second.store.flush();
 });
 
@@ -157,34 +142,6 @@ test("a PC lost during preparation leaves a sleeping delivery for reconnection",
   assert.match(runner.starts[0].input[0].text, /연결되면 이어서/);
 });
 
-test("output and shared-file copies keep busy true after a turn ends", async () => {
-  const copying = deferred();
-  const finish = deferred();
-  const keys: string[] = [];
-  const files: FileStore = {
-    put: async (key) => { keys.push(key); copying.resolve(); await finish.promise; },
-    get: () => null, list: () => [], remove: () => {}, removeOne: () => {},
-  };
-  const orch = orchestrator(new Store(null), files);
-  const runner = pc();
-  await orch.connectRunner("pc", runner.link());
-  const project = await orch.createProject({ name: "Copies" });
-  const worker = (await orch.spawnFromUser(project.id, "파일을 만듭니다"))!;
-  await settled(orch);
-  (runner.host as any).review = async () => ({ files: [{ path: "output.txt", size: 1, mtime: 1 }] });
-  (runner.host as any).readFile = async () => ({ mime: "text/plain", data: "YQ==" });
-  (runner.host as any).sharedFolder = async () => ({ path: "/shared", files: [{ path: "shared.txt", size: 1, mtime: 1 }] });
-  const idle = new Promise<void>((resolve) => orch.on("busy", () => { if (!orch.busy()) resolve(); }));
-  runner.codex.emit("notification", { method: "turn/completed", params: { threadId: worker.codexThreadId, turn: { id: worker.activeTurnId, status: "completed" } } });
-  await copying.promise;
-  assert.equal(worker.activeTurnId, null);
-  assert.equal(orch.busy(), true);
-  finish.resolve();
-  await idle;
-  assert.ok(keys.some((key) => key.startsWith("t/")));
-  assert.ok(keys.some((key) => key.startsWith("s/")));
-});
-
 test("tick fails an orphaned working thread, or redelivers its known input", async () => {
   const orch = orchestrator();
   const project = await orch.createProject({ name: "Recovery" });
@@ -211,35 +168,13 @@ test("tick fails an orphaned working thread, or redelivers its known input", asy
   assert.match(runner.starts[0].input[0].text, /복구할 요청/);
 });
 
-test("a message is broadcast only after all of its hub file copies resolve", async () => {
-  const copying = deferred();
-  const finish = deferred();
-  const files: FileStore = {
-    put: async () => { copying.resolve(); await finish.promise; },
-    get: () => null, list: () => [], remove: () => {}, removeOne: () => {},
-  };
-  const orch = orchestrator(new Store(null), files);
-  const runner = pc();
-  await orch.connectRunner("pc", runner.link());
-  const project = await orch.createProject({ name: "Attachments" });
-  const events: UiEvent[] = [];
-  orch.on("event", (e) => events.push(e));
-  const send = orch.sendUserMessage(project.coordinatorThreadId, "이미지를 보세요", [{ name: "image.png", mime: "image/png", data: "YQ==" }]);
-  await copying.promise;
-  assert.equal(orch.busy(), true);
-  assert.ok(!events.some((e) => e.type === "message" && e.message.attachments?.length));
-  finish.resolve();
-  await send;
-  assert.ok(events.some((e) => e.type === "message" && e.message.attachments?.length));
-});
-
 test("malformed or oversized thumbnails are ignored, and a failed thumbnail write still sends the original", async () => {
   for (const value of [null, {}, { mime: "image/png", data: "YQ==" }, { mime: "image/webp", data: "!" }, { mime: "image/jpeg", data: "" }, { mime: "image/webp", data: Buffer.alloc(60_000).toString("base64") }]) {
     assert.equal(thumbnailOf(value), undefined);
   }
   const files: FileStore = {
     put: (key) => { if (key.startsWith("thumb/")) throw new Error("thumbnail storage failed"); },
-    get: () => null, list: () => [], remove: () => {}, removeOne: () => {},
+    get: () => null, remove: () => {}, removeOne: () => {},
   };
   const orch = orchestrator(new Store(null), files);
   const runner = pc();
@@ -274,7 +209,7 @@ test("a restart between PC acceptance and the start answer delivers the input on
     void first.sendUserMessage(project.coordinatorThreadId, "Deliver exactly once");
     await accepted.promise;
     const saved = new Store(backend);
-    assert.equal(saved.thread(project.coordinatorThreadId)!.activeTurnId, null, "the hub has no turn answer or notification yet");
+    assert.equal(saved.thread(project.coordinatorThreadId)!.activeTurnId, null, "the orchestrator has no turn answer or notification yet");
     assert.equal(saved.thread(project.coordinatorThreadId)!.pendingInputs?.length, 1);
 
     first.disconnectRunner("pc");

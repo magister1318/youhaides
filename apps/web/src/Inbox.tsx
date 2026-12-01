@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { Approval, Decision, Project, Snapshot, Thread } from "../../../packages/core/src/types.ts";
 import { ApprovalCard, DecisionCard } from "./Conversation.tsx";
-import type { AdeState, PageCommand } from "./useAde.ts";
+import type { YouhanessState, PageCommand } from "./useYouhaness.ts";
 import { StateDot } from "./ui.tsx";
 import { useNarrow } from "./panes.ts";
 
@@ -27,7 +27,7 @@ export function waitingIn(s: Snapshot, projectId: string): Waiting[] {
  * "N things need you" above the project chat: every approval and decision of the project's
  * threads, answerable right here, including project-chat requests opened by the PWA shortcut.
  */
-export function Inbox({ state, send, project, onSelect, openRequest = 0 }: { state: AdeState; send: (cmd: PageCommand) => void; project: Project; onSelect: (id: string) => void; openRequest?: number }) {
+export function Inbox({ state, send, project, onSelect, openRequest = 0 }: { state: YouhanessState; send: (cmd: PageCommand) => void; project: Project; onSelect: (id: string) => void; openRequest?: number }) {
   const items = waitingIn(state, project.id);
   const narrow = useNarrow();
   const [expanded, setExpanded] = useState<boolean | null>(null);

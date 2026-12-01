@@ -1,5 +1,5 @@
-export const SHARE_CACHE = "ade-shares-v1";
-export const SHARE_PREFIX = "/__ade_share__/";
+export const SHARE_CACHE = "youhaness-shares-v1";
+export const SHARE_PREFIX = "/__youhaness_share__/";
 
 export interface SharedDraft {
   id: string;

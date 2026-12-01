@@ -20,12 +20,12 @@ let dataDir: string;
 let repo: string;
 
 before(async () => {
-  dataDir = mkdtempSync(join(tmpdir(), "ade-test-"));
+  dataDir = mkdtempSync(join(tmpdir(), "youhaness-test-"));
   repo = join(dataDir, "repo");
   execFileSync("git", ["init", "-q", repo]);
   writeFileSync(join(repo, "README.md"), "hi\n");
   execFileSync("git", ["-C", repo, "add", "."]);
-  execFileSync("git", ["-C", repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init"]);
+  execFileSync("git", ["-C", repo, "-c", "user.email=test.invalid", "-c", "user.name=t", "commit", "-qm", "init"]);
 
   codex = new CodexAppServer({ command: [process.execPath, "--import", "tsx", join(here, "mock-app-server.ts")] });
   await codex.start();
@@ -61,9 +61,9 @@ test("coordinator spawns a worker thread in its own worktree, which reports back
   const worker = await waitFor(() => orch.store.threadsOf(project.id).find((t) => t.kind === "worker" && t.worktree));
   assert.equal(worker.title, "README 다듬기");
   assert.ok(worker.worktree, "worker has a worktree");
-  assert.match(worker.worktree!.branch, /^ade\/readme-[0-9a-f]{6}$/);
-  const branches = execFileSync("git", ["-C", repo, "branch", "--list", "ade/*"], { encoding: "utf8" });
-  assert.match(branches, /ade\//);
+  assert.match(worker.worktree!.branch, /^youhaness\/readme-[0-9a-f]{6}$/);
+  const branches = execFileSync("git", ["-C", repo, "branch", "--list", "youhaness/*"], { encoding: "utf8" });
+  assert.match(branches, /youhaness\//);
 
   await waitFor(() => worker.state === "done");
   assert.match(worker.checklist, /✓ 결과 보고/);
@@ -294,7 +294,7 @@ test("MCP servers turned off in a project are off in its threads", async () => {
   const { threads } = await inspect();
   const config = threads.find((x) => x.id === t.codexThreadId)!.config;
   assert.equal(config["mcp_servers.notes.enabled"], false);
-  assert.ok(!("mcp_servers.ghost.enabled" in config), "a server ADE does not know is left alone");
+  assert.ok(!("mcp_servers.ghost.enabled" in config), "a server Youhaness does not know is left alone");
   await orch.removeMcp("notes");
 });
 
@@ -339,7 +339,7 @@ test("model and effort chosen per thread go into the next turn", async () => {
   const last = turnStarts.filter((p) => p.threadId === coord.codexThreadId).at(-1);
   assert.equal(last.model, "gpt-mock-luna");
   assert.equal(last.effort, "medium");
-  assert.equal(last.approvalsReviewer, "user", "approvals come to ADE, not Codex's auto reviewer");
+  assert.equal(last.approvalsReviewer, "user", "approvals come to Youhaness, not Codex's auto reviewer");
 });
 
 test("the new-thread button skips the coordinator", async () => {
@@ -382,7 +382,7 @@ test("an answer decision shows only the reply", async () => {
   assert.equal(orch.store.threadsOf(project.id).filter((t) => t.kind === "worker").length, 0);
 });
 
-test("deleting a project removes it from ADE", async () => {
+test("deleting a project removes it from Youhaness", async () => {
   const project = await orch.createProject({ name: "Gone", repoPath: repo });
   orch.deleteProject(project.id);
   assert.equal(orch.store.project(project.id), undefined);
@@ -536,7 +536,7 @@ test("usage, Codex defaults and version come from app-server", async () => {
 });
 
 test("a restart marks working threads as interrupted and resume continues them", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-restart-"));
+  const dir = mkdtempSync(join(tmpdir(), "youhaness-restart-"));
   const { orch: first } = await createLocalOrchestrator(codex, { dataDir: dir, timers: false });
   const project = await first.createProject({ name: "Restart", repoPath: repo });
   const coord = first.store.thread(project.coordinatorThreadId)!;
@@ -611,7 +611,7 @@ test("files a thread reports or names become cards that open them", async () => 
   await waitFor(() => t.worktree && t.activeTurnId === null && textsOf(t.id).includes("agent: 시작"));
   writeFileSync(join(t.worktree!.path, "report.md"), "# 보고서\n");
   writeFileSync(join(t.worktree!.path, "chart.png"), "png");
-  const files = JSON.stringify({ text: "보고서를 만들었습니다", files: [join(t.worktree!.path, "report.md"), "C:/Users/x/Desktop/elsewhere.md"] });
+  const files = JSON.stringify({ text: "보고서를 만들었습니다", files: [join(t.worktree!.path, "report.md"), "C:/Users/me/Desktop/elsewhere.md"] });
   await orch.sendUserMessage(t.id, `/tool report_to_coordinator ${files}\n/say report.md와 chart.png에 정리했습니다`);
   const report = await waitFor(() => orch.store.messagesOf(project.coordinatorThreadId).find((m) => m.author === "thread" && m.outputs));
   assert.deepEqual(report.outputs, [{ threadId: t.id, path: "report.md" }]);
@@ -706,7 +706,7 @@ test("a turn that shows nothing at all is restarted, twice at most", async (test
   const server = new CodexAppServer({ command: [process.execPath, "--import", "tsx", join(here, "mock-app-server.ts")] });
   await server.start();
   try {
-    const { orch: quick } = await createLocalOrchestrator(server, { dataDir: mkdtempSync(join(tmpdir(), "ade-stall-")), ephemeral: true, stallMs: 600, timers: false });
+    const { orch: quick } = await createLocalOrchestrator(server, { dataDir: mkdtempSync(join(tmpdir(), "youhaness-stall-")), ephemeral: true, stallMs: 600, timers: false });
     const project = await quick.createProject({ name: "Stall", repoPath: repo });
     const t = (await quick.spawnFromUser(project.id, "/hold"))!;
     const texts = () => quick.store.messagesOf(t.id).map((m) => `${m.author}: ${m.text}`);
@@ -743,8 +743,9 @@ test("gh's pull request view reads as checks and notes", async () => {
 
 test("diagnostics show a PC's versions, log and the trouble its threads ran into, with tokens hidden", async () => {
   const { redactTokens } = await import("../src/host-local.ts");
-  assert.equal(redactTokens("token: ghp_abcdefghijklmnopqrstuvwxyz0123 ok"), "token: [가림] ok");
-  assert.equal(redactTokens('"password": "hunter2hunter2"'), '"password": "[가림]"');
+  const fakeToken = "ghp_" + "A".repeat(32);
+  assert.equal(redactTokens(`token: ${fakeToken} ok`), "token: [가림] ok");
+  assert.equal(redactTokens(`"password": "${"test".repeat(4)}"`), '"password": "[가림]"');
   const project = await orch.createProject({ name: "Diag", repoPath: repo });
   const t = (await orch.spawnFromUser(project.id, "/fail 망가짐"))!;
   await waitFor(() => t.activeTurnId === null && orch.store.messagesOf(t.id).some((m) => m.author === "system"));

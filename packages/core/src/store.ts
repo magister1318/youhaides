@@ -1,6 +1,6 @@
 import type { Attachment, Decision, Message, Project, Thread, SavedPrompt, UploadThumbnail } from "./types.ts";
 
-/** A file sent ahead of its message; on hubs, bytes live in FileStore before any PC needs them. */
+/** A local file sent ahead of its message. */
 export interface Uploading {
   projectId: string;
   runnerId: string;
@@ -16,7 +16,7 @@ export interface Uploading {
 
 export const UPLOAD_TTL = 24 * 3600_000;
 
-/** Upload metadata must outlive the hub, independently of its file storage. */
+/** Upload metadata and bytes are stored independently. */
 export interface UploadStore {
   get(id: string): Uploading | undefined;
   set(id: string, upload: Uploading): void;
@@ -67,7 +67,7 @@ export interface Backend {
   messageCount?(): number;
 }
 
-/** Small tables stay resident. Hub messages are a bounded window plus recovery pins. */
+/** Small tables stay resident. Messages use a bounded window plus recovery pins. */
 export class Store {
   readonly uploads: UploadStore;
   private data: Omit<StoreData, "messages" | "prompts"> & { prompts: SavedPrompt[] };

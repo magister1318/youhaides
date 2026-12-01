@@ -3,7 +3,7 @@ import type { IncomingNotification } from "../codex/rpc.ts";
 import { coordinatorViolation, parseCoordinatorDecision } from "../policy.ts";
 import type { Thread } from "../types.ts";
 import type { OrchestratorContext } from './context.ts';
-import { approvalChanges, codexTrouble, describeActivity, isCloud, LONG_ITEMS } from './shared.ts';
+import { approvalChanges, codexTrouble, describeActivity, LONG_ITEMS } from './shared.ts';
 
 type Context = Pick<OrchestratorContext,
   | 'activityOf'
@@ -22,7 +22,6 @@ type Context = Pick<OrchestratorContext,
   | 'guardedTurns'
   | 'heard'
   | 'imagesForRequest'
-  | 'keepOutputs'
   | 'noteCompaction'
   | 'onItem'
   | 'personsRequest'
@@ -33,7 +32,6 @@ type Context = Pick<OrchestratorContext,
   | 'spawnWorker'
   | 'spawningTurns'
   | 'store'
-  | 'syncShared'
   | 'touchThread'
   | 'track'
   | 'turnActivity'
@@ -99,10 +97,6 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
         ctx.touchThread(thread);
       }
       if (thread.kind === "worker") {
-        void ctx.track(ctx.keepOutputs(thread), thread.id).catch(() => {});
-        const project = ctx.store.project(thread.projectId);
-        const runner = ctx.runners.get(ctx.runnerIdOfThread(thread));
-        if (project && runner && isCloud(project)) void ctx.track(ctx.syncShared(project, runner), thread.id).catch(() => {});
         void ctx.track(ctx.attachTurnOutputs(thread), thread.id).catch(() => {});
       }
       if (turn.status === "failed") {

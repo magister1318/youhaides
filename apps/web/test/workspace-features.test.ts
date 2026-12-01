@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Message, SavedPrompt, Snapshot, Thread } from "../../../packages/core/src/types.ts";
 import { galleryImages, swipeStep } from "../src/gallery.ts";
 import { boardGroup, filterPrompts, insertPrompt, latestReply, opensPromptPicker, queuedInputPreview, replyPreview, sortThreads } from "../src/workspaceLogic.ts";
-import { reduceState, type AdeState } from "../src/useAde.ts";
+import { reduceState, type YouhanessState } from "../src/useYouhaness.ts";
 import { startupIntent } from "../src/share.ts";
 
 const thread = (id: string, patch: Partial<Thread> = {}): Thread => ({ id, projectId: "p", kind: "worker", title: id, state: "idle", codexThreadId: null, activeTurnId: null, cwd: "", worktree: null, checklist: "", createdAt: 1, updatedAt: 100, ...patch });
@@ -23,7 +23,7 @@ test("swipe needs 50px, a horizontal gesture and a short duration, and never nav
 });
 
 test("file metadata pages merge independently of conversation history and reconnect invalidates them", () => {
-  let state = { ...snapshot(), outbox: [], historyReceived: {} } as AdeState;
+  let state = { ...snapshot(), outbox: [], historyReceived: {} } as YouhanessState;
   state = reduceState(state, { type: "fileHistory", threadId: "t", messages: [message("m3"), message("m4")], hasMore: true });
   state = reduceState(state, { type: "fileHistory", threadId: "t", beforeId: "m3", messages: [message("m1"), message("m2")], hasMore: false });
   assert.deepEqual(state.fileHistory!.t!.messages.map((m) => m.id), ["m1", "m2", "m3", "m4"]); assert.equal(state.messages.length, 0);
@@ -45,7 +45,7 @@ test("insertion replaces the slash or selection and preserves text on both sides
 });
 
 test("prompt events sync devices, and old snapshots default to an empty prompt list", () => {
-  let state = { ...snapshot(), outbox: [] } as AdeState;
+  let state = { ...snapshot(), outbox: [] } as YouhanessState;
   state = reduceState(state, { type: "savedPrompts", prompts: [{ id: "p", title: "제목", body: "본문" }] }); assert.equal(state.savedPrompts!.length, 1);
   state = reduceState(state, { type: "snapshot", snapshot: snapshot() }); assert.deepEqual(state.savedPrompts, []);
 });
@@ -132,6 +132,6 @@ test("board last line comes from the latest reply, ignoring tool activity and us
 });
 
 test("status board PWA intent is consumed without losing a thread deep link", () => {
-  const intent = startupIntent("https://ade.test/?board=1&other=keep#thread=worker");
+  const intent = startupIntent("https://youhaness.test/?board=1&other=keep#thread=worker");
   assert.equal(intent.board, true); assert.equal(intent.cleanUrl, "/?other=keep#thread=worker");
 });

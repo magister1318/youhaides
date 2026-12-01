@@ -34,8 +34,7 @@ type Pending = { method: string; params: unknown; resolve: (v: any) => void; rej
 
 /**
  * JSON-RPC 2.0 peer over any message transport: give it outgoing messages through `send`
- * and feed incoming ones to `receive`. Codex app-server speaks this over stdio; the hub
- * speaks it to PC runners over WebSocket.
+ * and feed incoming ones to `receive`. Codex app-server speaks this over stdio.
  *
  * Emits:
  *  - "notification" (IncomingNotification)
@@ -107,7 +106,7 @@ export class JsonRpcPeer extends EventEmitter {
   }
 
   /**
-   * Send every request still waiting for an answer again, e.g. to a restarted hub that never
+   * Send every request still waiting for an answer again, e.g. to a peer that never
    * saw them. Answers to the first sending, if any arrive, are matched the same way.
    */
   resendPending(): void {

@@ -24,7 +24,7 @@ function fixture(t) {
   const cache = join(dir, ".cache/node-v22.23.5-win-x64");
   writeFileSync(join(dir, "node-runtime.json"), JSON.stringify({ version: "22.23.5", winX64Sha256: createHash("sha256").update(bytes).digest("hex") }));
   // A shell function substitutes transport only. The real release script verifies hashes,
-  // caches and copies resources; its installer/publish branch must never be reached.
+  // caches and copies resources; its installer build must never be reached.
   const transport = `
 curl() {
   printf 'download\\n' >> calls

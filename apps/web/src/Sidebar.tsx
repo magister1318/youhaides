@@ -6,16 +6,14 @@ import { waitingIn } from "./Inbox.tsx";
 import { useNotificationPermission } from "./notify.ts";
 import { RunnerAccount } from "./Runners.tsx";
 import { IconButton } from "./ui.tsx";
-import { type AdeState, type PageCommand } from "./useAde.ts";
+import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
 
 type Send = (cmd: PageCommand) => void;
 
-export function Sidebar({ state, send, runner, latest, onManagePcs, onMcp, onSettings, onBoard, activeProject, onSelect, onNew, onSearch, onCollapse }: {
-  state: AdeState;
+export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activeProject, onSelect, onNew, onSearch, onCollapse }: {
+  state: YouhanessState;
   send: Send;
   runner: RunnerInfo | null;
-  latest: string | null;
-  onManagePcs: () => void;
   onMcp: () => void;
   onSettings: () => void;
   onBoard: () => void;
@@ -51,7 +49,7 @@ export function Sidebar({ state, send, runner, latest, onManagePcs, onMcp, onSet
     <aside className="sidebar">
       <div className="sidebar-head">
         <div className="brand">
-          <img className="logo" src="/logo.svg" alt="" /> ADE <span className="brand-sub">for Codex</span>
+          <img className="logo" src="/logo.svg" alt="" /> 유하네스 <span className="brand-sub">for Codex</span>
         </div>
         <IconButton label="사이드바 접기" shortcut="Ctrl B" onClick={onCollapse}>
           <PanelLeftClose size={17} />
@@ -115,7 +113,7 @@ export function Sidebar({ state, send, runner, latest, onManagePcs, onMcp, onSet
           <Bell size={16} /> 데스크탑 알림 켜기
         </button>
       )}
-      <RunnerAccount runner={runner} hub={!!state.hub} latest={latest} onManage={onManagePcs} send={send} />
+      <RunnerAccount runner={runner} send={send} />
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(v) => !v && setDeleting(null)}
@@ -123,7 +121,7 @@ export function Sidebar({ state, send, runner, latest, onManagePcs, onMcp, onSet
         confirm="프로젝트 지우기"
         onConfirm={() => deleting && send({ type: "deleteProject", projectId: deleting.id })}
       >
-        <p>코디네이터 대화와 스레드 {deletingThreads.length}개의 대화, 결과물 목록이 ADE에서 사라집니다. 되돌릴 수 없습니다.</p>
+        <p>코디네이터 대화와 스레드 {deletingThreads.length}개의 대화, 결과물 목록이 유하네스에서 사라집니다. 되돌릴 수 없습니다.</p>
         {deletingThreads.some((t) => t.state === "working") && <p className="warn-text">작업 중인 스레드 {deletingThreads.filter((t) => t.state === "working").length}개는 멈춥니다.</p>}
         <p className="muted small">PC에 있는 프로젝트 폴더, 작업 폴더, 공용 폴더의 파일은 그대로 남습니다.</p>
       </ConfirmDialog>

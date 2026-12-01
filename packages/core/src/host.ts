@@ -2,7 +2,7 @@ import type { Attachment, FolderListing, PcDiagnostics, Thread, ThreadReview, Up
 
 /**
  * Work that has to happen on a PC: its folders, git and files.
- * The local app runs these in-process (LocalHost); the hub sends them to the PC's runner.
+ * LocalHost runs these in the core process.
  */
 export interface Host {
   /** Absolute form of a folder the person typed, as that PC sees it. */
@@ -45,8 +45,6 @@ export interface Host {
   updateCodex(): Promise<CodexUpdateCheck>;
   /** The project's shared folder on this PC (made if missing) and the files in it. */
   sharedFolder(projectId: string): Promise<{ path: string; files: SharedFile[] }>;
-  /** Writes one file of the shared folder, as the hub's copy has it, with that copy's change time. */
-  writeShared(projectId: string, path: string, data: string, mtime: number): Promise<void>;
   /** Deletes files or folders of the shared folder (null: everything in it); how many files went. */
   deleteShared(projectId: string, paths: string[] | null): Promise<number>;
   /** Opens a sign-in's finishing address (http://localhost:…) on this PC, for a sign-in done on another device. */
@@ -97,25 +95,6 @@ export type FileRef =
   | { kind: "upload"; projectId: string; file: string }
   | { kind: "thread"; root: string; path: string }
   | { kind: "shared"; projectId: string; path: string };
-
-const OPS = ["resolvePath", "threadFolder", "createWorktree", "syncRepo", "saveUploads", "writeUpload", "uploadPath", "review", "merge", "pullRequest", "readFile", "listFolders", "pickFolder", "updateApp", "updateCodex", "sharedFolder", "writeShared", "deleteShared", "openLoopback", "prStatus", "diagnostics"] as const;
-type Op = (typeof OPS)[number];
-
-/** A Host whose calls travel as `ade/<op>` requests with the arguments as an array. */
-export function remoteHost(call: (method: string, params: unknown[]) => Promise<any>): Host {
-  return Object.fromEntries(OPS.map((op) => [op, (...args: unknown[]) => call(`ade/${op}`, args)])) as unknown as Host;
-}
-
-/** Runner side of remoteHost: true if `method` was a host call. */
-export function isHostCall(method: string): boolean {
-  return method.startsWith("ade/") && (OPS as readonly string[]).includes(method.slice(4));
-}
-
-export function serveHost(host: Host, method: string, params: unknown): Promise<unknown> {
-  const op = method.slice(4) as Op;
-  if (!isHostCall(method) || !Array.isArray(params)) return Promise.reject(new Error(`unknown host call ${method}`));
-  return (host[op] as (...a: unknown[]) => Promise<unknown>)(...params);
-}
 
 /** A sign-in's finishing address on the PC itself; anything else is refused. */
 export function loopbackUrl(url: string): URL {

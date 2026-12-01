@@ -1,17 +1,17 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ADE",
-  "version": "0.1.18",
-  "identifier": "net.aiytn.ade",
+  "productName": "Youhaness",
+  "version": "0.1.0",
+  "identifier": "com.youhalabs.youhaness",
   "build": {
     "frontendDist": "../ui"
   },
   "app": {
-    "withGlobalTauri": true,
+    "withGlobalTauri": false,
     "windows": [
       {
         "label": "main",
-        "title": "ADE (Agent Development Environment)",
+        "title": "유하네스",
         "width": 1400,
         "height": 900,
         "minWidth": 720,
@@ -21,14 +21,35 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": null,
+      "capabilities": []
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "dmg", "app"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
-    "resources": ["resources/runner.mjs", "resources/node/"],
-    "windows": { "nsis": { "installMode": "currentUser", "languages": ["Korean", "English"] } }
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": [
+      "resources/core.mjs",
+      "resources/web/",
+      "resources/node/"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Korean",
+          "English"
+        ]
+      }
+    }
   }
 }

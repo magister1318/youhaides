@@ -40,7 +40,7 @@ function shortUrl(href: string): string {
   }
 }
 
-/** Opens a link inside ADE (a file in a thread's folder); false leaves it an ordinary link. */
+/** Opens a link inside 유하네스 (a file in a thread's folder); false leaves it an ordinary link. */
 type OpenLink = (href: string) => boolean;
 const LinkOpener = createContext<OpenLink | undefined>(undefined);
 const ImageLinks = createContext<{ resolve?: (src: string) => string; open?: (src: string) => void }>({});

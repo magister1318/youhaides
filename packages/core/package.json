@@ -1,5 +1,5 @@
 {
-  "name": "@ade/core",
+  "name": "@youhaness/core",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -12,7 +12,8 @@
     "dev:mock": "tsx watch src/main.ts --mock"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "tar": "7.5.21"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

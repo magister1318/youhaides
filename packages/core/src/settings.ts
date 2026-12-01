@@ -1,4 +1,4 @@
-/** Small named values that outlive a restart (the hub keeps them in its database, the local app in a file). */
+/** Small named values that outlive a restart as local settings. */
 export interface Settings {
   get<T>(key: string): T | undefined;
   set(key: string, value: unknown): void;

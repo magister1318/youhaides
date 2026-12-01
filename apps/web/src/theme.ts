@@ -2,7 +2,7 @@ import { useState } from "react";
 
 /** Light, dark, or whatever the system uses; kept on this device. */
 export type Theme = "system" | "light" | "dark";
-const KEY = "ade.theme";
+const KEY = "youhaness.theme";
 
 function read(): Theme {
   try {

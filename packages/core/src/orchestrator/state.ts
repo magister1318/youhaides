@@ -30,8 +30,8 @@ export function snapshot(ctx: Context): Snapshot {
   const messages: Message[] = [];
   const olderMessages: string[] = [];
   for (const t of ctx.store.threads) {
-    if (ctx.opts.hub || t.kind === "coordinator") {
-      const page = ctx.store.page(t.id, ctx.opts.hub ? 50 : CHAT_PAGE);
+    if (t.kind === "coordinator") {
+      const page = ctx.store.page(t.id, CHAT_PAGE);
       messages.push(...page.messages);
       const reply = [...ctx.store.messagesOf(t.id)].reverse().find((m) => m.author === "agent" && !m.activity && !!m.text);
       if (reply && !page.messages.some((m) => m.id === reply.id)) messages.push(reply);
@@ -49,7 +49,6 @@ export function snapshot(ctx: Context): Snapshot {
   }
   return {
     runners: [...ctx.runners.values()].map((r) => r.info),
-    hub: ctx.opts.hub || undefined,
     projects: [...ctx.store.projects],
     threads: [...ctx.store.threads],
     messages,

@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
 import { ExternalLink, Globe, Pencil, Plus, RefreshCw, Terminal, Trash2 } from "lucide-react";
 import type { McpServerView, McpStatus, RunnerInfo, UiCommand } from "../../../packages/core/src/types.ts";
-import type { AdeState } from "./useAde.ts";
+import type { YouhanessState } from "./useYouhaness.ts";
 
 type Send = (cmd: UiCommand) => void;
 
 /** MCP servers: added once here, they reach every PC's Codex and every thread there. */
-export function McpDialog({ open, onOpenChange, state, send }: { open: boolean; onOpenChange: (v: boolean) => void; state: AdeState; send: Send }) {
+export function McpDialog({ open, onOpenChange, state, send }: { open: boolean; onOpenChange: (v: boolean) => void; state: YouhanessState; send: Send }) {
   const [editing, setEditing] = useState<McpServerView | "new" | null>(null);
   const [loading, setLoading] = useState(false);
   const load = () => {
@@ -22,7 +22,7 @@ export function McpDialog({ open, onOpenChange, state, send }: { open: boolean; 
 
   const mcp = state.mcp;
   const online = state.runners.filter((r) => r.online);
-  // Servers a PC has in its own Codex config, not added in ADE.
+  // Servers a PC has in its own Codex config, not added in 유하네스.
   const own = online.flatMap((r) => {
     const s = mcp?.status[r.id];
     return Array.isArray(s) ? s.filter((x) => !x.managed).map((x) => ({ runner: r, status: x })) : [];
@@ -190,7 +190,7 @@ function McpForm({ server, send, onDone }: { server: McpServerView | null; send:
           <label>
             <span>토큰 <span className="muted">(선택)</span></span>
             <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={server?.hasToken ? "저장된 토큰을 그대로 씁니다" : "Bearer 토큰. OAuth 서버면 비워 두고 추가한 뒤 로그인"} autoComplete="off" />
-            <span className="muted small">토큰은 허브와 각 PC의 Codex 설정에만 저장되고 화면에는 다시 보이지 않습니다.</span>
+            <span className="muted small">토큰은 이 PC의 유하네스와 Codex 설정에 저장되고 화면에는 다시 보이지 않습니다.</span>
           </label>
         </>
       ) : (

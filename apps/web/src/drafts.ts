@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore } from "react";
  * What the person typed but hasn't sent, per thread, kept on this device so switching threads
  * or reloading the page doesn't lose it.
  */
-const KEY = "ade.drafts";
+const KEY = "youhaness.drafts";
 const LIMIT = 20_000;
 
 let drafts: Record<string, string> = (() => {
@@ -53,5 +53,5 @@ export function useDraft(threadId: string | null): [string, (text: string) => vo
 /** Put a sent message back in its thread's composer to change and send again. */
 export function editAgain(threadId: string, text: string): void {
   setDraft(threadId, text);
-  window.dispatchEvent(new CustomEvent("ade:focus-composer", { detail: threadId }));
+  window.dispatchEvent(new CustomEvent("youhaness:focus-composer", { detail: threadId }));
 }

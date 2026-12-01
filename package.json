@@ -1,28 +1,27 @@
 {
-  "name": "ade",
+  "name": "youhaness",
   "private": true,
   "version": "0.1.0",
-  "description": "Agent Development Environment for Codex: project chat, coordinator, parallel threads",
+  "description": "Youhaness: a Claude-projects-style harness for Codex — project chat, coordinator, parallel threads",
   "type": "module",
   "workspaces": [
     "packages/*",
     "apps/*"
   ],
   "scripts": {
-    "dev": "concurrently -k -n core,web \"npm run dev -w @ade/core\" \"npm run dev -w @ade/web\"",
-    "dev:mock": "concurrently -k -n core,web \"npm run dev:mock -w @ade/core\" \"npm run dev -w @ade/web\"",
-    "start": "npm run build --workspace @ade/web && npm run start --workspace @ade/core",
+    "dev": "concurrently -k -n core,web \"npm run dev -w @youhaness/core\" \"npm run dev -w @youhaness/web\"",
+    "dev:mock": "concurrently -k -n core,web \"npm run dev:mock -w @youhaness/core\" \"npm run dev -w @youhaness/web\"",
+    "start": "npm run build --workspace @youhaness/web && npm run start --workspace @youhaness/core",
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "check": "npm run typecheck && npm test && npm run build -w @ade/web",
-    "gen:protocol": "codex app-server generate-ts --experimental -o packages/core/src/codex/generated",
-    "runner": "npm start --workspace @ade/runner --",
-    "deploy:hub": "npm run deploy --workspace @ade/hub"
+    "check": "npm run typecheck && npm test && npm run build -w @youhaness/web",
+    "gen:protocol": "codex app-server generate-ts --experimental -o packages/core/src/codex/generated"
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
-  }
+  },
+  "license": "Apache-2.0"
 }

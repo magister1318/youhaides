@@ -1,10 +1,10 @@
 /**
- * A scripted stand-in for `codex app-server`, speaking the same JSON-RPC subset ADE uses.
+ * A scripted stand-in for `codex app-server`, speaking the same JSON-RPC subset Youhaness uses.
  * It lets the tests and the UI demo run without a ChatGPT login.
  *
  * Input text may contain directive lines, run in order:
  *   /say <text>                 stream an agent message
- *   /tool <name> <json args>    call an ADE dynamic tool and wait for the result
+ *   /tool <name> <json args>    call an Youhaness dynamic tool and wait for the result
  *   /cmd <command>              ask for command approval and wait for the decision
  *   /mcp <tool>                 ask for MCP tool approval (as Codex does) and wait for the answer
  *   /ask                        an MCP server asks for a form (elicitation) and says what came back
@@ -54,7 +54,7 @@ conn.on("request", async ({ id, method, params }) => {
         },
       });
     case "account/read":
-      return conn.respond(id, { account: { type: "chatgpt", email: "mock@example.com", planType: "plus" }, requiresOpenaiAuth: true });
+      return conn.respond(id, { account: { type: "chatgpt", email: "모의 계정", planType: "plus" }, requiresOpenaiAuth: true });
     case "model/list":
       return conn.respond(id, {
         data: [
@@ -181,7 +181,9 @@ async function runTurn(t: MockThread, turn: MockTurn): Promise<void> {
 
 /** Returns true when the text asked to hold the turn open. */
 async function act(t: MockThread, turn: MockTurn, text: string): Promise<boolean> {
-  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("/"));
+  // A coordinator may quote the original request after its own instructions.
+  const instructions = text.split("\n\n사용자가 보낸 원문:\n", 1)[0]!;
+  const lines = instructions.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("/"));
   if (!lines.length) return improvise(t, turn, text);
   let hold = false;
   for (const line of lines) {

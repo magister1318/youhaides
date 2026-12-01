@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Message, Snapshot } from "../../../packages/core/src/types.ts";
-import { reduceState, type AdeState } from "../src/useAde.ts";
+import { reduceState, type YouhanessState } from "../src/useYouhaness.ts";
 
 const msg = (n: number): Message => ({ id: `m${n}`, threadId: "t", author: "agent", text: `text ${n}`, ts: n });
 const snapshot = (messages: Message[]): Snapshot => ({ runners: [], projects: [], threads: [], messages, decisions: [], approvals: [], olderMessages: ["t"] });
-const initial = { messages: [], outbox: [], olderMessages: [], historyReceived: {} } as unknown as AdeState;
+const initial = { messages: [], outbox: [], olderMessages: [], historyReceived: {} } as unknown as YouhanessState;
 
 test("history replies prepend in order without replacing newer live messages or duplicating replayed rows", () => {
   let state = reduceState(initial, { type: "snapshot", snapshot: snapshot([msg(3), msg(4)]) });

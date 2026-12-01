@@ -25,7 +25,7 @@ export function noHistoryYet(err: unknown): boolean {
 
 /**
  * Typed calls to one Codex app-server over any JSON-RPC peer: a local child process
- * (CodexAppServer) or a PC runner reached over WebSocket from the hub.
+ * (CodexAppServer).
  *
  * Re-emits "notification" and "request" from the peer.
  */
@@ -110,7 +110,7 @@ export class CodexClient extends EventEmitter {
 
   /**
    * The thread's latest turns, oldest first. Turn history also reveals a turn accepted while
-   * the hub was restarting. Pages back until `until` (a turn id) is included, or `maxPages` ran out.
+   * the UI was disconnected. Pages back until `until` (a turn id) is included, or `maxPages` ran out.
    *
    * Codex keeps no history for a thread that never started a turn: both `thread/turns/list` and
    * `thread/read` with turns answer "list_turns is not supported yet" (-32601). That means no turns.

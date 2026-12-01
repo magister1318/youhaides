@@ -6,7 +6,7 @@ import type { Message } from "../../../packages/core/src/types.ts";
  * while the thread was open. Kept per device in localStorage; a thread with a newer reply from
  * anyone but the person gets an unread dot.
  */
-const KEY = "ade.seen";
+const KEY = "youhaness.seen";
 let seen: Record<string, number> = load();
 /** Replies from before this browser first kept track count as seen. */
 const since: number = loadSince();

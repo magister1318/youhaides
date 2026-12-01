@@ -12,7 +12,7 @@ function setup() {
   store.addProject({ id: "p", name: "프로젝트", instructions: "", coordinatorThreadId: "c", repoPath: "/repo", runnerId: "pc", createdAt: 1 });
   const thread: Thread = { id: "t", projectId: "p", kind: "worker", title: "작업", state: "idle", cwd: "/repo", codexThreadId: null, activeTurnId: null, worktree: null, checklist: "", createdAt: 1, updatedAt: 1 };
   store.addThread(thread);
-  const orch = new Orchestrator({ store, hub: true, timers: false, memory: () => ({ index: () => "" }) as Memory });
+  const orch = new Orchestrator({ store, timers: false, memory: () => ({ index: () => "" }) as Memory });
   return { store, thread, orch };
 }
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-const KEY = "ade.paneWidths";
+const KEY = "youhaness.paneWidths";
 const DEFAULTS = { left: 260, right: 300, thread: 520, leftOpen: true, rightOpen: true };
 /** "right" is the thread list; "thread" is the right pane while a thread is open in it. */
 const LIMITS = { left: [160, 640], right: [200, 1600], thread: [280, 1600] } as const;

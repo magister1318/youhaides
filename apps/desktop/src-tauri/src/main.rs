@@ -1,11 +1,11 @@
-// ADE desktop: the hub's web app in a window, this PC's runner in the background, a tray icon.
-// The runner and its pinned Windows Node runtime are bundled as resources.
+// The desktop owns the local core process and shows it in the main window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -14,55 +14,35 @@ use sha2::{Digest, Sha256};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::path::BaseDirectory;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::webview::{DownloadEvent, WebviewWindowBuilder};
-use tauri::{AppHandle, Manager, State, Url, WindowEvent};
+use tauri::webview::{DownloadEvent, NewWindowResponse, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Url, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
 
-const DEFAULT_HUB: &str = "https://ade.aiytn.net";
-/// Where new versions are announced: {"version", "url", "sha256"}.
-const UPDATE_URL: &str = "https://aiytn.net/download/latest.json";
-const LOG_LINES: usize = 40;
+const UPDATE_URL: &str = "https://github.com/magister1318/youhaides/releases/latest/download/latest.json";
 
-#[derive(Clone, Serialize, Default)]
-struct RunnerState {
-    /// starting | pairing | connected | disconnected | replaced | stopped | no-node
-    status: String,
-    /// Code to type into ADE's "PC 추가" while pairing.
-    code: Option<String>,
-    hub: String,
-    node: Option<String>,
-    log: Vec<String>,
+#[derive(Default)]
+struct Core {
+    child: Mutex<Option<Child>>,
+    port: AtomicU16,
+    generation: AtomicU64,
 }
 
-struct Runner {
-    state: Arc<Mutex<RunnerState>>,
-    child: Arc<Mutex<Option<Child>>>,
-    /// Bumped on every start, so a watcher of an earlier runner stands down.
-    generation: Arc<AtomicU64>,
-}
-
-fn hub_url() -> String {
-    std::env::var("ADE_HUB").unwrap_or_else(|_| DEFAULT_HUB.to_string())
-}
-
-/// The runner's folder (~/.ade): its token, worktrees and uploads, and this app's log.
 fn data_dir(app: &AppHandle) -> PathBuf {
-    std::env::var_os("ADE_DATA_DIR")
+    let dir = std::env::var_os("YOUHANESS_DATA_DIR")
         .map(PathBuf::from)
-        .or_else(|| app.path().home_dir().ok().map(|h| h.join(".ade")))
-        .unwrap_or_else(|| PathBuf::from(".ade"))
+        .or_else(|| app.path().home_dir().ok().map(|h| h.join(".youhaness")))
+        .unwrap_or_else(|| PathBuf::from(".youhaness"));
+    std::path::absolute(&dir).unwrap_or(dir)
 }
 
-/// This PC was added to the hub before: the runner has a token and needs no code.
-fn paired(app: &AppHandle) -> bool {
-    data_dir(app).join("runner.json").exists()
+fn local_url(port: u16) -> Url {
+    Url::parse(&format!("http://127.0.0.1:{port}/")).expect("loopback URL")
 }
 
-/// The bundled start page (connection state, pairing code). `stay` keeps it from moving on to the app.
-fn start_page(stay: bool) -> Url {
-    let base = if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
-    Url::parse(&format!("{base}{}", if stay { "?stay=1" } else { "" })).expect("start page url")
+fn start_page() -> Url {
+    let url = if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
+    Url::parse(url).expect("startup page URL")
 }
 
 fn navigate(app: &AppHandle, url: Url) {
@@ -71,27 +51,19 @@ fn navigate(app: &AppHandle, url: Url) {
     }
 }
 
-#[derive(Deserialize)]
-struct StatusLine {
-    state: String,
-    code: Option<String>,
-}
-
-/// Applies one line of runner output. Returns the new status when it changed.
-fn apply_line(state: &mut RunnerState, line: &str) -> Option<String> {
-    let before = state.status.clone();
-    if let Some(json) = line.strip_prefix("@@ade ") {
-        if let Ok(s) = serde_json::from_str::<StatusLine>(json) {
-            state.status = s.state;
-            state.code = if state.status == "pairing" { s.code } else { None };
-        }
-    } else {
-        state.log.push(line.to_string());
-        if state.log.len() > LOG_LINES {
-            state.log.remove(0);
-        }
-    }
-    (state.status != before).then(|| state.status.clone())
+fn core_answers(port: u16) -> bool {
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    let timeout = Duration::from_secs(2);
+    let result = (|| -> std::io::Result<bool> {
+        let mut socket = TcpStream::connect_timeout(&address, timeout)?;
+        socket.set_read_timeout(Some(timeout))?;
+        socket.set_write_timeout(Some(timeout))?;
+        write!(socket, "GET /health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n")?;
+        let mut line = String::new();
+        BufReader::new(socket).read_line(&mut line)?;
+        Ok(line.starts_with("HTTP/1.1 204 "))
+    })();
+    result.unwrap_or(false)
 }
 
 fn open_log(app: &AppHandle) -> Option<std::fs::File> {
@@ -109,198 +81,165 @@ fn open_log(app: &AppHandle) -> Option<std::fs::File> {
     Some(file)
 }
 
-fn start_runner(app: &AppHandle, pair: bool) {
-    let runner = app.state::<Runner>();
-    let state = runner.state.clone();
-    let child_slot = runner.child.clone();
-    let generation = runner.generation.clone();
-    let mine = generation.fetch_add(1, Ordering::SeqCst) + 1;
-    let script = match app.path().resolve("resources/runner.mjs", BaseDirectory::Resource) {
-        Ok(p) => p,
-        Err(e) => {
-            let mut s = state.lock().unwrap();
-            s.status = "stopped".into();
-            s.log.push(format!("runner script missing: {e}"));
+fn start_core(app: &AppHandle, previous: Option<u64>) {
+    let core = app.state::<Core>();
+    let mut slot = core.child.lock().unwrap();
+    if slot.is_some() || previous.is_some_and(|id| core.generation.load(Ordering::SeqCst) != id) {
+        return;
+    }
+    let generation = core.generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let script = match app.path().resolve("resources/core.mjs", BaseDirectory::Resource) {
+        Ok(path) => path,
+        Err(error) => {
+            if let Some(mut log) = open_log(app) { let _ = writeln!(log, "Core path: {error}"); }
             return;
         }
     };
-    let hub = hub_url();
-    // Windows resource paths come as \\?\C:\..., which Node cannot start a script from.
-    // Run from the script's folder and name the file alone.
-    let folder = script.parent().map(|p| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\").to_string()));
     let bundled = app.path().resolve("resources/node/node.exe", BaseDirectory::Resource).ok()
-        .filter(|p| cfg!(windows) && p.is_file())
-        .map(|p| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\").to_string()));
-    // Use PATH only when the bundled runtime is absent. A damaged runtime must surface
-    // as an error, rather than silently running a different version.
+        .filter(|path| cfg!(windows) && path.is_file());
     let node = bundled.clone().unwrap_or_else(|| PathBuf::from("node"));
-    let source = if bundled.is_some() { "bundled" } else { "system" };
     let mut cmd = Command::new(&node);
     if let Some(runtime) = &bundled {
-        let mut paths = vec![runtime.parent().unwrap().to_path_buf()];
+        let mut paths = vec![runtime.parent().expect("runtime directory").to_path_buf()];
         if let Some(current) = std::env::var_os("PATH") {
             paths.extend(std::env::split_paths(&current));
         }
         if let Ok(path) = std::env::join_paths(paths) { cmd.env("PATH", path); }
     }
-    cmd.env("ADE_NODE_SOURCE", source);
-    if let Some(folder) = &folder {
-        cmd.current_dir(folder);
-    }
-    cmd.arg(script.file_name().map(|n| n.to_os_string()).unwrap_or_else(|| script.clone().into_os_string()));
-    cmd.arg("--hub").arg(&hub);
-    if pair {
-        cmd.arg("--pair");
-    }
-    cmd.env("ADE_STATUS_LINES", "1").env("ADE_APP_VERSION", app.package_info().version.to_string()).stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
+    // Pass the relative entry point so Node can resolve it from Windows resource paths.
+    let folder = script.parent().expect("resource directory").to_string_lossy();
+    cmd.current_dir(PathBuf::from(folder.trim_start_matches(r"\\?\")))
+        .arg("core.mjs")
+        .arg("--desktop")
+        .env("YOUHANESS_DATA_DIR", data_dir(app))
+        .env("YOUHANESS_NODE_SOURCE", if bundled.is_some() { "bundled" } else { "system" })
+        .env("YOUHANESS_APP_VERSION", app.package_info().version.to_string())
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    {
-        let mut s = state.lock().unwrap();
-        s.hub = hub;
-        s.status = "starting".into();
-        s.code = None;
-        s.node = Some(format!("{} · {}", if source == "bundled" { "포함된 Node" } else { "시스템 Node" }, node.display()));
-    }
+    let log = Arc::new(Mutex::new(open_log(app)));
     let mut child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(e) => {
-            let mut s = state.lock().unwrap();
-            s.status = "no-node".into();
-            s.log.push(format!("Node를 실행하지 못했습니다 ({}): {e}", node.display()));
-            navigate(app, start_page(false));
+        Ok(child) => child,
+        Err(error) => {
+            if let Some(log) = log.lock().unwrap().as_mut() { let _ = writeln!(log, "Node를 실행하지 못했습니다: {error}"); }
             return;
         }
     };
-    let log = Arc::new(Mutex::new(open_log(app)));
-    let pipes: Vec<Box<dyn Read + Send>> = [
-        child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
-        child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    for pipe in pipes {
-        let state = state.clone();
+    let pipes: [(bool, Box<dyn Read + Send>); 2] = [
+        (true, Box::new(child.stdout.take().expect("stdout pipe"))),
+        (false, Box::new(child.stderr.take().expect("stderr pipe"))),
+    ];
+    *slot = Some(child);
+    drop(slot);
+    for (stdout, pipe) in pipes {
         let log = log.clone();
         let app = app.clone();
         std::thread::spawn(move || {
             let mut reader = BufReader::new(pipe);
             let mut buf = Vec::new();
-            // Lossy, so one odd byte never stops the reading.
             while reader.read_until(b'\n', &mut buf).map(|n| n > 0).unwrap_or(false) {
                 let line = String::from_utf8_lossy(&buf).trim_end().to_string();
                 buf.clear();
-                if let Some(f) = log.lock().unwrap().as_mut() {
-                    let _ = writeln!(f, "{line}");
-                }
-                // Someone pressed "update" in ADE (on any device): get it and restart into it.
-                if line == "@@ade-update" {
-                    let app = app.clone();
-                    std::thread::spawn(move || check_update(&app, true));
-                    continue;
-                }
-                let changed = apply_line(&mut state.lock().unwrap(), &line);
-                // A code to type in: show it, wherever the window was.
-                if changed.as_deref() == Some("pairing") {
-                    navigate(&app, start_page(false));
+                let core = app.state::<Core>();
+                if core.generation.load(Ordering::SeqCst) != generation { break; }
+                if !stdout || !handle_core_line(&app, &core, &line, generation) {
+                    if let Some(f) = log.lock().unwrap().as_mut() { let _ = writeln!(f, "{line}"); }
                 }
             }
         });
     }
-    *child_slot.lock().unwrap() = Some(child);
 
-    // Bring the runner back when it stops. If another runner for this PC took over, try again
-    // a minute later, so the app ends up connected once that one goes away.
     let app = app.clone();
     std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(2));
-        if generation.load(Ordering::SeqCst) != mine {
-            return;
-        }
+        std::thread::sleep(Duration::from_secs(1));
+        let core = app.state::<Core>();
         let exited = {
-            let mut slot = child_slot.lock().unwrap();
-            match slot.as_mut().map(|c| c.try_wait()) {
-                Some(Ok(Some(status))) => {
+            let mut slot = core.child.lock().unwrap();
+            if core.generation.load(Ordering::SeqCst) != generation { return; }
+            let Some(child) = slot.as_mut() else { return; };
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    core.port.store(0, Ordering::SeqCst);
                     *slot = None;
-                    Some(status.code())
+                    Some(status)
                 }
-                None => return, // stopped on purpose
                 _ => None,
             }
         };
-        if let Some(code) = exited {
-            {
-                let mut s = state.lock().unwrap();
-                if code != Some(3) {
-                    s.status = "stopped".into();
-                }
-                s.log.push(format!("runner exited ({code:?})"));
-            }
-            let (wait, pair) = match code {
-                Some(3) => (60, false),
-                // The hub no longer knows this PC: ask for a new code.
-                Some(2) => (1, true),
-                _ => (5, false),
-            };
-            std::thread::sleep(Duration::from_secs(wait));
-            if generation.load(Ordering::SeqCst) == mine {
-                start_runner(&app, pair);
-            }
+        if let Some(status) = exited {
+            navigate(&app, start_page());
+            if let Some(f) = log.lock().unwrap().as_mut() { let _ = writeln!(f, "Core exited: {status}"); }
+            std::thread::sleep(Duration::from_secs(if status.success() { 1 } else { 5 }));
+            start_core(&app, Some(generation));
             return;
         }
     });
 }
 
-fn stop_runner(app: &AppHandle) {
-    let runner = app.state::<Runner>();
-    runner.generation.fetch_add(1, Ordering::SeqCst);
-    let child = runner.child.lock().unwrap().take();
-    if let Some(mut child) = child {
+fn handle_core_line(app: &AppHandle, core: &Core, line: &str, generation: u64) -> bool {
+    if let Some(port) = line.strip_prefix("@@youhaness-ready ").and_then(|port| port.parse::<u16>().ok()) {
+        if port != 0 && core_answers(port) {
+            let slot = core.child.lock().unwrap();
+            if slot.is_some() && core.generation.load(Ordering::SeqCst) == generation {
+                core.port.store(port, Ordering::SeqCst);
+                drop(slot);
+                navigate(app, local_url(port));
+            }
+        }
+        return true;
+    }
+    if let Some(data) = line.strip_prefix("@@youhaness-notification ") {
+        #[derive(Deserialize)]
+        struct Notice { title: String, body: String, thread: String }
+        if let Ok(notice) = serde_json::from_str::<Notice>(data) {
+            if app.get_webview_window("main").is_some_and(|w| !w.is_focused().unwrap_or(false)) {
+                notify(app.clone(), notice.title, notice.body, notice.thread);
+            }
+        }
+        return true;
+    }
+    if let Some(count) = line.strip_prefix("@@youhaness-waiting ").and_then(|n| n.parse::<u32>().ok()) {
+        set_waiting(app.clone(), count);
+        return true;
+    }
+    if line == "@@youhaness-update" {
+        let app = app.clone();
+        std::thread::spawn(move || check_update(&app, true));
+        return true;
+    }
+    false
+}
+
+fn stop_core(app: &AppHandle) {
+    let core = app.state::<Core>();
+    let mut slot = core.child.lock().unwrap();
+    core.generation.fetch_add(1, Ordering::SeqCst);
+    core.port.store(0, Ordering::SeqCst);
+    if let Some(mut child) = slot.take() {
+        drop(child.stdin.take());
+        for _ in 0..20 {
+            if matches!(child.try_wait(), Ok(Some(_))) { return; }
+            std::thread::sleep(Duration::from_millis(100));
+        }
         let _ = child.kill();
+        let _ = child.wait();
     }
 }
 
-#[tauri::command]
-fn runner_status(runner: State<Runner>) -> RunnerState {
-    runner.state.lock().unwrap().clone()
-}
-
-#[tauri::command]
-fn restart_runner(app: AppHandle) {
-    stop_runner(&app);
-    start_runner(&app, false);
-}
-
-/// Opens the hub in the default browser, e.g. to add this PC while the code stays on screen here.
-#[tauri::command]
-fn open_hub_in_browser() -> Result<(), String> {
-    let url = hub_url();
+fn open_browser(url: &Url) {
+    if !matches!(url.scheme(), "http" | "https") { return; }
     #[cfg(windows)]
-    let result = {
-        use std::os::windows::process::CommandExt;
-        Command::new("cmd").args(["/C", "start", "", &url]).creation_flags(0x0800_0000).spawn()
-    };
+    let _ = Command::new("explorer.exe").arg(url.as_str()).spawn();
     #[cfg(target_os = "macos")]
-    let result = Command::new("open").arg(&url).spawn();
+    let _ = Command::new("open").arg(url.as_str()).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
-    let result = Command::new("xdg-open").arg(&url).spawn();
-    result.map(|_| ()).map_err(|e| e.to_string())
+    let _ = Command::new("xdg-open").arg(url.as_str()).spawn();
 }
 
-/// Leaves the bundled start page for the hub's web app.
-#[tauri::command]
-fn open_hub(app: AppHandle) -> Result<(), String> {
-    let url = Url::parse(&hub_url()).map_err(|e| e.to_string())?;
-    navigate(&app, url);
-    Ok(())
-}
-
-/// A Windows notification from the hub page. Clicking it brings ADE up on that thread.
-#[tauri::command]
+/// A Windows notification from the local core. Clicking it brings Youhaness up on that thread.
 fn notify(app: AppHandle, title: String, body: String, thread: String) {
     #[cfg(windows)]
     {
@@ -314,7 +253,7 @@ fn notify(app: AppHandle, title: String, body: String, thread: String) {
                 show_main(&handle);
                 if let Some(w) = handle.get_webview_window("main") {
                     let detail = serde_json::to_string(&thread).unwrap_or_default();
-                    let _ = w.eval(format!("window.dispatchEvent(new CustomEvent('ade-open-thread', {{ detail: {detail} }}))"));
+                    let _ = w.eval(format!("window.dispatchEvent(new CustomEvent('youhaness-open-thread', {{ detail: {detail} }}))"));
                 }
                 Ok(())
             })
@@ -329,11 +268,10 @@ fn notify(app: AppHandle, title: String, body: String, thread: String) {
 
 /// How many approvals and decisions wait for the person: on the tray's tooltip, and as a dot
 /// on the taskbar button.
-#[tauri::command]
 fn set_waiting(app: AppHandle, count: u32) {
     let version = app.package_info().version.to_string();
-    if let Some(tray) = app.tray_by_id("ade") {
-        let tip = if count > 0 { format!("ADE {version} · 확인이 필요한 일 {count}개") } else { format!("ADE {version}") };
+    if let Some(tray) = app.tray_by_id("youhaness") {
+        let tip = if count > 0 { format!("유하네스 {version} · 확인이 필요한 일 {count}개") } else { format!("유하네스 {version}") };
         let _ = tray.set_tooltip(Some(tip));
     }
     if let Some(w) = app.get_webview_window("main") {
@@ -357,7 +295,7 @@ fn waiting_dot() -> tauri::image::Image<'static> {
 
 // ───────────────────────────── window place ─────────────────────────────
 
-/// Where the window was and how big, so ADE opens there again (logical pixels).
+/// Where the window was and how big, so Youhaness opens there again (logical pixels).
 #[derive(Serialize, Deserialize, Clone, Copy, Default)]
 struct Place {
     x: f64,
@@ -429,6 +367,23 @@ fn newer(candidate: &str, current: &str) -> bool {
     parse(candidate) > parse(current)
 }
 
+fn valid_release(release: &Release) -> bool {
+    let parts: Vec<_> = release.version.split('.').collect();
+    parts.len() == 3
+        && parts.iter().all(|p| p.parse::<u64>().is_ok() && p.bytes().all(|b| b.is_ascii_digit()))
+        && release.sha256.trim().len() == 64
+        && release.sha256.trim().bytes().all(|b| b.is_ascii_hexdigit())
+        && release.url == format!(
+            "https://github.com/magister1318/youhaides/releases/download/v{0}/Youhaness-setup-{0}.exe",
+            release.version
+        )
+}
+
+fn sha256_matches(bytes: &[u8], expected: &str) -> bool {
+    let digest = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect::<String>();
+    digest.eq_ignore_ascii_case(expected.trim())
+}
+
 /// Holds the tray item that turns into "install update" once one is downloaded.
 struct UpdateItem(Mutex<Option<MenuItem<tauri::Wry>>>);
 
@@ -441,18 +396,17 @@ fn pending_update(app: &AppHandle) -> Option<(String, PathBuf)> {
     let current = app.package_info().version.to_string();
     let marker = std::fs::read_to_string(updates_dir(app).join("pending.json")).ok()?;
     let release: Release = serde_json::from_str(&marker).ok()?;
-    let path = updates_dir(app).join(format!("ADE-setup-{}.exe", release.version));
-    if newer(&release.version, &current) && path.exists() {
-        Some((release.version, path))
-    } else {
-        let _ = std::fs::remove_dir_all(updates_dir(app));
-        None
+    if !valid_release(&release) || !newer(&release.version, &current) {
+        return None;
     }
+    let path = updates_dir(app).join(format!("Youhaness-setup-{}.exe", release.version));
+    let bytes = std::fs::read(&path).ok()?;
+    sha256_matches(&bytes, &release.sha256).then_some((release.version, path))
 }
 
-/// Runs the installer without its window, then starts ADE again. The app quits so its files can be replaced.
+/// Runs the installer without its window, then starts Youhaness again. The app quits so its files can be replaced.
 fn install_update(app: &AppHandle, installer: &PathBuf) {
-    stop_runner(app);
+    stop_core(app);
     let exe = std::env::current_exe().unwrap_or_default();
     #[cfg(windows)]
     let started = {
@@ -466,14 +420,14 @@ fn install_update(app: &AppHandle, installer: &PathBuf) {
     match started {
         Ok(_) => app.exit(0),
         Err(e) => {
-            app.dialog().message(format!("업데이트를 설치하지 못했습니다: {e}")).title("ADE").blocking_show();
-            start_runner(app, false);
+            app.dialog().message(format!("업데이트를 설치하지 못했습니다: {e}")).title("유하네스").blocking_show();
+            start_core(app, None);
         }
     }
 }
 
-/// Looks for a new version on aiytn.net and downloads it in the background. It is installed,
-/// without asking, the next time ADE starts; the tray offers to do it right away.
+/// Looks for a new version in GitHub Releases and downloads it in the background. It is installed,
+/// without asking, the next time Youhaness starts; the tray offers to do it right away.
 /// `asked` is true when the person chose the tray item, so the outcome is said out loud.
 fn check_update(app: &AppHandle, asked: bool) {
     if let Some((version, path)) = pending_update(app) {
@@ -487,26 +441,28 @@ fn check_update(app: &AppHandle, asked: bool) {
     let current = app.package_info().version.to_string();
     let say = |text: String| {
         if asked {
-            app.dialog().message(text).title("ADE").blocking_show();
+            app.dialog().message(text).title("유하네스").blocking_show();
         }
     };
     let release: Release = match ureq::get(UPDATE_URL).call().map_err(|e| e.to_string()).and_then(|mut r| r.body_mut().read_json().map_err(|e| e.to_string())) {
         Ok(r) => r,
         Err(e) => return say(format!("업데이트를 확인하지 못했습니다: {e}")),
     };
+    if !valid_release(&release) {
+        return say("업데이트 정보가 올바르지 않습니다.".into());
+    }
     if !newer(&release.version, &current) {
         return say(format!("최신 버전입니다 ({current})."));
     }
     let downloaded = (|| -> Result<PathBuf, String> {
         let mut res = ureq::get(&release.url).call().map_err(|e| e.to_string())?;
         let bytes = res.body_mut().with_config().limit(200 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())?;
-        let digest = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect::<String>();
-        if !digest.eq_ignore_ascii_case(release.sha256.trim()) {
+        if !sha256_matches(&bytes, &release.sha256) {
             return Err("받은 파일이 손상되었습니다. 나중에 다시 해 주세요.".into());
         }
         let dir = updates_dir(app);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let path = dir.join(format!("ADE-setup-{}.exe", release.version));
+        let path = dir.join(format!("Youhaness-setup-{}.exe", release.version));
         std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
         let marker = serde_json::json!({ "version": release.version, "url": release.url, "sha256": release.sha256 });
         std::fs::write(dir.join("pending.json"), marker.to_string()).map_err(|e| e.to_string())?;
@@ -561,16 +517,9 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_dialog::init())
         .manage(UpdateItem(Mutex::new(None)))
-        .manage(Runner {
-            state: Arc::new(Mutex::new(RunnerState::default())),
-            child: Arc::new(Mutex::new(None)),
-            generation: Arc::new(AtomicU64::new(0)),
-        })
-        .invoke_handler(tauri::generate_handler![runner_status, restart_runner, open_hub, open_hub_in_browser, notify, set_waiting])
+        .manage(Core::default())
         .setup(|app| {
             let handle = app.handle();
-            // The window from tauri.conf.json, made here so downloads ask where to save.
-            // If that fails, the plain window still comes up, so ADE and its updates keep working.
             let mut config = app.config().app.windows.iter().find(|w| w.label == "main").expect("main window config").clone();
             // Open where the window was last time.
             let place = read_place(handle);
@@ -582,41 +531,47 @@ fn main() {
                 config.maximized = p.maximized;
             }
             app.manage(LastPlace(Mutex::new(place)));
-            // The window's title follows the page's, which names the open project.
-            let made = WebviewWindowBuilder::from_config(handle, &config).and_then(|b| b.on_download(ask_where_to_save).on_document_title_changed(follow_title).build());
-            if made.is_err() && handle.get_webview_window("main").is_none() {
-                WebviewWindowBuilder::from_config(handle, &config)?.on_document_title_changed(follow_title).build()?;
-            }
+            let navigation = handle.clone();
+            WebviewWindowBuilder::from_config(handle, &config)?
+                .on_navigation(move |url| {
+                    let port = navigation.state::<Core>().port.load(Ordering::SeqCst);
+                    let startup = start_page();
+                    let is_startup = url.scheme() == startup.scheme()
+                        && url.host_str() == startup.host_str()
+                        && url.port() == startup.port()
+                        && matches!(url.path(), "/" | "/index.html");
+                    is_startup || (port != 0 && url.origin() == local_url(port).origin())
+                })
+                .on_new_window(|url, _| {
+                    open_browser(&url);
+                    NewWindowResponse::Deny
+                })
+                .initialization_script("if (location.protocol === 'http:' && location.hostname === '127.0.0.1') window.__YOUHANESS_DESKTOP__ = true;")
+                .on_download(ask_where_to_save)
+                .on_document_title_changed(follow_title)
+                .build()?;
             // A screen that is gone since: back to the middle of this one.
             if let Some(w) = handle.get_webview_window("main") {
                 if place.is_some() && !matches!(w.current_monitor(), Ok(Some(_))) {
                     let _ = w.center();
                 }
             }
-            let open = MenuItem::with_id(handle, "open", "ADE 열기", true, None::<&str>)?;
-            let status = MenuItem::with_id(handle, "status", "PC 연결 상태", true, None::<&str>)?;
+            let open = MenuItem::with_id(handle, "open", "유하네스 열기", true, None::<&str>)?;
             let autostart_on = handle.autolaunch().is_enabled().unwrap_or(false);
             let autostart = CheckMenuItem::with_id(handle, "autostart", "로그인할 때 실행", true, autostart_on, None::<&str>)?;
             let update = MenuItem::with_id(handle, "update", "업데이트 확인", true, None::<&str>)?;
             let quit = MenuItem::with_id(handle, "quit", "종료", true, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(handle)?;
-            let menu = Menu::with_items(handle, &[&open, &status, &autostart, &update, &sep, &quit])?;
+            let menu = Menu::with_items(handle, &[&open, &autostart, &update, &sep, &quit])?;
             let autostart_item = autostart.clone();
             *app.state::<UpdateItem>().0.lock().unwrap() = Some(update.clone());
-            TrayIconBuilder::with_id("ade")
+            TrayIconBuilder::with_id("youhaness")
                 .icon(app.default_window_icon().cloned().expect("app icon"))
-                .tooltip(format!("ADE {}", app.package_info().version))
+                .tooltip(format!("유하네스 {}", app.package_info().version))
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, event| match event.id.as_ref() {
-                    "open" => {
-                        show_main(app);
-                        let _ = open_hub(app.clone());
-                    }
-                    "status" => {
-                        show_main(app);
-                        navigate(app, start_page(true));
-                    }
+                    "open" => show_main(app),
                     "autostart" => {
                         let launcher = app.autolaunch();
                         let on = launcher.is_enabled().unwrap_or(false);
@@ -628,8 +583,8 @@ fn main() {
                         std::thread::spawn(move || check_update(&app, true));
                     }
                     "quit" => {
-                        stop_runner(app);
-                        // A downloaded update goes in quietly as ADE closes.
+                        stop_core(app);
+                        // A downloaded update goes in quietly as Youhaness closes.
                         if let Some((_, installer)) = pending_update(app) {
                             #[cfg(windows)]
                             {
@@ -653,11 +608,7 @@ fn main() {
                 install_update(handle, &installer);
                 return Ok(());
             }
-            // A PC added before goes straight to the app; the start page is for adding it.
-            if paired(handle) {
-                let _ = open_hub(handle.clone());
-            }
-            start_runner(handle, false);
+            start_core(handle, None);
             let h = handle.clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(15));
@@ -667,7 +618,7 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window keeps ADE (and this PC's connection) running in the tray.
+            // Closing the window keeps Youhaness (and this PC's connection) running in the tray.
             match event {
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
@@ -680,11 +631,11 @@ fn main() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("error while building ADE")
+        .expect("error while building Youhaness")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 save_place(app);
-                stop_runner(app);
+                stop_core(app);
             }
         });
 }

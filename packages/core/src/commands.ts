@@ -4,7 +4,6 @@ import type { UiCommand, UiEvent } from "./types.ts";
 /**
  * Runs one command from a page. Reads and results only the asking page needs go to `reply`;
  * everything else reaches every page through the orchestrator's events.
- * Used by the local UI server and the hub alike.
  */
 export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (e: UiEvent) => void): Promise<void> {
   switch (cmd.type) {
@@ -67,7 +66,7 @@ export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (
       return reply({ type: "notice", message: await orch.refreshCodex(cmd.runnerId) });
     case "updateApp":
       await orch.updateApp(cmd.runnerId);
-      return reply({ type: "notice", message: "업데이트를 받는 중입니다. 끝나면 ADE가 다시 시작되며 잠시 연결이 끊깁니다." });
+      return reply({ type: "notice", message: "업데이트를 받는 중입니다. 끝나면 유하네스가 다시 시작되며 잠시 연결이 끊깁니다." });
     case "reorderProjects":
       orch.reorderProjects(cmd.ids);
       return;
@@ -159,9 +158,5 @@ export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (
     case "updateProject":
       orch.updateProject(cmd.projectId, cmd);
       return;
-    case "pairRunner":
-    case "renameRunner":
-    case "removeRunner":
-      throw new Error("PC 추가와 삭제는 허브에서만 할 수 있습니다.");
   }
 }

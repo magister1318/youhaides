@@ -5,6 +5,7 @@ import { COORDINATOR_PROMPT_VERSION, coordinatorInstructions, workerInstructions
 import { projectFolder } from "../threadMove.ts";
 import { toolsFor } from "../tools.ts";
 import type { Message, PendingInput, Project, Thread, Upload } from "../types.ts";
+import { sharedPath } from "./files.ts";
 import type { OrchestratorContext } from './context.ts';
 import { codexTrouble, COORDINATOR_EFFORT, errMsg, hashText, id, imagesOf, OfflineError, Runner, withAttachments } from './shared.ts';
 
@@ -12,7 +13,6 @@ type Context = Pick<OrchestratorContext,
   | 'acceptInput'
   | 'addMessage'
   | 'arrived'
-  | 'bringUploads'
   | 'chatSoFar'
   | 'codexOf'
   | 'deliver'
@@ -38,7 +38,6 @@ type Context = Pick<OrchestratorContext,
   | 'saveUploads'
   | 'setState'
   | 'store'
-  | 'syncShared'
   | 'taking'
   | 'touchThread'
   | 'track'
@@ -222,11 +221,11 @@ export function acceptInput(ctx: Context, thread: Thread, input: PendingInput): 
 }
 
 export async function deliverNow(ctx: Context, thread: Thread, runner: Runner, input: PendingInput): Promise<void | false> {
-  let { text, images } = input;
-  ({ text, images } = await ctx.bringUploads(thread, runner, text, images));
+  let { text } = input;
+  const { images } = input;
   const codex = ctx.codexOf(runner);
   const project = ctx.store.project(thread.projectId);
-  const shared = project ? await ctx.syncShared(project, runner) : null;
+  const shared = project ? await sharedPath(project, runner) : null;
   const codexThreadId = await ctx.ensureCodexThread(thread, runner, shared);
   text = ctx.withNewInstructions(thread, text);
   // Only the latest turn matters here; a thread that never ran a turn has none.
@@ -282,7 +281,7 @@ export async function ensureCodexThread(ctx: Context, thread: Thread, runner: Ru
   const coordinator = thread.kind === "coordinator";
   const sandbox = coordinator ? "read-only" : "workspace-write";
   // Threads may write in the project's shared folder as well as their own.
-  // MCP servers turned off for the project. Only ADE's own: naming one the PC lacks breaks Codex's config.
+  // MCP servers turned off for the project. Only Youhaness's own: naming one the PC lacks breaks Codex's config.
   const known = new Set(ctx.mcpServers().map((s) => s.name));
   const off = Object.fromEntries((project.mcpOff ?? []).filter((n) => known.has(n)).map((n) => [`mcp_servers.${n}.enabled`, false]));
   const base = coordinator ? COORDINATOR_CONFIG : shared ? { "sandbox_workspace_write.writable_roots": [shared] } : null;
@@ -304,7 +303,6 @@ export async function ensureCodexThread(ctx: Context, thread: Thread, runner: Ru
   const memory = ctx.memoryOf(project.id).index();
   const context = coordinator || thread.forkOf ? ctx.chatSoFar(thread) : "";
   let restored = thread.handover ?? (typeof context === "string" ? context : await context);
-  if (thread.handover) restored = (await ctx.bringUploads(thread, runner, restored, [])).text;
   const developerInstructions = coordinator
     ? coordinatorInstructions(project, memory, thread.cwd, restored, shared)
     : workerInstructions(project, thread, memory, shared, restored);
@@ -314,10 +312,10 @@ export async function ensureCodexThread(ctx: Context, thread: Thread, runner: Ru
     sandbox,
     approvalPolicy: "on-request",
     // The PC's Codex config may send approvals to its auto reviewer, which denies MCP calls
-    // ("user rejected MCP tool call") without ADE ever seeing them.
+    // ("user rejected MCP tool call") without Youhaness ever seeing them.
     approvalsReviewer: "user",
     developerInstructions,
-    serviceName: "ade",
+    serviceName: "youhaness",
     config,
     dynamicTools: toolsFor(thread.kind),
   });

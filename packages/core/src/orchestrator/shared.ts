@@ -1,7 +1,7 @@
 import type { CodexClient } from "../codex/client.ts";
 import { type ApprovalDecision, type DynamicToolCallResponse, type ThreadItem } from "../codex/protocol.ts";
 import type { IncomingRequest } from "../codex/rpc.ts";
-import { base64ToBytes, type FileStore } from "../files.ts";
+import type { FileStore } from "../files.ts";
 import { type Host } from "../host.ts";
 import type { Memory } from "../memory.ts";
 import { type Settings } from "../settings.ts";
@@ -13,21 +13,15 @@ export interface OrchestratorOptions {
   memory: (projectId: string) => Memory;
   /** Model for new Codex threads when nothing else picks one. */
   model?: string;
-  /** Served by the hub: several PCs and a sign-in. */
-  hub?: boolean;
-  /** false: start no timers; the host calls tick() when nextDueAt() says (the hub's alarms). */
+  /** In-process reconnects may reconcile turns in a surviving Codex process. */
+  preserveRunningTurns?: boolean;
+  /** Disable scheduler timers in tests. */
   timers?: boolean;
-  approvalTransaction?: <T>(fn: () => T) => T;
-  hubStatus?: () => import("../types.ts").HubStatus;
-  /** Hub only: copies of uploads and of cloud threads' output, for when their PC is off. */
-  files?: FileStore;
   /** Local core keeps thumbnails without duplicating the originals already on this PC. */
   thumbnailFiles?: FileStore;
   /** Where MCP servers and other small settings are kept; in memory when unset (tests). */
   settings?: Settings;
-  /** Hub transport: approval answers must also work while the PC is disconnected. */
-  respondToRunner?: (runnerId: string, id: IncomingRequest["id"], result: unknown) => void;
-  /** How long a turn may show nothing at all before ADE restarts it (default 90 s). */
+  /** How long a turn may show nothing at all before Youhaness restarts it (default 90 s). */
   stallMs?: number;
 }
 
@@ -160,10 +154,9 @@ export interface Runner {
   /** Detects a disconnect even if the PC reconnected before an old request rejected. */
   connection: number;
   instance?: string;
-  /** Settles once the threads its Codex still has are known again (after a hub restart). */
+  /** Settles once the threads its Codex still has are known again (after reconnecting). */
   ready?: Promise<void>;
   /** Uploads known to be on this PC, by file name: where they are. */
-  uploadPaths?: Map<string, string>;
   unsubscribe?: () => void;
 }
 
@@ -179,7 +172,7 @@ export const COORDINATOR_EFFORT = "low";
 /** Items that may run for minutes without a word (a build, a slow tool), so a quiet turn running one is not stalled. */
 export const LONG_ITEMS = new Set(["commandExecution", "mcpToolCall", "dynamicToolCall"]);
 
-/** How long a turn may show nothing at all before ADE restarts it. */
+/** How long a turn may show nothing at all before Youhaness restarts it. */
 export const STALL_MS = 90_000;
 
 /** Preparation lost in a restart must not leave a thread working forever. */
@@ -333,18 +326,6 @@ export function toBase64(bytes: Uint8Array): string {
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
-}
-
-export const fromBase64 = base64ToBytes;
-
-/** Deleted shared files are remembered this long, and this many, so PCs that were off drop them too. */
-export const SHARED_TOMBSTONE_MS = 30 * 86400_000;
-
-export const SHARED_TOMBSTONES = 200;
-
-/** Whether shared-folder `path` is `target` or inside it ("" is the whole folder). */
-export function sharedMatch(path: string, target: string): boolean {
-  return !target || path === target || path.startsWith(`${target}/`);
 }
 
 /** Attached files, named with their paths so agents (and threads they start) can open them. */

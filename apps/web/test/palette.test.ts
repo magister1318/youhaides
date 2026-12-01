@@ -37,10 +37,10 @@ test("IME confirmation and unrelated keys leave palette actions alone", () => {
   }
 });
 
-for (const [query, section] of [["방해 금지", "quiet-hours"], ["하루 요약", "daily-digest"], ["백업", "backup"], ["저장한 프롬프트", "saved-prompts"]]) {
+for (const [query, section] of [["백업", "backup"], ["저장한 프롬프트", "saved-prompts"]]) {
   test(`searching ${query} opens settings at ${section} after closing the palette`, () => {
     const calls: string[] = [];
-    const entries = settingsPaletteEntries(true, (id) => calls.push(id))
+    const entries = settingsPaletteEntries((id) => calls.push(id))
       .filter((entry) => `${entry.label} ${entry.sub}`.toLowerCase().includes(query!.toLowerCase()));
     assert.equal(entries.length, 1);
     const entry = entries[0]!;
@@ -54,6 +54,6 @@ for (const [query, section] of [["방해 금지", "quiet-hours"], ["하루 요�
   });
 }
 
-test("local settings search only offers sections available without the hub", () => {
-  assert.deepEqual(settingsPaletteEntries(false, () => {}).map((entry) => entry.id), ["settings:saved-prompts"]);
+test("settings search offers the local settings sections", () => {
+  assert.deepEqual(settingsPaletteEntries(() => {}).map((entry) => entry.id), ["settings:backup", "settings:saved-prompts"]);
 });

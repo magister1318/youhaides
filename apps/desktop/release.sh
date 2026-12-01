@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Builds the Windows installer here (Linux, cross-compiled) and publishes it on aiytn.net,
-# where the desktop app looks for updates (download/latest.json).
-# Needs: nsis lld llvm clang, rustup target x86_64-pc-windows-msvc, cargo-xwin, CLOUDFLARE_API_TOKEN.
+# Builds a Windows NSIS installer and its update manifest for GitHub Releases.
+# Linux builds need NSIS, LLVM and cargo-xwin; Windows builds use the native Rust toolchain.
 set -euo pipefail
 cd "$(dirname "$0")"
 version=$(node -p "require('./src-tauri/tauri.conf.json').version")
@@ -33,15 +32,18 @@ if [[ ! -s "$node_cache/LICENSE" ]]; then
 fi
 cp "$node_cache/node.exe" "$node_cache/LICENSE" src-tauri/resources/node/
 if [[ "${1:-}" == "--prepare-node" ]]; then exit 0; fi
-npm run bundle:runner
-npx tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
-exe="src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/ADE_${version}_x64-setup.exe"
-out=../site/public/download
+npm run bundle
+target_triple=x86_64-pc-windows-msvc
+if [[ "$(uname -s)" == Linux ]]; then
+  npx tauri build --runner cargo-xwin --target "$target_triple" --bundles nsis
+else
+  npx tauri build --target "$target_triple" --bundles nsis
+fi
+exe="src-tauri/target/$target_triple/release/bundle/nsis/Youhaness_${version}_x64-setup.exe"
+out="${1:-dist/release}"
 mkdir -p "$out"
-cp "$exe" "$out/ADE-setup-${version}.exe"
-cp "$exe" "$out/ADE-setup.exe"
-sha=$(sha256sum "$exe" | cut -d' ' -f1)
-printf '{"version":"%s","url":"https://aiytn.net/download/ADE-setup-%s.exe","sha256":"%s"}\n' "$version" "$version" "$sha" > "$out/latest.json"
-export CLOUDFLARE_ACCOUNT_ID=${CLOUDFLARE_ACCOUNT_ID:-$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/accounts | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).result[0].id))")}
-(cd ../site && npx wrangler deploy)
-echo "Published ADE ${version}"
+asset="Youhaness-setup-${version}.exe"
+cp "$exe" "$out/$asset"
+sha=$(sha256sum "$out/$asset" | cut -d' ' -f1)
+printf '{"version":"%s","url":"https://github.com/magister1318/youhaides/releases/download/v%s/%s","sha256":"%s"}\n' "$version" "$version" "$asset" "$sha" > "$out/latest.json"
+echo "Release files: $out"

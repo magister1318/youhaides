@@ -1,7 +1,7 @@
 /* Sidebar */
 .sidebar { background: var(--sidebar); display: flex; flex-direction: column; min-width: 0; padding: 10px 8px; gap: 2px; overflow: hidden; }
 .sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 10px 8px; }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
+.brand { display: flex; align-items: center; gap: 8px; color: var(--brand); font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
 .brand-sub { color: var(--muted); font-weight: 500; font-size: 12.5px; }
 .logo, .empty-mark { display: inline-block; width: 24px; height: 24px; }
 .sidebar-actions { display: flex; flex-direction: column; gap: 1px; margin-bottom: 10px; }

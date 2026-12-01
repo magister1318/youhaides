@@ -57,7 +57,7 @@ export async function exportArchive(attachments: boolean, signal: AbortSignal, p
   const start = await backupJson<{ id: string; at: number; version: number; attachments: { bytes: number; count: number } }>("/api/export/start", signal, "POST");
   const zip = new JSZip();
   try {
-    zip.file("manifest.json", JSON.stringify({ format: "ade-backup", version: start.version, at: start.at, attachments, consistency: "live-paged; messages capped at export start", attachmentScope: "hub copies only" }, null, 2));
+    zip.file("manifest.json", JSON.stringify({ format: "youhaness-backup", version: start.version, at: start.at, attachments, consistency: "live-paged; messages capped at export start", attachmentScope: "available attachments" }, null, 2));
     const jsonl = (rows: unknown[]) => rows.map((r) => JSON.stringify(r) + "\n").join("");
     for (const table of ["projects", "threads", "decisions", "prompts", "settings"]) {
       progress(`${table === "threads" ? "대화" : "설정과 목록"} 내보내는 중…`);
@@ -82,7 +82,7 @@ export async function exportArchive(attachments: boolean, signal: AbortSignal, p
       const res = await fetch(`/api/export/${start.id}/file?${new URLSearchParams({ key: f.key })}`, { signal, cache: "no-store" });
       if (res.status === 404) { missing.push(f.key); continue; }
       if (!res.ok) throw new Error(await res.text());
-      // The hub streams chunks; read exactly one file before requesting the next.
+      // The export streams chunks; read exactly one file before requesting the next.
       const blob = await res.blob(); signal.throwIfAborted(); bytes += blob.size;
       zip.file(`attachments/${f.key}`, blob);
     }
@@ -91,7 +91,7 @@ export async function exportArchive(attachments: boolean, signal: AbortSignal, p
     progress("백업 파일 만드는 중…");
     const blob = await zipBlob(zip, signal);
     signal.throwIfAborted();
-    saveBlob(blob, `ade-backup-${new Date(start.at).toISOString().slice(0, 10)}.zip`);
+    saveBlob(blob, `youhaness-backup-${new Date(start.at).toISOString().slice(0, 10)}.zip`);
     progress(missing.length ? `완료 · 사본이 사라진 파일 ${missing.length}개는 목록에 남겼습니다.` : "백업을 내보냈습니다.");
   } finally { await fetch(`/api/export/${start.id}/finish`, { method: "POST", keepalive: true }).catch(() => {}); }
 }

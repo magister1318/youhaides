@@ -3,16 +3,15 @@ import { waitingIn } from "./Inbox.tsx";
 import { useNotifications } from "./notify.ts";
 import { openFile, useOpenFile } from "./Outputs.tsx";
 import { CENTER_COMFORT, CENTER_MIN, RIGHT_MIN, useNarrow, usePaneWidths } from "./panes.ts";
-import { useLatestVersion } from "./Runners.tsx";
 import { loadShare, startupIntent, type SharedDraft } from "./share.ts";
 import { lastReplies, markSeen } from "./unread.ts";
-import { runnerOf, useAde } from "./useAde.ts";
+import { runnerOf, useYouhaness } from "./useYouhaness.ts";
 import { useBackClose } from "./useBackClose.ts";
 import { sortThreads } from "./workspaceLogic.ts";
 import type { SettingsSection } from "./settingsNavigation.ts";
 
-export function useAppWorkspace(onUnauthorized?: () => void) {
-  const { state, send, clearError } = useAde(onUnauthorized);
+export function useAppWorkspace() {
+  const { state, send, clearError } = useYouhaness();
   // The project chat stays in the center; a thread opens in the right pane beside it.
   const [chatId, setChatId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -21,15 +20,12 @@ export function useAppWorkspace(onUnauthorized?: () => void) {
   const [settings, setSettings] = useState(false);
   const [memory, setMemory] = useState(false);
   const [library, setLibrary] = useState(false);
-  const [pcs, setPcs] = useState(false);
   const [diagFor, setDiagFor] = useState<string | null>(null);
   const [mcp, setMcp] = useState(false);
   const [appSettings, setAppSettings] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>();
   const [intent] = useState(() => startupIntent(location.href));
   const [board, setBoard] = useState(intent.board);
-  const [digest, setDigest] = useState(intent.digest);
-  const [chatMove, setChatMove] = useState(false), [chatExport, setChatExport] = useState(false);
   const [share, setShare] = useState<SharedDraft | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [incoming, setIncoming] = useState<{ projectId: string; draft: SharedDraft } | null>(null);
@@ -59,7 +55,6 @@ export function useAppWorkspace(onUnauthorized?: () => void) {
   // A phone shows one pane at a time: the menu, the project chat, the thread list or a thread.
   const narrow = useNarrow();
   const [phone, setPhone] = useState<"menu" | "chat" | "list">("chat");
-  const latest = useLatestVersion(!!state.hub);
   useBackClose(phone === "menu", () => setPhone("chat"));
   useBackClose(phone === "list", () => setPhone("chat"));
   useBackClose(!!open, () => setOpenId(null));
@@ -77,7 +72,7 @@ export function useAppWorkspace(onUnauthorized?: () => void) {
       setPhone("chat");
       setOpenId(null);
       // Focus after the requested pane has mounted, including cold PWA launches.
-      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("ade:focus-composer", { detail: chat.id })));
+      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("youhaness:focus-composer", { detail: chat.id })));
     }
   }, [state.connected, project, chat, intent, state.projects]);
 
@@ -101,11 +96,10 @@ export function useAppWorkspace(onUnauthorized?: () => void) {
   const waiting = useMemo(() => state.projects.reduce((n, p) => n + waitingIn(state, p.id).length, 0), [state]);
   useEffect(() => {
     const on = (e: Event) => { const id = (e as CustomEvent<string>).detail; select(id); openFile(null); };
-    const digest = () => setDigest(true);
     const promptSettings = () => { setSettingsSection("saved-prompts"); setAppSettings(true); };
-    window.addEventListener("ade:compose-files", on); window.addEventListener("ade:select-thread", on); window.addEventListener("ade:open-digest", digest);
-    window.addEventListener("ade:open-prompt-settings", promptSettings);
-    return () => { window.removeEventListener("ade:compose-files", on); window.removeEventListener("ade:select-thread", on); window.removeEventListener("ade:open-digest", digest); window.removeEventListener("ade:open-prompt-settings", promptSettings); };
+    window.addEventListener("youhaness:compose-files", on); window.addEventListener("youhaness:select-thread", on);
+    window.addEventListener("youhaness:open-prompt-settings", promptSettings);
+    return () => { window.removeEventListener("youhaness:compose-files", on); window.removeEventListener("youhaness:select-thread", on); window.removeEventListener("youhaness:open-prompt-settings", promptSettings); };
   }, [state.threads, narrow, phone, open]);
   const replies = useMemo(() => lastReplies(state.messages), [state.messages]);
   // What is on screen counts as read.
@@ -175,8 +169,6 @@ export function useAppWorkspace(onUnauthorized?: () => void) {
     setMemory,
     library,
     setLibrary,
-    pcs,
-    setPcs,
     diagFor,
     setDiagFor,
     mcp,
@@ -187,12 +179,6 @@ export function useAppWorkspace(onUnauthorized?: () => void) {
     setSettingsSection,
     board,
     setBoard,
-    digest,
-    setDigest,
-    chatMove,
-    setChatMove,
-    chatExport,
-    setChatExport,
     share,
     setShare,
     shareOpen,
@@ -210,7 +196,6 @@ export function useAppWorkspace(onUnauthorized?: () => void) {
     panes,
     narrow,
     setPhone,
-    latest,
     select,
     replies,
     workers,

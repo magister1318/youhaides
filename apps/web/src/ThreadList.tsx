@@ -4,7 +4,7 @@ import type { Thread } from "../../../packages/core/src/types.ts";
 import { ThreadContext } from "./ThreadContext.tsx";
 import { Ago, IconButton, Progress, STATE_LABEL, StateDot, parseChecklist } from "./ui.tsx";
 import { isUnread, useSeen } from "./unread.ts";
-import { type PageCommand } from "./useAde.ts";
+import { type PageCommand } from "./useYouhaness.ts";
 
 type Send = (cmd: PageCommand) => void;
 

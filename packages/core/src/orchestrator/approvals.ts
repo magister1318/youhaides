@@ -21,7 +21,6 @@ type Context = Pick<OrchestratorContext,
   | 'resolveApprovalNow'
   | 'respondApproval'
   | 'runner'
-  | 'saveApprovals'
   | 'sendUserMessage'
   | 'setAlwaysAllow'
   | 'setAlwaysAllowNow'
@@ -39,7 +38,7 @@ export function approvalTransaction<T>(ctx: Context, fn: () => T): T {
     try { const result = fn(); if (outermost) ctx.store.flush(); return result; }
     finally { ctx.approvalDepth--; }
   };
-  return ctx.approvalDepth || !ctx.opts.approvalTransaction ? apply() : ctx.opts.approvalTransaction(apply);
+  return apply();
 }
 
 export function setAlwaysAllow(ctx: Context, threadId: string, on: boolean): void {
@@ -55,7 +54,6 @@ export function setAlwaysAllowNow(ctx: Context, threadId: string, on: boolean): 
     if (a.threadId !== threadId) continue;
     ctx.respondApproval(a, "acceptForSession");
     ctx.approvals.delete(a.id);
-    ctx.saveApprovals();
     if (thread.state === "blocked") ctx.setState(thread, a.stateBefore);
     ctx.emitUi({ type: "approvalResolved", id: a.id });
   }
@@ -85,24 +83,18 @@ export function resolveApprovalNow(ctx: Context, approvalId: string, decision: A
   const why = decision === "decline" ? note?.trim() : "";
   if (why) void ctx.sendUserMessage(a.threadId, `승인을 거부했습니다. 이유: ${why}`).catch(() => {});
   // Codex's own acceptForSession only covers this exact command until its app-server restarts,
-  // so "always allow" is kept on the thread and ADE answers the thread's later requests.
+  // so "always allow" is kept on the thread and Youhaness answers the thread's later requests.
   if (decision === "acceptForSession" && !a.form && !a.url) return ctx.setAlwaysAllow(a.threadId, true);
   ctx.respondApproval(a, decision, a.form ? formContent(a.form, content ?? {}) : undefined);
   ctx.approvals.delete(approvalId);
-  ctx.saveApprovals();
   const thread = ctx.store.thread(a.threadId);
   if (thread && thread.state === "blocked") ctx.setState(thread, a.stateBefore);
   ctx.emitUi({ type: "approvalResolved", id: approvalId });
 }
 
-export function saveApprovals(ctx: Context): void {
-  if (ctx.opts.hub) ctx.settings.set("approvals.pending", [...ctx.approvals.values()]);
-}
-
 export function respondApproval(ctx: Context, a: PendingApproval, decision: ApprovalDecision, content?: Record<string, unknown>): void {
   const result = approvalAnswer(a, decision, content);
-  if (ctx.opts.respondToRunner) ctx.opts.respondToRunner(a.runnerId, a.rpcId, result);
-  else ctx.codexOf(ctx.runner(a.runnerId)).rpc.respond(a.rpcId, result);
+  ctx.codexOf(ctx.runner(a.runnerId)).rpc.respond(a.rpcId, result);
 }
 
 /** The person answers a decision card in words; the thread gets them as the answer. */
@@ -188,12 +180,11 @@ export async function onServerRequest(ctx: Context, runnerId: string, req: Incom
           runnerId,
           instance: ctx.runner(runnerId).instance,
           rpcId,
-          // A request asked again after a hub restart finds the thread already blocked by it.
+          // A request asked again after reconnecting finds the thread already blocked by it.
           stateBefore: thread.state === "blocked" ? "working" : thread.state,
           params,
         };
         ctx.approvals.set(approval.id, approval);
-        ctx.saveApprovals();
         ctx.setState(thread, "blocked");
         ctx.store.flush();
         const { rpcId: _r, stateBefore: _s, runnerId: _n, params: _p, instance: _i, ...ui } = approval;
@@ -202,8 +193,8 @@ export async function onServerRequest(ctx: Context, runnerId: string, req: Incom
       }
       default: {
         const thread = params?.threadId ? ctx.store.threadByCodexId(params.threadId) : undefined;
-        if (thread) ctx.addMessage(thread.id, "system", `ADE가 아직 처리하지 못하는 Codex 요청(${method})이라 거절했습니다.`);
-        rpc.respondError(rpcId, { code: -32601, message: `ADE does not handle ${method} yet` });
+        if (thread) ctx.addMessage(thread.id, "system", `유하네스가 아직 처리하지 못하는 Codex 요청(${method})이라 거절했습니다.`);
+        rpc.respondError(rpcId, { code: -32601, message: `Youhaness does not handle ${method} yet` });
       }
     }
   } catch (err) {

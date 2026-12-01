@@ -10,7 +10,7 @@ export function openBackend(dataDir: string): Backend {
   const legacy = join(dataDir, "state.json");
   let backend: Backend;
   try {
-    backend = new SqliteBackend(join(dataDir, "ade.db"));
+    backend = new SqliteBackend(join(dataDir, "youhaness.db"));
   } catch {
     // Node without node:sqlite (before 22.5): keep the JSON file.
     return new JsonBackend(legacy);

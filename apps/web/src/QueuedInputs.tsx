@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Paperclip, Pencil, Trash2 } from "lucide-react";
 import * as Dialog from "./Dialog.tsx";
 import type { PendingInput, Thread } from "../../../packages/core/src/types.ts";
-import type { PageCommand } from "./useAde.ts";
+import type { PageCommand } from "./useYouhaness.ts";
 import { queuedInputPreview } from "./workspaceLogic.ts";
 import { useNarrow } from "./panes.ts";
 

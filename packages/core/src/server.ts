@@ -1,6 +1,6 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { basename, extname, join, normalize } from "node:path";
+import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { handleCommand } from "./commands.ts";
 import type { LocalHost } from "./host-local.ts";
@@ -9,20 +9,25 @@ import type { Orchestrator } from "./orchestrator.ts";
 import type { UiCommand, UiEvent } from "./types.ts";
 import { uploadRoute } from "./uploads-http.ts";
 
-/** Pages that may talk to the local agent: its own, the dev server's, and the desktop app's. */
-const localOrigin = (origin: string | undefined) => !origin || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) || origin.startsWith("tauri://");
+const loopback = /^(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i;
+const localHost = (host: string | undefined) => !!host && loopback.test(host);
+const localOrigin = (origin: string | undefined) => !origin || (/^https?:\/\//.test(origin) && localHost(origin.replace(/^https?:\/\//, "")));
 
 /**
  * Local UI server: serves the built web app (if any) and a WebSocket at /ws.
- * Binds to 127.0.0.1 only; ADE is a single-user local app.
+ * Binds to 127.0.0.1 only; Youhaness is a single-user local app.
  */
 export function startUiServer(orch: Orchestrator, opts: { port: number; host: LocalHost; staticDir?: string }): Server {
   const http = createServer((req, res) => {
+    if (!localHost(req.headers.host) || !localOrigin(req.headers.origin)) {
+      res.writeHead(403).end();
+      return;
+    }
+    if (req.method === "GET" && req.url === "/health") {
+      res.writeHead(204, { "cache-control": "no-store" }).end();
+      return;
+    }
     if (req.url?.startsWith("/api/uploads")) {
-      if (!localOrigin(req.headers.origin)) {
-        res.writeHead(403).end();
-        return;
-      }
       const body: Buffer[] = [];
       req.on("data", (c: Buffer) => body.push(c));
       req.on("end", async () => {
@@ -30,10 +35,6 @@ export function startUiServer(orch: Orchestrator, opts: { port: number; host: Lo
         const out = (await uploadRoute(orch, request)) ?? new Response("not found", { status: 404 });
         res.writeHead(out.status, { "content-type": out.headers.get("content-type") ?? "text/plain; charset=utf-8" }).end(Buffer.from(await out.arrayBuffer()));
       });
-      return;
-    }
-    if (req.url === "/api/session") {
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ mode: "local", authenticated: true }));
       return;
     }
     // Attachments, for previews: /files/<projectId>/<file> from the project's uploads folder.
@@ -91,17 +92,35 @@ export function startUiServer(orch: Orchestrator, opts: { port: number; host: Lo
     const dir = opts.staticDir;
     if (!dir || !existsSync(dir)) {
       res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
-      res.end("ADE core is running. Start the web UI with `npm run dev` and open http://localhost:5173");
+      res.end("Youhaness core is running. Start the web UI with `npm run dev` and open http://localhost:5173");
       return;
     }
-    const urlPath = decodeURIComponent((req.url ?? "/").split("?")[0]!);
-    let file = normalize(join(dir, urlPath));
-    if (!file.startsWith(normalize(dir)) || !existsSync(file) || statSync(file).isDirectory()) file = join(dir, "index.html");
+    let urlPath: string;
+    try {
+      urlPath = decodeURIComponent((req.url ?? "/").split("?")[0]!);
+    } catch {
+      res.writeHead(400).end();
+      return;
+    }
+    let file = resolve(join(dir, urlPath));
+    const rel = relative(dir, file);
+    if (isAbsolute(rel) || /^\.\.(?:[\\/]|$)/.test(rel) || !existsSync(file) || statSync(file).isDirectory()) file = join(dir, "index.html");
     res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
     createReadStream(file).pipe(res);
   });
 
-  const wss = new WebSocketServer({ server: http, path: "/ws", maxPayload: 200 * 1024 * 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 200 * 1024 * 1024 });
+  http.on("upgrade", (req, socket, head) => {
+    if (!localHost(req.headers.host) || !localOrigin(req.headers.origin)) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    if (req.url !== "/ws") {
+      socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws));
+  });
   const clients = new Set<WebSocket>();
   const send = (ws: WebSocket, e: UiEvent) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(e));
 
@@ -109,12 +128,7 @@ export function startUiServer(orch: Orchestrator, opts: { port: number; host: Lo
     for (const ws of clients) send(ws, e);
   });
 
-  wss.on("connection", (ws, req) => {
-    // Refuse cross-site pages from talking to the local agent.
-    if (!localOrigin(req.headers.origin)) {
-      ws.close(1008, "origin not allowed");
-      return;
-    }
+  wss.on("connection", (ws) => {
     clients.add(ws);
     ws.on("close", () => clients.delete(ws));
     send(ws, { type: "snapshot", snapshot: orch.snapshot() });

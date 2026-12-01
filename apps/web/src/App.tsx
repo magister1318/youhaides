@@ -10,10 +10,10 @@ import { Sidebar } from './Sidebar.tsx';
 import { ThreadList } from './ThreadList.tsx';
 import { ThreadPane } from './ThreadPane.tsx';
 import { ErrorBoundary } from "./ui.tsx";
-import { isCloud, runnerOf } from "./useAde.ts";
+import { runnerOf } from "./useYouhaness.ts";
 import { useAppWorkspace } from './useAppWorkspace.ts';
-export function App({ onUnauthorized }: { onUnauthorized?: () => void }) {
-  const workspace = useAppWorkspace(onUnauthorized);
+export function App() {
+  const workspace = useAppWorkspace();
   const {
     state,
     send,
@@ -21,7 +21,6 @@ export function App({ onUnauthorized }: { onUnauthorized?: () => void }) {
     setOpenId,
     setPalette,
     setCreating,
-    setPcs,
     setMcp,
     setAppSettings,
     setBoard,
@@ -42,7 +41,6 @@ export function App({ onUnauthorized }: { onUnauthorized?: () => void }) {
     panes,
     narrow,
     setPhone,
-    latest,
     select,
     replies,
     workers,
@@ -63,7 +61,7 @@ export function App({ onUnauthorized }: { onUnauthorized?: () => void }) {
         )}
         {showLeft && (
           <>
-            <Sidebar state={state} send={send} runner={runner} latest={latest} onManagePcs={() => setPcs(true)} onMcp={() => setMcp(true)} onSettings={() => setAppSettings(true)} onBoard={() => setBoard(true)} activeProject={project?.id ?? null} onSelect={select} onNew={() => setCreating(true)} onSearch={() => setPalette(true)} onCollapse={() => (narrow ? setPhone("chat") : panes.toggle("leftOpen", false))} />
+            <Sidebar state={state} send={send} runner={runner} onMcp={() => setMcp(true)} onSettings={() => setAppSettings(true)} onBoard={() => setBoard(true)} activeProject={project?.id ?? null} onSelect={select} onNew={() => setCreating(true)} onSearch={() => setPalette(true)} onCollapse={() => (narrow ? setPhone("chat") : panes.toggle("leftOpen", false))} />
             {!narrow && <div className="resizer" onPointerDown={panes.startDrag("left", showRight ? panes[rightSide] : 0)} onDoubleClick={panes.reset} />}
           </>
         )}
@@ -71,14 +69,9 @@ export function App({ onUnauthorized }: { onUnauthorized?: () => void }) {
         {showCenter && (
         <main className="center">
           <AppHeader workspace={workspace} />
-          {!state.connected && <div className="banner">{state.hub ? "ADE 허브에 다시 연결하는 중입니다…" : "ADE core에 연결하는 중입니다… (npm run dev 확인)"}</div>}
+          {!state.connected && <div className="banner">이 PC의 유하네스에 연결하는 중입니다…</div>}
           {shareError && <div className="banner">{shareError}</div>}
           {share && !shareOpen && !incoming && <button className="btn share-reminder" onClick={() => setShareOpen(true)}>공유한 내용 열기{share.files.length ? ` · 파일 ${share.files.length}개` : ""}</button>}
-          {state.connected && state.hub && project && (isCloud(project) ? !state.runners.some((r) => r.online) : runner && !runner.online) && (
-            <div className="banner">
-              {isCloud(project) ? "켜져 있는 PC가 없습니다. 보낸 메시지는 PC가 하나라도 연결되면 전달됩니다." : `${runner!.name}이(가) 꺼져 있습니다. 보낸 메시지는 PC가 연결되면 전달됩니다.`}
-            </div>
-          )}
           {chat && project ? (
             <ErrorBoundary key={chat.id} label="프로젝트 채팅 화면">
               <Inbox state={state} send={send} project={project} onSelect={select} openRequest={inboxRequest} />
@@ -92,17 +85,11 @@ export function App({ onUnauthorized }: { onUnauthorized?: () => void }) {
           ) : (
             <div className="welcome">
               <img className="empty-mark" src="/logo.svg" alt="" />
-              <h2>ADE에 오신 것을 환영합니다</h2>
+              <h2>유하네스에 오신 것을 환영합니다</h2>
               <p>프로젝트를 만들면 코디네이터가 일을 스레드로 나눠 Codex로 진행합니다.</p>
-              {state.hub && state.runners.length === 0 ? (
-                <button className="btn primary" onClick={() => setPcs(true)}>
-                  <FolderPlus size={15} /> 먼저 PC 연결하기
-                </button>
-              ) : (
-                <button className="btn primary" onClick={() => setCreating(true)}>
-                  <FolderPlus size={15} /> 새 프로젝트
-                </button>
-              )}
+              <button className="btn primary" disabled={!state.connected} onClick={() => setCreating(true)}>
+                <FolderPlus size={15} /> 새 프로젝트
+              </button>
             </div>
           )}
         </main>

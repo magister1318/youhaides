@@ -3,7 +3,7 @@ import { acceptComposerFiles, stagedComposerFiles } from "./composerFiles.ts";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ArrowUp, Check, ChevronDown, FileText, GitBranchPlus, Paperclip, Square, X } from "lucide-react";
 import type { ModelChoice, ModelOption, Project, Thread, Upload, SavedPrompt } from "../../../packages/core/src/types.ts";
-import { INLINE_LIMIT, UPLOAD_LIMIT, type PageCommand } from "./useAde.ts";
+import { INLINE_LIMIT, UPLOAD_LIMIT, type PageCommand } from "./useYouhaness.ts";
 import { formatBytes } from "./fileCache.ts";
 import { useDraft } from "./drafts.ts";
 import type { SharedDraft } from "./share.ts";
@@ -173,8 +173,8 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
         if (ok) { acceptComposerFiles(thread.id, staged); box.current?.focus(); }
       }).finally(() => { importing = false; });
     };
-    receive(); window.addEventListener("ade:compose-files", receive);
-    return () => window.removeEventListener("ade:compose-files", receive);
+    receive(); window.addEventListener("youhaness:compose-files", receive);
+    return () => window.removeEventListener("youhaness:compose-files", receive);
   }, [thread.id, context]);
 
   useEffect(() => {
@@ -184,8 +184,8 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
       box.current.focus();
       box.current.setSelectionRange(box.current.value.length, box.current.value.length);
     };
-    window.addEventListener("ade:focus-composer", focus);
-    return () => window.removeEventListener("ade:focus-composer", focus);
+    window.addEventListener("youhaness:focus-composer", focus);
+    return () => window.removeEventListener("youhaness:focus-composer", focus);
   }, [thread.id, context]);
 
   // Grow with the text, up to the CSS max-height.

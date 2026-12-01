@@ -13,8 +13,6 @@ type Context = Pick<OrchestratorContext,
   | 'busy'
   | 'checkPullRequests'
   | 'checkQuietTurns'
-  | 'cleanupDue'
-  | 'cleanupStorage'
   | 'codexOf'
   | 'deliver'
   | 'emitUi'
@@ -37,7 +35,6 @@ type Context = Pick<OrchestratorContext,
   | 'setState'
   | 'spawnWorker'
   | 'stallRestarts'
-  | 'storageStatus'
   | 'store'
   | 'touchThread'
   | 'turnActivity'
@@ -54,9 +51,6 @@ export async function tick(ctx: Context, now = Date.now()): Promise<void> {
   for (const t of ctx.store.threads) if (t.pendingMove) ctx.applyThreadMove(t);
   ctx.checkQuietTurns(now);
   await ctx.runSchedules(now);
-  await ctx.opts.files?.migrateLegacy?.();
-  const storage = ctx.storageStatus();
-  if (storage && storage.used >= storage.budget * 0.8 && now >= ctx.cleanupDue()) await ctx.cleanupStorage(now);
 }
 
 /** When tick() next has something to do (for a host that drives it with alarms), or null. */
@@ -66,9 +60,6 @@ export function nextDueAt(ctx: Context, now = Date.now()): number | null {
   for (const p of ctx.store.projects) for (const r of p.routines ?? []) if (!r.paused) at = Math.min(at, r.nextAt);
   if (ctx.store.threads.some((t) => t.pr?.state === "open")) at = Math.min(at, ctx.prCheckedAt + PR_POLL_MS);
   if (ctx.busy()) at = Math.min(at, now + ctx.quietCheckMs);
-  const storage = ctx.storageStatus();
-  if (storage?.migration?.remainingFiles || storage?.migration?.pending) at = Math.min(at, now + 30_000);
-  if (storage && storage.used >= storage.budget * 0.8) at = Math.min(at, ctx.cleanupDue());
   for (const t of ctx.store.threads) if (ctx.orphaned(t)) at = Math.min(at, t.updatedAt + WORKING_RECOVERY_MS);
   return at === Number.POSITIVE_INFINITY ? null : at;
 }
@@ -116,8 +107,7 @@ export function recoverWorking(ctx: Context, now: number): void {
    * A turn whose model request never answers stays "working" forever (seen with Codex 0.164 on
    * Windows, at the start of a turn and between steps). A turn that has shown nothing for a
    * while, with no command still running and no approval waiting, is stopped and started
-   * again, twice at most; after that the person is told. Turns that were running when the hub
-   * restarted are watched from then on.
+   * again, twice at most; after that the person is told. Turns that were running when Codex reconnects are watched from then on.
    */
 export function checkQuietTurns(ctx: Context, now = Date.now()): void {
   const limit = ctx.opts.stallMs ?? STALL_MS;
@@ -132,7 +122,7 @@ export function checkQuietTurns(ctx: Context, now = Date.now()): void {
     const restarts = (ctx.stallRestarts.get(thread.id) ?? 0) + 1;
     const seconds = Math.round(limit / 1000);
     if (restarts > 2) {
-      if (restarts === 3) ctx.addMessage(thread.id, "system", `Codex가 ${seconds}초 넘게 응답하지 않습니다. 멈춤을 누른 뒤 다시 보내 보고, 계속되면 PC의 ADE를 다시 시작해 주세요.`);
+      if (restarts === 3) ctx.addMessage(thread.id, "system", `Codex가 ${seconds}초 넘게 응답하지 않습니다. 멈춤을 누른 뒤 다시 보내 보고, 계속되면 PC의 유하네스를 다시 시작해 주세요.`);
       ctx.stallRestarts.set(thread.id, restarts);
       continue;
     }
@@ -146,7 +136,7 @@ export async function restartQuietTurn(ctx: Context, thread: Thread, turnId: str
   ctx.guardedTurns.add(turnId);
   if (thread.codexThreadId) await ctx.codexOf(ctx.runnerOfThread(thread)).interruptTurn(thread.codexThreadId, turnId).catch(() => {});
   if (thread.activeTurnId === turnId) thread.activeTurnId = null;
-  await ctx.deliver(thread, wrapMessage("user", "(ADE: 방금 요청에 응답이 없어 다시 시작했습니다. 위의 마지막 요청을 이어서 진행해 주세요.)"));
+  await ctx.deliver(thread, wrapMessage("user", "(유하네스: 방금 요청에 응답이 없어 다시 시작했습니다. 위의 마지막 요청을 이어서 진행해 주세요.)"));
 }
 
 // ─────────────────────────────── schedules ───────────────────────────────

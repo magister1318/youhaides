@@ -1,21 +1,21 @@
 import { createHash } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import * as tar from "tar";
-import { CodexAppServer } from "../../core/src/codex/appServer.ts";
-import { compareVersions } from "../../core/src/versions.ts";
+import { CodexAppServer } from "./codex/appServer.ts";
+import { compareVersions } from "./versions.ts";
 
 export { compareVersions };
 
 /**
- * ADE keeps its own copy of Codex CLI in ~/.ade/codex/<version>, so a PC gets new models
+ * Youhaness keeps its own copy of Codex CLI in ~/.youhaness/codex/<version>, so a PC gets new models
  * without anyone running npm, and a PC without Node's npm (the desktop app bundles only node.exe)
  * still has Codex. The copy is OpenAI's own npm package for this platform: the native binary
  * and the files beside it, checked against the registry's sha512 before use.
  *
- * Layout: ~/.ade/codex/current.json = { version, bin } (bin relative to the codex folder).
+ * Layout: ~/.youhaness/codex/current.json = { version, bin } (bin relative to the codex folder).
  */
 const REGISTRY = "https://registry.npmjs.org/@openai/codex";
 
@@ -38,7 +38,7 @@ export interface ManagedCodex {
 }
 
 export interface CodexUpdaterOptions {
-  /** ~/.ade */
+  /** ~/.youhaness */
   dataDir: string;
   log?: (line: string) => void;
   fetch?: typeof fetch;
@@ -60,7 +60,7 @@ export class CodexUpdater {
     this.verify = opts.verify ?? verifyCodex;
   }
 
-  /** The copy ADE installed, if it is still there. */
+  /** The copy Youhaness installed, if it is still there. */
   current(): ManagedCodex | null {
     try {
       const saved = JSON.parse(readFileSync(join(this.root, "current.json"), "utf8")) as { version: string; bin: string };
@@ -81,18 +81,18 @@ export class CodexUpdater {
   }
 
   /**
-   * Installs the newest Codex when it is newer than both `running` and ADE's own copy.
+   * Installs the newest Codex when it is newer than both `running` and Youhaness's own copy.
    * Resolves with the copy now current (new or not), or null when there is none.
    * Concurrent calls share one run.
    */
-  update(running: string | null): Promise<ManagedCodex | null> {
-    this.running ??= this.updateOnce(running).finally(() => (this.running = null));
+  update(running: string | null, latest?: string): Promise<ManagedCodex | null> {
+    this.running ??= this.updateOnce(running, latest).finally(() => (this.running = null));
     return this.running;
   }
 
-  private async updateOnce(running: string | null): Promise<ManagedCodex | null> {
+  private async updateOnce(running: string | null, available?: string): Promise<ManagedCodex | null> {
     const have = this.current();
-    const latest = await this.latestVersion();
+    const latest = available ?? await this.latestVersion();
     const newest = [have?.version, running].filter((v): v is string => !!v).sort(compareVersions).pop();
     if (newest && compareVersions(latest, newest) <= 0) return have;
     this.log(`Codex ${latest}을(를) 내려받습니다 (지금 ${running ?? "없음"}).`);
@@ -103,6 +103,7 @@ export class CodexUpdater {
 
   /** Downloads, checks and unpacks one version, then makes it current. */
   async install(version: string): Promise<ManagedCodex> {
+    if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error("Invalid Codex version");
     const plat = codexPlatform();
     if (!plat) throw new Error(`Codex has no build for ${process.platform}-${process.arch}`);
     const metaRes = await this.fetch(`${REGISTRY}/${version}-${plat.suffix}`, { headers: { accept: "application/json" } });
@@ -113,11 +114,11 @@ export class CodexUpdater {
     if (!tarball || !integrity) throw new Error("npm registry gave no tarball or sha512");
 
     mkdirSync(this.root, { recursive: true });
-    const file = join(this.root, `${version}.tgz`);
-    // A fresh folder for every try, used where it is unpacked: Windows refuses to rename or
-    // delete a folder while a program from it is still closing or being scanned.
-    const dirName = `${version}-${Date.now().toString(36)}`;
-    const dest = join(this.root, dirName);
+    const versionDir = join(this.root, version);
+    mkdirSync(versionDir, { recursive: true });
+    // Some Windows processes hold open files briefly after exiting.
+    const dest = mkdtempSync(join(versionDir, "install-"));
+    const file = join(dest, "codex.tgz");
     let ok = false;
     try {
       const res = await this.fetch(tarball);
@@ -135,7 +136,7 @@ export class CodexUpdater {
       mkdirSync(dest, { recursive: true });
       // Only vendor/<triple>/: the binary and the folders it looks for next to itself.
       await tar.x({ file, cwd: dest, strip: 1, filter: (p) => p.startsWith(`package/vendor/${plat.triple}/`) });
-      const binRel = join(dirName, "vendor", plat.triple, "bin", plat.exe);
+      const binRel = relative(this.root, join(dest, "vendor", plat.triple, "bin", plat.exe));
       const bin = join(this.root, binRel);
       if (!existsSync(bin)) throw new Error(`the package has no ${binRel}`);
 
@@ -149,7 +150,10 @@ export class CodexUpdater {
       return { version, bin };
     } finally {
       tryRemove(file);
-      if (!ok) tryRemove(dest);
+      if (!ok) {
+        tryRemove(dest);
+        if (!readdirSync(versionDir).length) tryRemove(versionDir);
+      }
     }
   }
 
@@ -159,9 +163,16 @@ export class CodexUpdater {
    */
   cleanup(inUseBin?: string | null): void {
     if (!existsSync(this.root)) return;
-    const folderOf = (bin: string | null | undefined) => (bin ? relative(this.root, bin).split(/[\\/]/)[0] : undefined);
-    const keep = new Set([folderOf(this.current()?.bin), folderOf(inUseBin), "current.json"].filter(Boolean) as string[]);
-    for (const name of readdirSync(this.root)) if (!keep.has(name)) tryRemove(join(this.root, name));
+    const folders = (bin: string | null | undefined) => bin ? relative(this.root, bin).split(/[\\/]/).slice(0, 2) : [];
+    const kept = [folders(this.current()?.bin), folders(inUseBin)];
+    for (const name of readdirSync(this.root)) {
+      if (name === "current.json") continue;
+      const installs = kept.filter(([version]) => version === name).map(([, dir]) => dir);
+      const folder = join(this.root, name);
+      if (!installs.length) tryRemove(folder);
+      else for (const dir of readdirSync(folder)) if (!installs.includes(dir)) tryRemove(join(folder, dir));
+    }
+
   }
 }
 

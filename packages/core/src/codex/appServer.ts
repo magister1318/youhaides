@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { CodexClient } from "./client.ts";
+import type { TurnStartParams } from "./protocol.ts";
 import { JsonRpcConnection } from "./rpc.ts";
 
 export interface AppServerOptions {
@@ -8,10 +9,11 @@ export interface AppServerOptions {
   command: string[];
   env?: NodeJS.ProcessEnv;
   clientVersion?: string;
+  chatgptOnly?: boolean;
 }
 
 /**
- * One `codex app-server` child process. All ADE threads (coordinators and workers of
+ * One `codex app-server` child process. All Youhaness threads (coordinators and workers of
  * every project) share it: the server keeps many threads loaded and routes events by threadId.
  *
  * Emits what CodexClient emits, plus "stderr" and "exit".
@@ -26,7 +28,9 @@ export class CodexAppServer extends CodexClient {
   async start(): Promise<void> {
     const [cmd, ...args] = this.opts.command;
     if (!cmd) throw new Error("empty app-server command");
-    const spawnOpts: SpawnOptions = { stdio: ["pipe", "pipe", "pipe"], env: this.opts.env ?? process.env, windowsHide: true };
+    const env = { ...(this.opts.env ?? process.env) };
+    for (const key of Object.keys(env)) if (key.toUpperCase() === "OPENAI_API_KEY") delete env[key];
+    const spawnOpts: SpawnOptions = { stdio: ["pipe", "pipe", "pipe"], env, windowsHide: true };
     // npm installs `codex` as a .cmd shim on Windows, which needs a shell. Node deprecates
     // passing args alongside `shell: true` (DEP0190), so hand the shell one command line.
     const child: ChildProcess =
@@ -42,13 +46,20 @@ export class CodexAppServer extends CodexClient {
 
     const conn = new JsonRpcConnection(child.stdout!, child.stdin!);
     const init = await conn.request("initialize", {
-      clientInfo: { name: "ade", title: "ADE", version: this.opts.clientVersion ?? "0.1.0" },
+      clientInfo: { name: "youhaness", title: "Youhaness", version: this.opts.clientVersion ?? "0.1.0" },
       // dynamicTools on thread/start is an experimental field.
       capabilities: { experimentalApi: true, requestAttestation: false },
     });
     conn.notify("initialized");
     // e.g. "codex_cli_rs/0.164.0 (Windows 10.0.26100; x86_64) ..."
     this.attach(conn, /\/(\d+\.\d+\.\d+)/.exec(init?.userAgent ?? "")?.[1] ?? null);
+  }
+
+  override async startTurn(params: TurnStartParams) {
+    if (this.opts.chatgptOnly && (await this.readAccount()).account?.type !== "chatgpt") {
+      throw new Error("Codex로 작업하려면 ChatGPT에 로그인해 주세요.");
+    }
+    return super.startTurn(params);
   }
 
   stop(): void {

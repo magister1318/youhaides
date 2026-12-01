@@ -51,10 +51,6 @@
 .diagnostics .diag-problems { margin: 0 0 8px; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
 .project-item.dragging { opacity: 0.45; }
 .project-item.drop-on { box-shadow: inset 0 2px 0 var(--accent); }
-.hub-usage caption { text-align: left; padding-bottom: 4px; }
-.hub-usage { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
-.hub-usage th, .hub-usage td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); }
-.hub-usage th:first-child, .hub-usage td:first-child { text-align: left; }
 .markup-editor { top: 16px; width: min(1100px, calc(100vw - 32px)); height: min(900px, calc(100dvh - 32px)); }
 .dialog.export-dialog, .dialog.move-thread, .dialog.digest-dialog { top: 8vh; max-height: 84dvh; }
 .markup-editor .sheet-body { display: flex; flex-direction: column; gap: 8px; flex: 1; overflow: hidden; }

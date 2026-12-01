@@ -2,15 +2,15 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Files the app keeps on this computer so a large video or PDF opens at once the next time:
- * Cache Storage, keyed by the file's URL. Each copy remembers the hub's etag for the file
+ * Cache Storage, keyed by the file's URL. Each copy remembers the server’s etag for the file
  * (its size and when it changed), and is used only while the file still has that etag.
  */
-const CACHE = "ade-files-v1";
+const CACHE = "youhaness-files-v1";
 /** Larger files play straight from the PC instead of being kept. */
 export const KEEP_LIMIT = 1024 * 1024 * 1024;
 /** When the kept files pass this, the ones opened longest ago go first. */
 const BUDGET = 3 * 1024 * 1024 * 1024;
-const USED_KEY = "ade.fileCache.used";
+const USED_KEY = "youhaness.fileCache.used";
 
 const supported = () => typeof caches !== "undefined";
 const abs = (url: string) => new URL(url, location.href).href;
@@ -39,7 +39,7 @@ export interface Probe {
   etag: string;
 }
 
-/** The file's size and etag, from its first byte; throws with the hub's message when it can't be read. */
+/** The file's size and etag, from its first byte; throws with the server’s error when it can't be read. */
 export async function probe(url: string): Promise<Probe> {
   const res = await fetch(url, { headers: { range: "bytes=0-0" }, cache: "no-store" });
   if (!res.ok) throw new HttpError(res.status, await res.text());
@@ -60,7 +60,7 @@ export async function kept(url: string, etag: string | null): Promise<Blob | nul
   url = abs(url);
   try {
     const res = await (await open()).match(url);
-    if (!res || (etag !== null && res.headers.get("x-ade-etag") !== etag)) return null;
+    if (!res || (etag !== null && res.headers.get("x-youhaness-etag") !== etag)) return null;
     setUsed((m) => (m[url] = Date.now()));
     return await res.blob();
   } catch {
@@ -74,7 +74,7 @@ export async function keep(url: string, etag: string, blob: Blob): Promise<void>
   url = abs(url);
   try {
     const cache = await open();
-    await cache.put(url, new Response(blob, { headers: { "content-type": blob.type, "x-ade-etag": etag, "x-ade-size": String(blob.size) } }));
+    await cache.put(url, new Response(blob, { headers: { "content-type": blob.type, "x-youhaness-etag": etag, "x-youhaness-size": String(blob.size) } }));
     setUsed((m) => (m[url] = Date.now()));
     const files = await keptFiles();
     let total = files.reduce((n, f) => n + f.size, 0);
@@ -95,7 +95,7 @@ async function keptFiles(): Promise<Array<{ url: string; size: number }>> {
   const out: Array<{ url: string; size: number }> = [];
   for (const req of await cache.keys()) {
     const res = await cache.match(req);
-    out.push({ url: req.url, size: Number(res?.headers.get("x-ade-size") ?? 0) });
+    out.push({ url: req.url, size: Number(res?.headers.get("x-youhaness-size") ?? 0) });
   }
   return out;
 }

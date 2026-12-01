@@ -1,21 +1,19 @@
-import { AlarmClock, Archive, ArchiveRestore, CheckCheck, GitBranch, GitFork, GitPullRequest, Monitor, Pencil, ShieldCheck, Square, Trash2, X } from "lucide-react";
+import { AlarmClock, Archive, ArchiveRestore, CheckCheck, GitBranch, GitFork, GitPullRequest, Pencil, ShieldCheck, Square, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Project, RunnerInfo, Thread } from "../../../packages/core/src/types.ts";
-import { ExportDialog } from "./Backup.tsx";
 import { Composer } from "./Composer.tsx";
 import { ConfirmDialog } from "./Confirm.tsx";
 import { MessageList } from "./Conversation.tsx";
 import { editAgain } from "./drafts.ts";
 import { MoreMenu } from './MoreMenu.tsx';
-import { MoveThreadDialog } from "./MoveThread.tsx";
 import { useNarrow } from "./panes.ts";
 import { ReviewPanel } from "./Review.tsx";
 import { Ago, IconButton, Progress, StatePill, parseChecklist } from "./ui.tsx";
-import { type AdeState, type PageCommand } from "./useAde.ts";
+import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
 type Send = (cmd: PageCommand) => void;
 
 export function ThreadPane({ state, send, project, runner, thread, onSelect, onClose }: {
-  state: AdeState;
+  state: YouhanessState;
   send: Send;
   project: Project;
   runner: RunnerInfo | null;
@@ -29,7 +27,6 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
   const [tab, setTab] = useState<"chat" | "review">("chat");
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [moving, setMoving] = useState(false), [exporting, setExporting] = useState(false);
   const [forkedAt, setForkedAt] = useState<{ at: number; text: string } | null>(null);
   const [title, setTitle] = useState(thread.title);
   // A fork asked for from one of the messages.
@@ -38,8 +35,8 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
       const d = (e as CustomEvent<{ parent: string; text: string }>).detail;
       if (d.parent === thread.id) setForkedAt({ at: Date.now(), text: d.text });
     };
-    window.addEventListener("ade:forking", on);
-    return () => window.removeEventListener("ade:forking", on);
+    window.addEventListener("youhaness:forking", on);
+    return () => window.removeEventListener("youhaness:forking", on);
   }, [thread.id]);
   // Open the fork once it arrives, with the message to say differently in its composer.
   useEffect(() => {
@@ -95,8 +92,6 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
                 {thread.pr.state === "open" && <button className="link-btn" title="이 PR의 CI·리뷰로 스레드를 깨우지 않습니다." onClick={() => send({ type: "watchPr", threadId: thread.id, url: null })}> · 끄기</button>}
               </span>
             )}
-            {state.hub && thread.runnerId && runner && <span className={`muted small ${runner.online ? "" : "off"}`} title="이 스레드를 실행하는 PC"><Monitor size={12} /> {runner.name}{runner.online ? "" : " (꺼짐)"}</span>}
-            {thread.pendingMove && <button className="link-btn muted small" onClick={() => setMoving(true)}>작업 후 PC 이동 예약 중</button>}
             <span className="muted small"><Ago ts={thread.updatedAt} /></span>
           </div>
         </div>
@@ -118,7 +113,6 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
         {!narrow && <IconButton label="스레드 삭제" onClick={() => setDeleting(true)}><Trash2 size={15} /></IconButton>}
         </span>
         <MoreMenu items={[
-          ...(state.hub ? [{ label: "대화 내보내기", run: () => setExporting(true) }, { label: "다른 PC로 옮기기", run: () => setMoving(true) }] : []),
           { label: thread.pinnedAt ? "고정 해제" : "고정", run: () => send({ type: "pinThread", threadId: thread.id, pinned: !thread.pinnedAt }) },
           ...(thread.state !== "done" ? [{ label: "완료로 표시", run: () => send({ type: "setThreadState", threadId: thread.id, state: "done" }) }] : []),
           { label: "이름 바꾸기", run: () => setRenaming(true) },
@@ -128,7 +122,7 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
         ]} />
         <IconButton label="스레드 닫기" shortcut="Esc" onClick={onClose}><X size={16} /></IconButton>
         <ConfirmDialog open={deleting} onOpenChange={setDeleting} title={`"${thread.title}" 스레드를 지울까요?`} confirm="스레드 지우기" onConfirm={() => (send({ type: "deleteThread", threadId: thread.id }), onClose())}>
-          <p>이 스레드의 대화와 결과물 목록이 ADE에서 사라집니다. 되돌릴 수 없습니다.{thread.activeTurnId ? " 지금 하던 작업도 멈춥니다." : ""}</p>
+          <p>이 스레드의 대화와 결과물 목록이 유하네스에서 사라집니다. 되돌릴 수 없습니다.{thread.activeTurnId ? " 지금 하던 작업도 멈춥니다." : ""}</p>
           <p className="muted small">목록에서 내리려면 "보관"을 누르세요. PC에 만든 파일과 작업 폴더는 그대로 남습니다.</p>
         </ConfirmDialog>
       </header>
@@ -158,8 +152,6 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
       )}
       {tab === "chat" && <MessageList state={state} send={send} thread={thread} onSelect={onSelect} openId={null} />}
       <Composer savedPrompts={state.savedPrompts} online={!!runner?.online} thread={thread} project={project} models={runner?.models ?? []} codexDefaults={runner?.codexDefaults} send={send} />
-      {moving && <MoveThreadDialog thread={thread} project={project} state={state} send={send} onClose={() => setMoving(false)} />}
-      {exporting && <ExportDialog thread={thread} onClose={() => setExporting(false)} />}
     </aside>
   );
 }

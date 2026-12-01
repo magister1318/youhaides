@@ -4,7 +4,7 @@
  * is enforced structurally:
  *
  * 1. Its Codex thread starts with every working tool switched off. What is left is a shell
- *    in a read-only, offline sandbox (read internal files), the ADE tools, and Codex's own
+ *    in a read-only, offline sandbox (read internal files), the Youhaness tools, and Codex's own
  *    sub-agent tools, which config cannot remove (see 3).
  * 2. Its instructions limit direct answers to what internal data can answer read-only.
  * 3. A guard watches its items: anything that reaches outside or does work interrupts the

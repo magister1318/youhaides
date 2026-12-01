@@ -1,4 +1,4 @@
-/* ADE design tokens. Close to a desktop chat app, with ADE's own cool neutrals and teal accent. */
+/* Youhaness design tokens. */
 :root {
   --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono", "D2Coding", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -13,10 +13,12 @@
   --muted: #868c88;
   --border: #e3e6e2;
   --border-strong: #cfd4cf;
-  --accent: #0f8f75;
-  --accent-hover: #0c7a63;
-  --accent-soft: #e2f2ed;
-  --on-accent: #ffffff;
+  --accent: #a33e0c;
+  --accent-hover: #e86719;
+  --accent-soft: #fff0e3;
+  --accent-fill: #f26b1d;
+  --on-accent: #0a1c4a;
+  --brand: #0b2a6b;
   --working: #2f6fdb;
   --warn: #c7811a;
   --danger: #cf3f3f;
@@ -46,10 +48,12 @@
     --muted: #868d89;
     --border: #2e3230;
     --border-strong: #3d4340;
-    --accent: #2fbf9b;
-    --accent-hover: #45d0ad;
-    --accent-soft: #173a31;
-    --on-accent: #0b1a16;
+    --accent: #ff9b54;
+    --accent-hover: #ffad75;
+    --accent-soft: #4b2d20;
+    --accent-fill: #f26b1d;
+    --on-accent: #0a1c4a;
+    --brand: #bacbff;
     --working: #6b9cf0;
     --code-bg: #171918;
     --shadow: 0 2px 8px rgb(0 0 0 / 30%), 0 0 0 1px rgb(255 255 255 / 4%);
@@ -68,10 +72,12 @@
     --muted: #868d89;
     --border: #2e3230;
     --border-strong: #3d4340;
-    --accent: #2fbf9b;
-    --accent-hover: #45d0ad;
-    --accent-soft: #173a31;
-    --on-accent: #0b1a16;
+    --accent: #ff9b54;
+    --accent-hover: #ffad75;
+    --accent-soft: #4b2d20;
+    --accent-fill: #f26b1d;
+    --on-accent: #0a1c4a;
+    --brand: #bacbff;
     --working: #6b9cf0;
     --code-bg: #171918;
     --shadow: 0 2px 8px rgb(0 0 0 / 30%), 0 0 0 1px rgb(255 255 255 / 4%);
@@ -103,7 +109,7 @@ kbd { font-family: var(--font); font-size: 11px; color: var(--muted); border: 1p
 .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); background: var(--surface); border-radius: var(--radius-sm); padding: 7px 12px; font-weight: 500; transition: background .12s, border-color .12s; }
 .btn:hover:not(:disabled) { background: var(--hover); }
 .btn.sm { padding: 4px 9px; font-size: 13px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
 .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
 .btn.ghost { border-color: transparent; background: none; color: var(--text-2); }
 .btn.ghost:hover:not(:disabled) { background: var(--hover); }
@@ -151,7 +157,7 @@ kbd { font-family: var(--font); font-size: 11px; color: var(--muted); border: 1p
 .board-open { display: flex; flex-direction: column; gap: 6px; width: 100%; min-height: 44px; text-align: left; background: none; border: 0; padding: 4px; color: var(--text); overflow-wrap: anywhere; }
 .board-reply { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .round-btn { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: none; flex: none; }
-.round-btn.send { background: var(--accent); color: var(--on-accent); }
+.round-btn.send { background: var(--accent-fill); color: var(--on-accent); }
 .round-btn.send:disabled { background: var(--border-strong); color: var(--surface); opacity: 1; }
 .round-btn.stop { background: var(--text); color: var(--bg); }
 

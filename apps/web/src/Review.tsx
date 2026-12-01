@@ -58,7 +58,6 @@ export function ReviewPanel({ thread, review, send }: { thread: Thread; review: 
           </>
         )}
       </div>
-      {review.stored && <div className="banner">이 스레드의 PC가 꺼져 있어 허브에 보관된 사본을 보여 줍니다.</div>}
       <div className="review-body">
         {d && d.commits.length > 0 && (
           <section>

@@ -1,9 +1,7 @@
-export type SettingsSection = "quiet-hours" | "daily-digest" | "backup" | "saved-prompts";
+export type SettingsSection = "backup" | "saved-prompts";
 
-export const SETTINGS_SECTIONS: ReadonlyArray<{ id: SettingsSection; label: string; hubOnly?: boolean }> = [
-  { id: "quiet-hours", label: "방해 금지 시간", hubOnly: true },
-  { id: "daily-digest", label: "하루 요약", hubOnly: true },
-  { id: "backup", label: "백업", hubOnly: true },
+export const SETTINGS_SECTIONS: ReadonlyArray<{ id: SettingsSection; label: string }> = [
+  { id: "backup", label: "백업" },
   { id: "saved-prompts", label: "저장한 프롬프트" },
 ];
 

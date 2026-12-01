@@ -13,7 +13,7 @@ import { middleTruncate, relativeThreadFile, threadFileUrl } from "./filePaths.t
 import { clampPan, containScale, createImageGeometry, fitPosition, imageGeometry, initialFit, pinchPair, pinchPosition, type FitMode, type ImagePosition, type Point } from "./imageGeometry.ts";
 import { HEIC_NOTE, isHeic } from "./uploadImage.ts";
 import { galleryImages, imageGalleryFile, isGalleryImage, swipeStep } from "./gallery.ts";
-import type { AdeState, PageCommand } from "./useAde.ts";
+import type { YouhanessState, PageCommand } from "./useYouhaness.ts";
 import { MarkupEditor } from "./MarkupEditor.tsx";
 
 /** A file to show in the viewer: a thread's output or an attachment. */
@@ -56,7 +56,7 @@ export function outputView(o: OutputFile): ViewFile {
 /**
  * A message's link to a file in a thread's folder, as the file to open in the viewer: one of the
  * message's cards with that path, or a path inside `threads`' folders (a relative path: the
- * first one's). Null for web links and paths ADE can't serve.
+ * first one's). Null for web links and paths 유하네스 can't serve.
  */
 export function linkedFile(href: string, outputs: OutputFile[] | undefined, threads: Array<Thread | null | undefined>): ViewFile | null {
   const p = linkPath(href);
@@ -151,7 +151,7 @@ export const useOpenFile = () => useSyncExternalStore(subscribe, () => current);
  * The viewer: a popup over the app. `side`: the conversation with the thread that made the
  * file, beside it; `reloadKey` changes when that thread may have changed the file.
  */
-export function FilePopup({ file: initial, side, reloadKey, state, send }: { file: ViewFile; side?: ReactNode; reloadKey?: string; state?: AdeState; send?: (cmd: PageCommand) => void }) {
+export function FilePopup({ file: initial, side, reloadKey, state, send }: { file: ViewFile; side?: ReactNode; reloadKey?: string; state?: YouhanessState; send?: (cmd: PageCommand) => void }) {
   const threadId = initial.galleryThreadId ?? initial.threadId;
   const imageFile = isGalleryImage(initial.name, initial.mime);
   const gallery = imageFile && threadId ? state?.fileHistory?.[threadId] : undefined;
@@ -596,7 +596,7 @@ function Media({ file, video }: { file: ViewFile; video: boolean }) {
       </div>
     );
   }
-  // Streaming asks the hub for the file a range at a time, every time.
+  // Streaming requests the file a range at a time, every time.
   const src = m.state === "ready" ? m.src : `${file.url}${file.url.includes("?") ? "&" : "?"}v=${Date.now()}`;
   const onError = () => setM({ state: "error" });
   const note = m.state === "ready" && m.note ? <div className="viewer-note muted small">{m.note}</div> : null;

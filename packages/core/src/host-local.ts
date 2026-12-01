@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statfsSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { arch, platform, release } from "node:os";
 import { basename, dirname, join, normalize, resolve, sep } from "node:path";
 import { promisify } from "node:util";
@@ -10,7 +10,7 @@ import type { Attachment, FolderListing, PcDiagnostics, Thread, Upload } from ".
 import { listFolders, pickFolder } from "./folders.ts";
 import { createWorktree, syncRepo } from "./worktree.ts";
 
-/** Whole files larger than this are not sent through the hub; larger ones go in ranges. */
+/** Read larger files in ranges. */
 const READ_LIMIT = 20 * 1024 * 1024;
 /** A shared folder lists at most this many files. */
 const SHARED_FILES = 500;
@@ -111,7 +111,7 @@ export class LocalHost implements Host {
     return {
       os: `${platform()} ${release()} ${arch()}`,
       node: process.version,
-      nodeSource: process.env.ADE_NODE_SOURCE === "bundled" ? "bundled" : "system",
+      nodeSource: process.env.YOUHANESS_NODE_SOURCE === "bundled" ? "bundled" : "system",
       nodePath: process.execPath,
       dataDir: this.dataDir,
       diskFreeMb,
@@ -158,18 +158,17 @@ export class LocalHost implements Host {
     return { status: res.status, text: (await res.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) };
   }
 
-  /** The desktop app reads the runner's output; this line asks it to download and install the update. */
-  /** Set by the runner when it manages this PC's Codex. */
+  /** Set when the app manages this PC's Codex. */
   codexUpdate?: () => Promise<CodexUpdateCheck>;
 
   async updateCodex(): Promise<CodexUpdateCheck> {
-    if (!this.codexUpdate) throw new Error("이 PC의 Codex는 ADE가 관리하지 않습니다 (직접 지정한 Codex이거나 시험용 실행).");
+    if (!this.codexUpdate) throw new Error("이 PC의 Codex는 유하네스가 관리하지 않습니다 (직접 지정한 Codex이거나 시험용 실행).");
     return this.codexUpdate();
   }
 
   async updateApp(): Promise<void> {
-    if (!process.env.ADE_APP_VERSION) throw new Error("이 PC는 ADE 데스크톱 앱이 아니라 직접 실행한 러너라서 여기서 업데이트할 수 없습니다.");
-    console.log("@@ade-update");
+    if (!process.env.YOUHANESS_APP_VERSION) throw new Error("이 PC는 유하네스 데스크톱 앱이 아니라 직접 실행한 러너라서 여기서 업데이트할 수 없습니다.");
+    console.log("@@youhaness-update");
   }
 
   async sharedFolder(projectId: string): Promise<{ path: string; files: SharedFile[] }> {
@@ -189,15 +188,6 @@ export class LocalHost implements Host {
     };
     walk(root, "");
     return { path: root, files };
-  }
-
-  async writeShared(projectId: string, path: string, data: string, mtime: number): Promise<void> {
-    const root = this.sharedDir(projectId);
-    const file = normalize(join(root, ...path.split("/")));
-    if (!file.startsWith(root + sep)) throw new Error("bad path");
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, Buffer.from(data, "base64"));
-    utimesSync(file, new Date(), new Date(mtime));
   }
 
   async deleteShared(projectId: string, paths: string[] | null): Promise<number> {

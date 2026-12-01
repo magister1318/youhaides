@@ -37,7 +37,6 @@ type Context = Pick<OrchestratorContext,
   | 'runnerIdOfThread'
   | 'runners'
   | 'runningTurns'
-  | 'saveApprovals'
   | 'setState'
   | 'store'
   | 'syncMcp'
@@ -123,12 +122,11 @@ export async function connectNow(ctx: Context, runnerId: string, link: { codex: 
     }
     ctx.emitUi({ type: "approvalResolved", id: aid });
   }
-  if (voided) ctx.saveApprovals();
   if (link.fresh) {
     r.loaded.clear();
     ctx.markInterrupted((t) => ctx.runnerIdOfThread(t) === runnerId, `${r.info.name}의 Codex가 다시 시작되어 진행 중이던 작업이 멈췄습니다.`);
   } else {
-    // Codex kept going across a hub restart or a short socket outage.
+    // Codex kept going while detached from the orchestrator.
     r.ready = ctx.reconcileTurns(r, link.codex).catch(() => {});
     await r.ready;
   }
@@ -140,7 +138,7 @@ export async function connectNow(ctx: Context, runnerId: string, link: { codex: 
   await Promise.allSettled([ctx.refreshAccount(runnerId), ctx.refreshModels(runnerId), ctx.refreshCodexDefaults(runnerId), ctx.refreshUsage(runnerId), ctx.syncMcp(r)]);
 }
 
-/** Offline inputs are stored; only active work needs to keep the hub in memory. */
+/** Pending inputs remain stored while the runner reconnects. */
 export function runningTurns(ctx: Context): number {
   const waiting = new Set([...ctx.approvals.values()].map((a) => a.threadId));
   return ctx.store.threads.filter((t) => t.activeTurnId && !waiting.has(t.id) && ctx.runners.get(ctx.runnerIdOfThread(t))?.info.online).length;
@@ -181,8 +179,8 @@ export function disconnectRunner(ctx: Context, runnerId: string): void {
 }
 
 /**
-   * After a hub restart: learn which threads the PC's Codex still has loaded, and settle turns
-   * that ended while the hub was away. Turns still running carry on; their approvals and tool
+   * After reconnecting Codex: learn which threads the PC's Codex still has loaded, and settle turns
+   * that ended while detached. Turns still running carry on; their approvals and tool
    * calls are asked again by the runner.
    */
 export async function reconcileTurns(ctx: Context, r: Runner, codex: CodexClient): Promise<void> {
@@ -192,7 +190,7 @@ export async function reconcileTurns(ctx: Context, r: Runner, codex: CodexClient
     if (!t.codexThreadId || ctx.runnerIdOfThread(t) !== r.info.id) continue;
     const head = t.pendingInputs?.[0];
     if (head && (head.delivery || (!head.waitForTurn && !t.activeTurnId && r.loaded.has(t.codexThreadId)))) {
-      // The PC may have accepted start/steer before the hub stored its answer. Compare
+      // The PC may have accepted start/steer before the orchestrator stored its answer. Compare
       // history with the durable pre-send marker before draining, including finished turns.
       // A failed read leaves the marker intact so drain retries reconciliation, not input.
       const sent = head.delivery;
@@ -271,7 +269,7 @@ export function codexOf(ctx: Context, r: Runner): CodexClient {
 }
 
 export function hostOf(ctx: Context, r: Runner): Host {
-  if (!r.host) throw new OfflineError(`${r.info.name}이(가) 연결되어 있지 않습니다. PC를 켜고 ADE를 실행하세요.`);
+  if (!r.host) throw new OfflineError(`${r.info.name}이(가) 연결되어 있지 않습니다. PC를 켜고 유하네스를 실행하세요.`);
   return r.host;
 }
 
@@ -342,7 +340,7 @@ export async function refreshAccount(ctx: Context, runnerId?: string): Promise<A
   const acct = res.account;
   const account = (r.info.account = {
     ...r.info.account,
-    loggedIn: !!acct || !res.requiresOpenaiAuth,
+    loggedIn: acct?.type === "chatgpt",
     email: acct && "email" in acct ? (acct.email ?? null) : null,
     plan: acct && "planType" in acct ? (acct.planType ?? null) : null,
   });

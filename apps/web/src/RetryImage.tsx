@@ -1,6 +1,6 @@
 import { useEffect, useState, type ImgHTMLAttributes } from "react";
 
-/** A hub copy can briefly lag a page's history; give it time before showing a broken image. */
+/** A file can briefly lag a page's history; give it time before showing a broken image. */
 export function RetryImage(props: ImgHTMLAttributes<HTMLImageElement>) {
   if (!isSameOriginImage(props.src, window.location.href)) return <img {...props} />;
   return <RetryingImage key={props.src} {...props} />;
@@ -24,7 +24,7 @@ function RetryingImage({ src, onError, style, ...props }: ImgHTMLAttributes<HTML
     if (!waiting || !src) return;
     const timer = setTimeout(() => {
       const next = new URL(src, window.location.href);
-      next.searchParams.set("ade_retry", `${Date.now()}-${attempt + 1}`);
+      next.searchParams.set("yh_retry", `${Date.now()}-${attempt + 1}`);
       setUrl(next.href);
       setAttempt((n) => n + 1);
       setWaiting(false);

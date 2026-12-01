@@ -56,7 +56,7 @@ const sharedTools: DynamicToolSpec[] = [
 export const coordinatorTools: DynamicToolSpec[] = [
   tool("spawn_thread", "Start a new worker thread for one task. It starts immediately and has every tool (web, shell, files, browser).", {
     title: str("Thread title: names the goal with its verb, 3-6 words, in the person's language and word order (Korean: verb last, e.g. \"보고서 표 고치기\")"),
-    task: { type: "string", maxLength: 600, description: "One to three sentences the thread needs beyond the person's message: context from earlier in the chat, constraints, what done means. Never restate the request or plan the work; ADE sends the person's message with it and the thread plans itself." },
+    task: { type: "string", maxLength: 600, description: "One to three sentences the thread needs beyond the person's message: context from earlier in the chat, constraints, what done means. Never restate the request or plan the work; Youhaness sends the person's message with it and the thread plans itself." },
     kind: { type: "string", enum: ["code", "research"], description: "code: changes files in the project (gets its own git worktree). research: searching, reading, writing documents, using the browser." },
     model: str("Optional model id for this thread, only if the person asked for one"),
     effort: str("Optional reasoning effort (low, medium, high, xhigh, ...), only if the person asked"),

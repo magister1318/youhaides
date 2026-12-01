@@ -55,7 +55,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
-public static class AdeFolderDialog {
+public static class YouhanessFolderDialog {
   [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")] class FileOpenDialog {}
   [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface IFileDialog {
@@ -105,7 +105,7 @@ $owner.StartPosition = 'CenterScreen'
 # Started hidden (windowsHide), the first window shown takes that state; let it be this one.
 $owner.Show(); $owner.Hide(); $owner.Show()
 $owner.Activate()
-$path = [AdeFolderDialog]::Pick($owner.Handle, 'ADE 프로젝트 폴더 선택')
+$path = [YouhanessFolderDialog]::Pick($owner.Handle, '유하네스 프로젝트 폴더 선택')
 $owner.Close()
 if ($path) { [Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($path))) }
 `;
@@ -119,7 +119,7 @@ export async function pickFolder(): Promise<string | null> {
   }
   if (process.platform === "darwin") {
     try {
-      const out = await run("osascript", ["-e", 'POSIX path of (choose folder with prompt "ADE 프로젝트 폴더 선택")']);
+      const out = await run("osascript", ["-e", 'POSIX path of (choose folder with prompt "유하네스 프로젝트 폴더 선택")']);
       return out.trim().replace(/\/$/, "") || null;
     } catch (err) {
       if (/-128/.test(String((err as { stderr?: string }).stderr ?? err))) return null; // cancelled
@@ -127,7 +127,7 @@ export async function pickFolder(): Promise<string | null> {
     }
   }
   try {
-    const out = await run("zenity", ["--file-selection", "--directory", "--title=ADE 프로젝트 폴더 선택"]);
+    const out = await run("zenity", ["--file-selection", "--directory", "--title=유하네스 프로젝트 폴더 선택"]);
     return out.trim() || null;
   } catch (err) {
     if ((err as { code?: unknown }).code === 1) return null; // cancelled

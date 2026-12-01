@@ -8,8 +8,8 @@ import { git } from "./worktree.ts";
 
 const exec = promisify(execFile);
 const PATCH_LIMIT = 400_000;
-/** Commits ADE makes must work on PCs without a git identity. */
-const IDENTITY = ["-c", "user.name=ADE", "-c", "user.email=ade@localhost"];
+/** Commits Youhaness makes must work on PCs without a git identity. */
+const IDENTITY = ["-c", "user.name=Youhaness", "-c", "user.email=youhaness.invalid"];
 
 /** Changes and files a thread produced, for the review tab. */
 export async function reviewThread(thread: Thread): Promise<Pick<ThreadReview, "diff" | "files">> {
@@ -64,7 +64,7 @@ async function diffOf(thread: Thread): Promise<NonNullable<ThreadReview["diff"]>
  * Merges a code thread's branch into the branch it started from, in the project folder.
  * Uncommitted work in the thread is committed first. Refuses when the project folder has
  * local changes or is on another branch, and backs out on conflicts.
- * `push`: the folder is ADE's clone of a cloud project's remote. It is brought up to date
+ * `push`: the folder is Youhaness's clone of a cloud project's remote. It is brought up to date
  * first and the merged branch is pushed back, so every PC sees the result.
  */
 export async function mergeThread(thread: Thread, repoPath: string, push = false): Promise<string> {
@@ -72,7 +72,7 @@ export async function mergeThread(thread: Thread, repoPath: string, push = false
   if (!wt) throw new Error("이 스레드는 코드 작업 트리가 없습니다.");
   if ((await git(wt.path, "status", "--porcelain")).length) {
     await git(wt.path, "add", "-A");
-    await git(wt.path, ...IDENTITY, "commit", "-m", `ADE: ${thread.title}`);
+    await git(wt.path, ...IDENTITY, "commit", "-m", `Youhaness: ${thread.title}`);
   }
   if (push && wt.baseBranch) {
     await git(repoPath, "fetch", "origin", wt.baseBranch);
@@ -86,7 +86,7 @@ export async function mergeThread(thread: Thread, repoPath: string, push = false
     throw new Error("프로젝트 폴더에 커밋하지 않은 변경이 있습니다. 정리한 뒤 다시 병합하세요.");
   }
   try {
-    // The person's own identity wins when set; ADE's only fills in when git has none.
+    // The person's own identity wins when set; Youhaness's only fills in when git has none.
     const named = await git(repoPath, "config", "user.email").then(Boolean, () => false);
     await git(repoPath, ...(named ? [] : IDENTITY), "merge", "--no-ff", "--no-edit", wt.branch);
   } catch (err) {
@@ -113,7 +113,7 @@ export async function createPullRequest(thread: Thread): Promise<string> {
   if (!wt) throw new Error("이 스레드는 코드 작업 트리가 없습니다.");
   if ((await git(wt.path, "status", "--porcelain")).length) {
     await git(wt.path, "add", "-A");
-    await git(wt.path, ...IDENTITY, "commit", "-m", `ADE: ${thread.title}`);
+    await git(wt.path, ...IDENTITY, "commit", "-m", `Youhaness: ${thread.title}`);
   }
   const remote = await git(wt.path, "remote", "get-url", "origin").catch(() => "");
   if (!remote) throw new Error("origin 원격 저장소가 없어 PR을 만들 수 없습니다.");

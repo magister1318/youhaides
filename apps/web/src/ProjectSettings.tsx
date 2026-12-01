@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { ModelChoice, ModelOption, Project } from "../../../packages/core/src/types.ts";
 import * as Dialog from "./Dialog.tsx";
 import { RoutineList } from "./Routines.tsx";
-import { type PageCommand } from "./useAde.ts";
+import { type PageCommand } from "./useYouhaness.ts";
 
 type Send = (cmd: PageCommand) => void;
 
@@ -96,7 +96,7 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
               {!mcp ? (
                 <span className="muted small">불러오는 중…</span>
               ) : mcp.length === 0 ? (
-                <span className="muted small">ADE에 추가한 MCP 서버가 없습니다.</span>
+                <span className="muted small">유하네스에 추가한 MCP 서버가 없습니다.</span>
               ) : (
                 <div className="mcp-toggles">
                   {mcp.map((n) => (

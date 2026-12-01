@@ -47,15 +47,8 @@ export async function review(ctx: Context, threadId: string): Promise<ThreadRevi
     }
   }
   const links = [...found].reverse();
-  try {
-    return { threadId: thread.id, ...(await ctx.reviewOn(thread, ctx.hostOf(ctx.runnerOfThread(thread)))), links };
-  } catch (err) {
-    // The PC is off: show the copies the hub kept of the thread's output.
-    const stored = ctx.opts.files?.list(`t/${thread.id}/`) ?? [];
-    if (!(err instanceof OfflineError) || !stored.length) throw err;
-    const url = (path: string) => `/thread-files/${thread.id}/${path.split("/").map(encodeURIComponent).join("/")}`;
-    return { threadId: thread.id, diff: null, files: stored.sort((a, b) => b.mtime - a.mtime).map((f) => ({ ...f, url: url(f.path) })), links, stored: true };
-  }
+  return { threadId: thread.id, ...(await ctx.reviewOn(thread, ctx.hostOf(ctx.runnerOfThread(thread)))), links };
+
 }
 
 /** Git review updates intent-to-add entries; background and page reviews must take turns. */
@@ -98,7 +91,7 @@ export function mcpServers(ctx: Context): McpServer[] {
   return ctx.settings.get<McpServer[]>("mcp.servers") ?? [];
 }
 
-/** Puts ADE's MCP servers into a PC's Codex config and takes out removed ones; running threads pick them up. */
+/** Puts Youhaness's MCP servers into a PC's Codex config and takes out removed ones; running threads pick them up. */
 export async function syncMcp(ctx: Context, r: Runner): Promise<void> {
   const codex = ctx.codexOf(r);
   const removed = ctx.settings.get<string[]>("mcp.removed") ?? [];
@@ -115,7 +108,7 @@ export async function syncMcpEverywhere(ctx: Context): Promise<void> {
   if (failed.length) ctx.emitUi({ type: "error", message: `${failed.join(", ")}의 Codex 설정에 MCP 서버를 반영하지 못했습니다.` });
 }
 
-/** ADE's MCP servers, without secrets, and every connected PC's view of all its servers. */
+/** Youhaness's MCP servers, without secrets, and every connected PC's view of all its servers. */
 export async function mcpState(ctx: Context): Promise<{ servers: McpServerView[]; status: Record<string, McpStatus[] | { error: string }> }> {
   const managed = new Set(ctx.mcpServers().map((s) => s.name));
   const status: Record<string, McpStatus[] | { error: string }> = {};
@@ -180,7 +173,7 @@ export async function diagnostics(ctx: Context, runnerId: string): Promise<Diagn
     try {
       pc = await r.host.diagnostics();
     } catch (err) {
-      pcError = /unknown|not found|method/i.test(errMsg(err)) ? "이 PC의 ADE가 예전 버전이라 PC 쪽 정보를 주지 않습니다. 업데이트하세요." : errMsg(err);
+      pcError = /unknown|not found|method/i.test(errMsg(err)) ? "이 PC의 유하네스가 예전 버전이라 PC 쪽 정보를 주지 않습니다. 업데이트하세요." : errMsg(err);
     }
   }
   return {
@@ -188,7 +181,6 @@ export async function diagnostics(ctx: Context, runnerId: string): Promise<Diagn
     runner: r.info,
     pc,
     ...(pcError ? { pcError } : {}),
-    ...(ctx.opts.hubStatus ? { hub: ctx.opts.hubStatus() } : {}),
     problems: ctx.problems.filter((p) => titles.has(p.threadId)).slice(-50).reverse().map((p) => ({ ...p, title: titles.get(p.threadId)! })),
     threads: { total: mine.length, working: mine.filter((t) => t.activeTurnId).length },
   };
@@ -217,7 +209,7 @@ export async function refreshCodex(ctx: Context, runnerId: string): Promise<stri
   // Runners from before desktop 0.1.17 pass the call on to Codex, which does not know it.
   const old = /updateCodex|method not found|unknown variant/i.test(failure ?? "");
   return old
-    ? `모델 목록을 새로 받았습니다 (${count}). 이 PC의 ADE 앱을 업데이트하면 Codex도 자동으로 최신이 됩니다.`
+    ? `모델 목록을 새로 받았습니다 (${count}). 이 PC의 유하네스 앱을 업데이트하면 Codex도 자동으로 최신이 됩니다.`
     : `모델 목록을 새로 받았습니다 (${count}). Codex 업데이트는 확인하지 못했습니다: ${failure}`;
 }
 
@@ -230,7 +222,7 @@ export async function hostCall<T>(ctx: Context, runnerId: string, fn: (h: Host) 
   try {
     return await fn(ctx.hostOf(r));
   } catch (err) {
-    if (/unknown host call|writeUpload|method not found|unknown variant/i.test(errMsg(err))) throw new Error(`${r.info.name}의 ADE가 예전 버전입니다. 그 PC에서 ADE를 업데이트한 뒤 다시 해 보세요.`);
+    if (/unknown host call|writeUpload|method not found|unknown variant/i.test(errMsg(err))) throw new Error(`${r.info.name}의 유하네스가 예전 버전입니다. 그 PC에서 유하네스를 업데이트한 뒤 다시 해 보세요.`);
     throw err;
   }
 }

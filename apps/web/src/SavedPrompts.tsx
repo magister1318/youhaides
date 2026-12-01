@@ -30,7 +30,7 @@ export function PromptPicker({ open, onOpenChange, prompts, projectId, onPick }:
     }} />
     <div className="prompt-list">{list.map((p, i) => <button className={`palette-item ${at === i ? "on" : ""}`} key={p.id} onClick={() => pick(p)}><b>{p.title}</b><span className="muted small ellipsis">{p.body.slice(0, 100)}</span></button>)}</div>
     {!list.length && <p className="muted small">{filterPrompts(prompts, projectId, "").length ? "찾는 프롬프트가 없습니다." : "설정에서 프롬프트를 저장해 주세요."}</p>}
-    <a href="#saved-prompts" onClick={(e) => { e.preventDefault(); onOpenChange(false); window.dispatchEvent(new Event("ade:open-prompt-settings")); }}>설정에서 프롬프트 관리</a>
+    <a href="#saved-prompts" onClick={(e) => { e.preventDefault(); onOpenChange(false); window.dispatchEvent(new Event("youhaness:open-prompt-settings")); }}>설정에서 프롬프트 관리</a>
   </>;
   if (!open) return null;
   if (compact) return <section ref={popover} role="dialog" aria-label="저장한 프롬프트" aria-modal="false" className="prompt-picker prompt-popover" onKeyDown={(e) => {

@@ -4,7 +4,7 @@ import { base64Size, checkUploadSizes } from "../../../packages/core/src/files.t
 
 type Sendable = Extract<UiCommand, { type: "send" | "spawnThread" }>;
 
-/** A message the person sent that ADE has not shown back yet. */
+/** A message the person sent that Youhaness has not shown back yet. */
 export interface Outgoing {
   clientId: string;
   cmd: Sendable & { clientId: string };
@@ -12,7 +12,7 @@ export interface Outgoing {
   threadId: string;
   /**
    * uploading: its large files are going up first; waiting: not sent yet (no connection);
-   * sending: sent, not confirmed; failed: ADE said no, a file could not go up, or never confirmed.
+   * sending: sent, not confirmed; failed: Youhaness said no, a file could not go up, or never confirmed.
    */
   status: "uploading" | "waiting" | "sending" | "failed";
   error?: string;
@@ -43,7 +43,7 @@ export type PageCommand =
   | { type: "retrySend"; clientId: string }
   | { type: "dropSend"; clientId: string };
 
-export interface AdeState extends Snapshot {
+export interface YouhanessState extends Snapshot {
   moveInfo?: ThreadMoveInfo;
   fileHistory?: Record<string, { messages: import("../../../packages/core/src/types.ts").Message[]; hasMore: boolean; cursor?: string; received: number }>;
   connected: boolean;
@@ -67,11 +67,11 @@ export interface AdeState extends Snapshot {
   mcp: { servers: McpServerView[]; status: Record<string, McpStatus[] | { error: string }> } | null;
   /** The last MCP sign-in page asked for. */
   mcpLogin: { runnerId: string; name: string; url: string } | null;
-  /** Messages on their way; each leaves once ADE shows it back. */
+  /** Messages on their way; each leaves once Youhaness shows it back. */
   outbox: Outgoing[];
 }
 
-const empty: AdeState = {
+const empty: YouhanessState = {
   connected: false,
   error: null,
   notice: null,
@@ -111,7 +111,7 @@ type Action =
   | { type: "outboxPut"; item: Outgoing }
   | { type: "outboxDrop"; clientId: string };
 
-const OUTBOX_KEY = "ade.outbox";
+const OUTBOX_KEY = "youhaness.outbox";
 /** Held messages survive a reload when they are small enough to keep. */
 const OUTBOX_KEEP = 2 * 1024 * 1024;
 
@@ -137,13 +137,13 @@ function saveOutbox(list: Outgoing[]): void {
 const withoutArrived = (outbox: Outgoing[], ids: Set<string>) => (ids.size ? outbox.filter((o) => !ids.has(o.clientId)) : outbox);
 const clientIds = (ms: Array<{ clientId?: string }>) => new Set(ms.flatMap((m) => (m.clientId ? [m.clientId] : [])));
 
-function reduce(s: AdeState, e: Action): AdeState {
+function reduce(s: YouhanessState, e: Action): YouhanessState {
   const next = reduceState(s, e);
   if (next.outbox !== s.outbox) saveOutbox(next.outbox);
   return next;
 }
 
-export function reduceState(s: AdeState, e: Action): AdeState {
+export function reduceState(s: YouhanessState, e: Action): YouhanessState {
   switch (e.type) {
     case "savedPrompts":
       return { ...s, savedPrompts: e.prompts };
@@ -248,12 +248,12 @@ export const isCloud = (project: Project) => !project.repoPath;
 const CONFIRM_MS = 120_000;
 
 /**
- * Live connection to ADE core. Reconnects on drop and gets a fresh snapshot each time.
+ * Live connection to Youhaness core. Reconnects on drop and gets a fresh snapshot each time.
  * Nothing the person sends is lost to a dropped connection: messages wait in the outbox and
- * go (again) once connected, and ADE takes a message sent twice only once. Other commands
+ * go (again) once connected, and Youhaness takes a message sent twice only once. Other commands
  * wait for the connection too.
  */
-export function useAde(onUnauthorized?: () => void) {
+export function useYouhaness() {
   const [state, dispatch] = useReducer(reduce, empty);
   const ws = useRef<WebSocket | null>(null);
   const latest = useRef(state);
@@ -310,9 +310,7 @@ export function useAde(onUnauthorized?: () => void) {
     const connect = () => {
       const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
       ws.current = sock;
-      let opened = false;
       sock.onopen = () => {
-        opened = true;
         dispatch({ type: "connected", value: true });
         for (const cmd of held.current.splice(0)) sock.send(JSON.stringify(cmd));
         for (const o of latest.current.outbox) if (o.status === "waiting" || o.status === "sending") advance(o);
@@ -321,8 +319,6 @@ export function useAde(onUnauthorized?: () => void) {
       sock.onclose = () => {
         dispatch({ type: "connected", value: false });
         for (const o of latest.current.outbox) if (o.status === "sending") dispatch({ type: "outboxPut", item: { ...o, status: "waiting" } });
-        // Never opened: the hub may have signed this page out. Let the gate check.
-        if (!opened && onUnauthorized) onUnauthorized();
         if (!stop) retry = setTimeout(connect, 1000);
       };
     };
@@ -396,7 +392,7 @@ export const NOTICE_MS = 8000;
 
 /**
  * Sends one large file in pieces, picking up where it stopped. A dropped connection is tried
- * again a few times; a lost upload (the hub restarted) starts the file over.
+ * again a few times; a lost upload (the core restarted) starts the file over.
  */
 async function uploadFile(cmd: Sendable, f: BigFile, onProgress: () => void, cancelled: () => boolean): Promise<void> {
   let chunk = INLINE_LIMIT;
@@ -433,7 +429,7 @@ async function uploadFile(cmd: Sendable, f: BigFile, onProgress: () => void, can
         f.received = 0;
         continue;
       }
-      // The hub said no (too big, no PC on): no point trying again by itself.
+      // The core rejected the upload: no point trying again by itself.
       if (status && status !== 503 && status < 500) throw err;
       if (++tries > 5) throw new Error(`파일을 올리지 못했습니다: ${err instanceof Error ? err.message : String(err)}`);
       await new Promise((r) => setTimeout(r, 1000 * 2 ** (tries - 1)));

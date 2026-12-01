@@ -11,7 +11,7 @@ const plat = codexPlatform()!;
 
 /** A package shaped like @openai/codex@<v>-<platform>, as a tgz. */
 async function fakePackage(version: string): Promise<Buffer> {
-  const src = mkdtempSync(join(tmpdir(), "ade-codex-pkg-"));
+  const src = mkdtempSync(join(tmpdir(), "youhaness-codex-pkg-"));
   const bin = join(src, "package", "vendor", plat.triple, "bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, plat.exe), `codex ${version}`);
@@ -53,7 +53,7 @@ test("compareVersions orders Codex versions", () => {
 });
 
 test("installs a newer Codex, checks it, and makes it current", async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), "ade-codex-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "youhaness-codex-"));
   const { fetchFn } = registry("0.169.1", { "0.169.1": await fakePackage("0.169.1") });
   const verified: string[] = [];
   const u = new CodexUpdater({ dataDir, fetch: fetchFn, verify: async (bin) => (verified.push(bin), readFileSync(bin, "utf8").split(" ")[1]!) });
@@ -66,11 +66,11 @@ test("installs a newer Codex, checks it, and makes it current", async () => {
   assert.equal(verified.length, 1);
   assert.deepEqual(u.current(), got);
   // Nothing left over from the download.
-  assert.deepEqual(kinds(join(dataDir, "codex")), ["0.169.1", "current.json"]);
+  assert.deepEqual(ls(join(dataDir, "codex")), ["0.169.1", "current.json"]);
 });
 
 test("does nothing when the running or installed Codex is already the newest", async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), "ade-codex-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "youhaness-codex-"));
   const { fetchFn, calls } = registry("0.169.1", { "0.169.1": await fakePackage("0.169.1") });
   const u = new CodexUpdater({ dataDir, fetch: fetchFn, verify: async () => "0.169.1" });
   assert.equal(await u.update("0.169.1"), null);
@@ -79,7 +79,7 @@ test("does nothing when the running or installed Codex is already the newest", a
 });
 
 test("refuses a download that does not match npm's sha512", async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), "ade-codex-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "youhaness-codex-"));
   const { fetchFn } = registry("0.169.1", { "0.169.1": await fakePackage("0.169.1") }, { badHash: true });
   const u = new CodexUpdater({ dataDir, fetch: fetchFn, verify: async () => "0.169.1" });
   await assert.rejects(u.update("0.164.0"), /sha512/);
@@ -88,7 +88,7 @@ test("refuses a download that does not match npm's sha512", async () => {
 });
 
 test("keeps the old copy when the new one fails its check", async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), "ade-codex-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "youhaness-codex-"));
   const packages = { "0.168.0": await fakePackage("0.168.0"), "0.169.1": await fakePackage("0.169.1") };
   let latest = "0.168.0";
   const base = registry("0.168.0", packages).fetchFn;
@@ -107,11 +107,11 @@ test("keeps the old copy when the new one fails its check", async () => {
   broken = false;
   assert.equal((await u.update("0.168.0"))?.version, "0.169.1");
   u.cleanup(u.current()!.bin);
-  assert.deepEqual(kinds(join(dataDir, "codex")), ["0.169.1", "current.json"], "old copies go");
+  assert.deepEqual(ls(join(dataDir, "codex")), ["0.169.1", "current.json"], "old copies go");
 });
 
 test("one check at a time", async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), "ade-codex-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "youhaness-codex-"));
   const { fetchFn, calls } = registry("0.169.1", { "0.169.1": await fakePackage("0.169.1") });
   const u = new CodexUpdater({ dataDir, fetch: fetchFn, verify: async () => "0.169.1" });
   const [a, b] = await Promise.all([u.update("0.164.0"), u.update("0.164.0")]);
@@ -120,11 +120,8 @@ test("one check at a time", async () => {
 });
 
 const ls = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir) : []);
-/** Folder names without their per-install suffix, e.g. "0.169.1-lx3k2" -> "0.169.1". */
-const kinds = (dir: string): string[] => ls(dir).map((n) => n.replace(/^(\d+\.\d+\.\d+)-[a-z0-9]+$/, "$1")).sort();
-
 test("installs again into a fresh folder when an earlier try left one behind", async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), "ade-codex-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "youhaness-codex-"));
   const { fetchFn } = registry("0.169.1", { "0.169.1": await fakePackage("0.169.1") });
   let fail = true;
   const u = new CodexUpdater({ dataDir, fetch: fetchFn, verify: async () => {
@@ -133,11 +130,11 @@ test("installs again into a fresh folder when an earlier try left one behind", a
   } });
   await assert.rejects(u.update("0.164.0"));
   // On Windows a folder whose program is still closing cannot be removed; act as if it stayed.
-  mkdirSync(join(dataDir, "codex", "0.169.1-stuck", "vendor"), { recursive: true });
+  mkdirSync(join(dataDir, "codex", "0.169.1", "install-stuck", "vendor"), { recursive: true });
   fail = false;
   const got = await u.update("0.164.0");
   assert.equal(got?.version, "0.169.1");
-  assert.ok(!got!.bin.includes("0.169.1-stuck"));
+  assert.ok(!got!.bin.includes("install-stuck"));
   u.cleanup(null);
-  assert.deepEqual(kinds(join(dataDir, "codex")), ["0.169.1", "current.json"]);
+  assert.deepEqual(ls(join(dataDir, "codex")), ["0.169.1", "current.json"]);
 });
