@@ -67,7 +67,21 @@ ${UnStrRep}
   !if "${InstallRule}" == "yes"
     StrCpy $R9 `$R9 & $$netsh advfirewall firewall add rule ('name='+$$n) ('program='+$$p) dir=in action=allow protocol=UDP profile=private enable=yes;`
   !endif
-  ExecShellWait "runas" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" `-NoProfile -NonInteractive -WindowStyle Hidden -Command "$R9"` SW_HIDE
+  ; Changing the firewall needs administrator rights, which means a Windows prompt. Ask only when the
+  ; rule is missing (or must be removed) and never during silent auto-updates.
+  nsExec::ExecToStack `"$SYSDIR\netsh.exe" advfirewall firewall show rule name="Youhaness WebRTC UDP" dir=in`
+  Pop $R7
+  Pop $R6
+  !if "${InstallRule}" == "yes"
+    ${IfNot} ${Silent}
+    ${AndIf} $R7 != 0
+      ExecShellWait "runas" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" `-NoProfile -NonInteractive -WindowStyle Hidden -Command "$R9"` SW_HIDE
+    ${EndIf}
+  !else
+    ${If} $R7 == 0
+      ExecShellWait "runas" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" `-NoProfile -NonInteractive -WindowStyle Hidden -Command "$R9"` SW_HIDE
+    ${EndIf}
+  !endif
   ClearErrors
 !macroend
 
