@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { Bell, FolderPlus, ListTree, PanelLeftClose, Pin, PinOff, Plug, Search, Settings, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Project, RunnerInfo } from "../../../packages/core/src/types.ts";
@@ -49,32 +50,29 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
     <aside className="sidebar">
       <div className="sidebar-head">
         <div className="brand">
-          <img className="logo" src="/logo.svg" alt="" /> 유하네스 <span className="brand-sub">for Codex</span>
+          <img className="logo" src="/logo.svg" alt="" />{translate("sidebar.youhaness")}{" "}<span className="brand-sub">{translate("sidebar.for_codex")}</span>
         </div>
-        <IconButton label="사이드바 접기" shortcut="Ctrl B" onClick={onCollapse}>
+        <IconButton label={translate("sidebar.collapse_sidebar")} shortcut="Ctrl B" onClick={onCollapse}>
           <PanelLeftClose size={17} />
         </IconButton>
       </div>
 
       <div className="sidebar-actions">
         <button className="side-btn" onClick={onNew}>
-          <FolderPlus size={16} /> 새 프로젝트
-        </button>
+          <FolderPlus size={16} />{translate("app.new_project")}{" "}</button>
         <button className="side-btn" onClick={onSearch}>
-          <Search size={16} /> 찾기 <kbd>Ctrl K</kbd>
+          <Search size={16} />{translate("sidebar.search")}{" "}<kbd>Ctrl K</kbd>
         </button>
-        <button className="side-btn" onClick={onBoard}><ListTree size={16} /> 상태 보드</button>
+        <button className="side-btn" onClick={onBoard}><ListTree size={16} />{translate("sidebar.status_board")}</button>
         <button className="side-btn" onClick={onMcp}>
-          <Plug size={16} /> MCP 서버
-        </button>
+          <Plug size={16} />{translate("sidebar.mcp_servers")}{" "}</button>
         <button className="side-btn" onClick={onSettings}>
-          <Settings size={16} /> 설정
-        </button>
+          <Settings size={16} />{translate("sidebar.settings")}{" "}</button>
       </div>
 
-      <div className="side-label">프로젝트</div>
+      <div className="side-label">{translate("savedPrompts.project")}</div>
       <nav className="projects">
-        {state.projects.length === 0 && <div className="muted small pad">아직 프로젝트가 없습니다.</div>}
+        {state.projects.length === 0 && <div className="muted small pad">{translate("sidebar.no_projects_yet")}</div>}
         {projects.map((p) => {
           // Threads live in the project chat and the right pane, not here.
           const working = state.threads.filter((t) => t.projectId === p.id && t.kind === "worker" && t.state === "working").length;
@@ -84,7 +82,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
               key={p.id}
               className={`project-item ${activeProject === p.id ? "active" : ""} ${dropOn === p.id && dragging !== p.id ? "drop-on" : ""} ${dragging === p.id ? "dragging" : ""}`}
               draggable
-              title="끌어서 순서 바꾸기"
+              title={translate("sidebar.drag_to_reorder")}
               onDragStart={(e) => (e.dataTransfer.setData("text/plain", p.name), (e.dataTransfer.effectAllowed = "move"), setDragging(p.id))}
               onDragEnd={() => (setDragging(null), setDropOn(null))}
               onDragOver={(e) => dragging && (e.preventDefault(), setDropOn(p.id))}
@@ -93,14 +91,14 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
             >
               <button className="project-btn" onClick={() => onSelect(p.coordinatorThreadId)}>
                 <span className="project-name">{p.name}</span>
-                {waiting > 0 && <span className="count waiting" title={`확인이 필요한 일 ${waiting}개`}>{waiting}</span>}
-                {working > 0 && <span className={`count ${waiting ? "next" : ""}`} title={`작업 중인 스레드 ${working}개`}>{working}</span>}
+                {waiting > 0 && <span className="count waiting" title={translate("sidebar.items_need_attention", { waiting })}>{waiting}</span>}
+                {working > 0 && <span className={`count ${waiting ? "next" : ""}`} title={translate("sidebar.threads_working", { working })}>{working}</span>}
               </button>
-              {p.pinned && <Pin size={12} className="pinned-mark" aria-label="고정됨" />}
-              <button className="hover-btn" title={p.pinned ? "고정 풀기" : "맨 위에 고정"} onClick={() => send({ type: "updateProject", projectId: p.id, pinned: !p.pinned })}>
+              {p.pinned && <Pin size={12} className="pinned-mark" aria-label={translate("sidebar.pinned")} />}
+              <button className="hover-btn" title={p.pinned ? translate("sidebar.unpin") : translate("sidebar.pin_to_top")} onClick={() => send({ type: "updateProject", projectId: p.id, pinned: !p.pinned })}>
                 {p.pinned ? <PinOff size={14} /> : <Pin size={14} />}
               </button>
-              <button className="hover-btn" title="프로젝트 삭제" onClick={() => setDeleting(p)}>
+              <button className="hover-btn" title={translate("sidebar.delete_project")} onClick={() => setDeleting(p)}>
                 <Trash2 size={14} />
               </button>
             </div>
@@ -110,20 +108,19 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
 
       {notif.supported && notif.permission === "default" && (
         <button className="side-btn notice" onClick={notif.ask}>
-          <Bell size={16} /> 데스크탑 알림 켜기
-        </button>
+          <Bell size={16} />{translate("sidebar.enable_desktop_notifications")}{" "}</button>
       )}
       <RunnerAccount runner={runner} send={send} />
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(v) => !v && setDeleting(null)}
-        title={`"${deleting?.name ?? ""}" 프로젝트를 지울까요?`}
-        confirm="프로젝트 지우기"
+        title={translate("sidebar.delete_the_project", { value: deleting?.name ?? "" })}
+        confirm={translate("sidebar.delete_project_2")}
         onConfirm={() => deleting && send({ type: "deleteProject", projectId: deleting.id })}
       >
-        <p>코디네이터 대화와 스레드 {deletingThreads.length}개의 대화, 결과물 목록이 유하네스에서 사라집니다. 되돌릴 수 없습니다.</p>
-        {deletingThreads.some((t) => t.state === "working") && <p className="warn-text">작업 중인 스레드 {deletingThreads.filter((t) => t.state === "working").length}개는 멈춥니다.</p>}
-        <p className="muted small">PC에 있는 프로젝트 폴더, 작업 폴더, 공용 폴더의 파일은 그대로 남습니다.</p>
+        <p>{translate("sidebar.the_coordinator_chat_and")}{" "}{deletingThreads.length}{translate("sidebar.thread_chats_and_their_output_listings_will")}</p>
+        {deletingThreads.some((t) => t.state === "working") && <p className="warn-text">{translate("sidebar.the")}{" "}{deletingThreads.filter((t) => t.state === "working").length}{translate("sidebar.active_threads_will_stop")}</p>}
+        <p className="muted small">{translate("sidebar.files_in_the_project_working_and_shared")}</p>
       </ConfirmDialog>
     </aside>
   );

@@ -1,3 +1,4 @@
+import { t as translate } from "../i18n.ts";
 import { type PrStatus } from "../host.ts";
 import { wrapMessage } from "../prompts.ts";
 import type { Thread } from "../types.ts";
@@ -92,12 +93,12 @@ export function recoverWorking(ctx: Context, now: number): void {
       input.recovered = true;
       ctx.store.touch();
       ctx.store.flush();
-      ctx.addMessage(thread.id, "system", "작업 준비가 중단되어 저장된 요청을 다시 전달합니다.");
+      ctx.addMessage(thread.id, "system", translate("recovery.task_preparation_was_interrupted_sending_the_saved"));
       void ctx.deliver(thread, input.text, input.images, input);
     } else {
       ctx.addMessage(thread.id, "system", thread.pendingInput?.recovered
-        ? "작업 준비가 다시 중단되어 작업을 실패로 표시했습니다. 메시지를 다시 보내 주세요."
-        : "작업 준비가 중단되었고 저장된 요청을 찾을 수 없어 작업을 실패로 표시했습니다. 메시지를 다시 보내 주세요.");
+        ? translate("recovery.task_preparation_was_interrupted_again_and_the")
+        : translate("recovery.task_preparation_was_interrupted_and_the_saved"));
       ctx.setState(thread, "failed");
     }
   }
@@ -122,13 +123,13 @@ export function checkQuietTurns(ctx: Context, now = Date.now()): void {
     const restarts = (ctx.stallRestarts.get(thread.id) ?? 0) + 1;
     const seconds = Math.round(limit / 1000);
     if (restarts > 2) {
-      if (restarts === 3) ctx.addMessage(thread.id, "system", `Codex가 ${seconds}초 넘게 응답하지 않습니다. 멈춤을 누른 뒤 다시 보내 보고, 계속되면 PC의 유하네스를 다시 시작해 주세요.`);
+      if (restarts === 3) ctx.addMessage(thread.id, "system", translate("recovery.codex_hasnt_responded_for_over_seconds_stop", { seconds }));
       ctx.stallRestarts.set(thread.id, restarts);
       continue;
     }
     ctx.stallRestarts.set(thread.id, restarts);
-    ctx.addMessage(thread.id, "system", `Codex가 ${seconds}초 동안 아무 응답이 없어 이 작업을 다시 시작합니다.`);
-    void ctx.restartQuietTurn(thread, turnId).catch((err) => ctx.addMessage(thread.id, "system", `다시 시작하지 못했습니다: ${errMsg(err)}. 멈춤을 누른 뒤 다시 보내 주세요.`));
+    ctx.addMessage(thread.id, "system", translate("recovery.codex_hasnt_responded_for_seconds_restarting_this", { seconds }));
+    void ctx.restartQuietTurn(thread, turnId).catch((err) => ctx.addMessage(thread.id, "system", translate("recovery.could_not_restart_stop_the_task_and", { value: errMsg(err) })));
   }
 }
 
@@ -136,7 +137,7 @@ export async function restartQuietTurn(ctx: Context, thread: Thread, turnId: str
   ctx.guardedTurns.add(turnId);
   if (thread.codexThreadId) await ctx.codexOf(ctx.runnerOfThread(thread)).interruptTurn(thread.codexThreadId, turnId).catch(() => {});
   if (thread.activeTurnId === turnId) thread.activeTurnId = null;
-  await ctx.deliver(thread, wrapMessage("user", "(유하네스: 방금 요청에 응답이 없어 다시 시작했습니다. 위의 마지막 요청을 이어서 진행해 주세요.)"));
+  await ctx.deliver(thread, wrapMessage("user", translate("recovery.youhaness_restarted_after_the_last_request_received")));
 }
 
 // ─────────────────────────────── schedules ───────────────────────────────
@@ -154,7 +155,7 @@ export async function runSchedules(ctx: Context, now = Date.now()): Promise<void
       const { note } = t.wake;
       t.wake = undefined;
       ctx.touchThread(t);
-      ctx.addMessage(t.id, "system", `예약한 시간이 되어 다시 깨어났습니다.${note ? ` (${note})` : ""}`);
+      ctx.addMessage(t.id, "system", translate("recovery.resumed_as_scheduled", { value: note ? ` (${note})` : "" }));
       void ctx.deliver(t, `<wake reason="scheduled">\n${note || "The time you set with wake_me_later has come."}\n</wake>`);
     }
     for (const p of ctx.store.projects) {
@@ -163,7 +164,7 @@ export async function runSchedules(ctx: Context, now = Date.now()): Promise<void
         try {
           await ctx.runRoutine(p.id, r.id, now);
         } catch (err) {
-          ctx.addMessage(p.coordinatorThreadId, "system", `반복 작업 "${r.title}"을(를) 시작하지 못했습니다: ${errMsg(err)}`);
+          ctx.addMessage(p.coordinatorThreadId, "system", translate("recovery.could_not_start_routine", { title: r.title, value: errMsg(err) }));
         }
       }
     }
@@ -180,14 +181,14 @@ export async function runSchedules(ctx: Context, now = Date.now()): Promise<void
 export async function runRoutine(ctx: Context, projectId: string, routineId: string, now = Date.now()): Promise<Thread> {
   const project = ctx.store.project(projectId);
   const r = project?.routines?.find((x) => x.id === routineId);
-  if (!project || !r) throw new Error("반복 작업을 찾을 수 없습니다.");
+  if (!project || !r) throw new Error(translate("recovery.routine_not_found"));
   const every = r.everyMinutes * 60_000;
   if (r.nextAt <= now) r.nextAt += Math.ceil((now - r.nextAt + 1) / every) * every;
   r.lastRunAt = now;
   ctx.store.touch();
   ctx.emitUi({ type: "project", project });
   const coord = ctx.mustThread(project.coordinatorThreadId);
-  const t = await ctx.spawnWorker(project, r.title, `${r.task}\n\n(반복 작업 "${r.title}"이 예약대로 시작한 스레드입니다.)`, coord, { from: "coordinator", code: r.code });
+  const t = await ctx.spawnWorker(project, r.title, translate("recovery.the_routine_started_this_thread_on_schedule", { task: r.task, title: r.title }), coord, { from: "coordinator", code: r.code, routineRun: true });
   r.lastThreadId = t.id;
   ctx.store.touch();
   ctx.emitUi({ type: "project", project });
@@ -207,7 +208,7 @@ export function watchPr(ctx: Context, threadId: string, url: string | null): voi
   if (url === null) t.pr = undefined;
   else {
     const clean = prUrlOf(url);
-    if (!clean) throw new Error(`PR 주소가 아닙니다: ${url}`);
+    if (!clean) throw new Error(translate("recovery.not_a_pr_url", { url }));
     if (t.pr?.url !== clean) t.pr = { url: clean, state: "open", seen: [] };
     ctx.prCheckedAt = 0;
   }
@@ -249,10 +250,10 @@ export async function checkPullRequests(ctx: Context): Promise<void> {
     pr.failing = s.checks.filter((c) => c.done && c.failed).map((c) => c.name);
     if (s.state !== "open") {
       pr.state = s.state;
-      ctx.addMessage(t.id, "system", s.state === "merged" ? "PR이 병합되었습니다. 지켜보기를 마칩니다." : "PR이 닫혔습니다. 지켜보기를 마칩니다.");
+      ctx.addMessage(t.id, "system", s.state === "merged" ? translate("recovery.the_pr_was_merged_watching_has_stopped") : translate("recovery.the_pr_was_closed_watching_has_stopped"));
       if (s.state === "merged" && t.state !== "done") ctx.setState(t, "done");
     } else if (events.length) {
-      ctx.addMessage(t.id, "system", `PR에 새 소식이 있어 스레드를 깨웠습니다: ${events.length === 1 ? events[0]!.split("\n")[0] : `${events.length}건`}`);
+      ctx.addMessage(t.id, "system", translate("recovery.the_thread_resumed_after_an_update_on", { value: events.length === 1 ? events[0]!.split("\n")[0] : translate("notifications.event_count", { count: events.length }) }));
       void ctx.deliver(t, `<pr-event url="${pr.url}">\n${events.map((e) => `- ${e}`).join("\n")}\n</pr-event>`);
     }
     ctx.touchThread(t);

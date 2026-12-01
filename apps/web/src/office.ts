@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 /**
  * Previews of Office files, as a page to show in a sandboxed frame. The libraries load only
  * when one is opened: Word through mammoth, XLSX through JSZip/XML, PowerPoint as each slide's
@@ -13,14 +14,14 @@ export function officeKind(ext: string): OfficeKind | null {
   return null;
 }
 
-export const UNSUPPORTED_SHEET = "이 스프레드시트 형식은 미리 볼 수 없습니다. 내려받아 여세요.";
+export const unsupportedSheet = () => translate("office.this_spreadsheet_format_cant_be_previewed_download");
 
 export async function officeHtml(kind: OfficeKind, data: ArrayBuffer): Promise<string> {
-  if (kind === "unsupported-sheet") throw new Error(UNSUPPORTED_SHEET);
+  if (kind === "unsupported-sheet") throw new Error(unsupportedSheet());
   if (kind === "docx") {
     const mammoth = await import("mammoth");
     const { value } = await mammoth.convertToHtml({ arrayBuffer: data });
-    return page(value || "<p class=empty>내용이 없는 문서입니다.</p>");
+    return page(value || translate("office.this_document_is_empty"));
   }
   if (kind === "xlsx") {
     const { readSpreadsheet, SHEET_ROWS, SHEET_COLUMNS } = await import("./spreadsheet.ts");
@@ -29,7 +30,7 @@ export async function officeHtml(kind: OfficeKind, data: ArrayBuffer): Promise<s
       const html = rows.map((row) => `<tr>${row.map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`).join("");
       return `<input class=sheet-toggle type=radio name=sheet id=sheet-${i}${i === 0 ? " checked" : ""}><label for=sheet-${i}>${esc(name)}</label><section class=sheet-panel><h2>${esc(name)}</h2><table>${html}</table></section>`;
     });
-    return page(`<div class=sheets>${sheets.join("")}</div><p class=empty>시트마다 처음 ${SHEET_ROWS}줄, ${SHEET_COLUMNS}열까지 보여 줍니다. 수식은 저장된 값을 보여 줍니다.</p>`);
+    return page(translate("office.showing_up_to_rows_and_columns_per", { value: sheets.join(""), SHEET_ROWS, SHEET_COLUMNS }));
   }
   const { default: JSZip } = await import("jszip");
   const zip = await JSZip.loadAsync(data);
@@ -47,7 +48,7 @@ export async function officeHtml(kind: OfficeKind, data: ArrayBuffer): Promise<s
     const [title, ...rest] = paras;
     parts.push(`<section class=slide><div class=no>${m[1]}</div><h2>${esc(title ?? "")}</h2>${rest.map((t) => `<p>${esc(t)}</p>`).join("")}</section>`);
   }
-  return page(parts.join("") || "<p class=empty>슬라이드가 없습니다.</p>", "슬라이드의 글자만 보여 줍니다. 그림과 배치는 내려받아 PowerPoint에서 보세요.");
+  return page(parts.join("") || translate("office.no_slides"), translate("office.only_slide_text_is_shown_download_and"));
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

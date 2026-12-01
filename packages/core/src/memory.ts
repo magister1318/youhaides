@@ -1,3 +1,5 @@
+import { t } from "./i18n.ts";
+
 /**
  * Project memory: one markdown file per subject. Every thread of the project gets the index
  * in its instructions and can read and write files. The local app keeps them as files
@@ -16,11 +18,11 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const MEMORY_LIMIT = 8192;
 
 export function checkMemoryName(name: string): void {
-  if (!NAME.test(name)) throw new Error(`invalid memory name "${name}" (use kebab-case)`);
+  if (!NAME.test(name)) throw new Error(t("core.invalid_memory_name", { name }));
 }
 
 export function checkMemoryContent(content: string): string {
-  if (new TextEncoder().encode(content).length > MEMORY_LIMIT) throw new Error("memory file is over 8KB; split it by subject");
+  if (new TextEncoder().encode(content).length > MEMORY_LIMIT) throw new Error(t("core.memory_too_large"));
   return content.endsWith("\n") ? content : content + "\n";
 }
 

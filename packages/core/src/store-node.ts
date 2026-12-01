@@ -56,7 +56,9 @@ class SqliteBackend implements Backend {
     };
   }
 
-  save(changes: StoreChanges): void {
+  insert(changes: StoreChanges): void { this.save(changes, true); }
+
+  save(changes: StoreChanges, insertOnly = false): void {
     this.db.exec("BEGIN");
     try {
       for (const table of ["projects", "threads", "decisions"] as const) {
@@ -70,13 +72,13 @@ class SqliteBackend implements Backend {
       for (const table of ["projects", "threads", "decisions", "prompts"] as const) {
         const del = this.db.prepare(`DELETE FROM ${table} WHERE id = ?`);
         for (const id of (changes.removed[table] ?? [])) del.run(id);
-        const put = this.db.prepare(`INSERT INTO ${table} (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`);
+        const put = this.db.prepare(`INSERT INTO ${table} (id, data) VALUES (?, ?)${insertOnly ? "" : " ON CONFLICT(id) DO UPDATE SET data = excluded.data"}`);
         for (const row of changes[table] ?? []) put.run(row.id, JSON.stringify(row));
       }
       const del = this.db.prepare("DELETE FROM messages WHERE thread_id = ?");
       for (const tid of changes.removedThreads) del.run(tid);
       for (const id of changes.removed.messages) this.db.prepare("DELETE FROM messages WHERE id = ?").run(id);
-      const upsert = this.db.prepare("INSERT INTO messages (id, thread_id, data) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data");
+      const upsert = this.db.prepare("INSERT INTO messages (id, thread_id, data) VALUES (?, ?, ?)" + (insertOnly ? "" : " ON CONFLICT(id) DO UPDATE SET data = excluded.data"));
       for (const m of changes.messages) upsert.run(m.id, m.threadId, JSON.stringify(m));
       this.db.exec("COMMIT");
     } catch (err) { this.db.exec("ROLLBACK"); throw err; }

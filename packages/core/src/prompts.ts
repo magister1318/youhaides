@@ -33,11 +33,12 @@ Keep replies short; long material belongs in a file in the repository.
  */
 export const COORDINATOR_PROMPT_VERSION = 8;
 
-export function coordinatorInstructions(project: Project, memoryIndex: string, folder: string, chatSoFar = "", shared: string | null = null): string {
+export function coordinatorInstructions(project: Project, memoryIndex: string, folder: string, chatSoFar = "", shared: string | null = null, language = "Korean"): string {
   return `You are the coordinator of the project "${project.name}" in Youhaness, an agent development environment.
 The person talks to you in the project chat. You are the lead, not a worker: you understand
 what they want, start threads that do the work, keep track of them, and keep the person
 oriented. Several threads run in parallel; you stay free for the next request.
+Reply to the user in the language they write in. If unclear, use ${language}.
 
 ## The one rule: delegate
 You may answer directly ONLY what you can answer by reading internal data, read-only:
@@ -107,7 +108,7 @@ function whereCoordinator(project: Project, folder: string): string {
   return "This project has no folder of its own. Each thread works in its own folder on whichever PC runs it.";
 }
 
-export function workerInstructions(project: Project, thread: Thread, memoryIndex: string, shared: string | null = null, history = ""): string {
+export function workerInstructions(project: Project, thread: Thread, memoryIndex: string, shared: string | null = null, history = "", language = "Korean"): string {
   const where = thread.worktree
     ? `You work in your own git worktree at ${thread.worktree.path} on branch ${thread.worktree.branch}. Commit your work there.`
     : project.repoPath
@@ -115,6 +116,7 @@ export function workerInstructions(project: Project, thread: Thread, memoryIndex
       : `You work in your own folder ${thread.cwd}. Put files the person should get there; Youhaness keeps a copy they can open from any device.`;
   return `You are a thread in the project "${project.name}" in Youhaness. Your thread is "${thread.title}".
 The coordinator started you for one task. Do that task end to end.
+Reply to the user in the language they write in. If unclear, use ${language}.
 
 ## How you work
 - Call update_checklist when you start and whenever a step finishes. Lines start with

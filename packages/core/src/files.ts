@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n.ts";
 import type { UploadThumbnail } from "./types.ts";
 
 /** Local thumbnail storage. */
@@ -18,8 +19,8 @@ export const UPLOAD_CHUNK = 4 * 1024 * 1024;
 export const UPLOAD_LIMIT = 500 * 1024 * 1024;
 export const MESSAGE_UPLOAD_LIMIT = 1024 * 1024 * 1024;
 export function checkUploadSizes(sizes: number[]): void {
-  if (sizes.some((n) => !Number.isSafeInteger(n) || n < 0 || n > UPLOAD_LIMIT)) throw new Error("파일은 500MB까지 보낼 수 있습니다.");
-  if (sizes.reduce((n, size) => n + size, 0) > MESSAGE_UPLOAD_LIMIT) throw new Error("한 메시지의 첨부 파일은 모두 합쳐 1GB까지 보낼 수 있습니다.");
+  if (sizes.some((n) => !Number.isSafeInteger(n) || n < 0 || n > UPLOAD_LIMIT)) throw new Error(translate("files.files_can_be_up_to_500_mb"));
+  if (sizes.reduce((n, size) => n + size, 0) > MESSAGE_UPLOAD_LIMIT) throw new Error(translate("files.total_attachments_in_one_message_can_be"));
 }
 
 /** Does not decode the payload (large files must arrive through the chunk route). */

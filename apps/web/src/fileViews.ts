@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import type { Attachment, LibraryItem, ThreadReview } from "../../../packages/core/src/types.ts";
 import type { ViewFile } from "./Outputs.tsx";
 
@@ -16,7 +17,7 @@ export function reviewFileView(file: ThreadReview["files"][number], threadId: st
 export function libraryFileView(file: LibraryItem): ViewFile {
   return {
     name: file.name, url: file.url,
-    where: file.kind === "shared" ? ["공용 폴더", file.where].filter(Boolean).join("/") : file.where,
+    where: file.kind === "shared" ? [translate("library.shared_folder"), file.where].filter(Boolean).join("/") : file.where,
     threadId: file.threadId, galleryThreadId: file.threadId,
     path: file.kind === "output" ? file.path : undefined,
   };

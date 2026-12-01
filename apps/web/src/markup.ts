@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 export type MarkTool = "pen" | "arrow" | "rectangle" | "text";
 export interface Mark { tool: MarkTool; color: string; width: number; points: Array<{ x: number; y: number }>; text?: string }
 export interface MarkHistory { past: Mark[][]; marks: Mark[]; future: Mark[][] }
@@ -6,13 +7,13 @@ export function changeMarks(h: MarkHistory, marks: Mark[]): MarkHistory { return
 export function undoMarks(h: MarkHistory): MarkHistory { return h.past.length ? { past: h.past.slice(0, -1), marks: h.past.at(-1)!, future: [h.marks, ...h.future] } : h; }
 export function redoMarks(h: MarkHistory): MarkHistory { return h.future.length ? { past: [...h.past, h.marks], marks: h.future[0]!, future: h.future.slice(1) } : h; }
 export function flattenSize(width: number, height: number): { width: number; height: number } {
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) throw new Error("이미지 크기를 확인해 주세요.");
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) throw new Error(translate("markup.check_the_image_dimensions"));
   const scale = Math.min(1, 4096 / Math.max(width, height));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 export const markupMime = (mime: string, name: string): "image/jpeg" | "image/png" => mime === "image/jpeg" || /\.jpe?g$/i.test(name) ? "image/jpeg" : "image/png";
 export function markupFile(blob: Blob, name: string): File {
-  return new File([blob], `${name.replace(/\.[^.]+$/, "")}-표시.${blob.type === "image/jpeg" ? "jpg" : "png"}`, { type: blob.type });
+  return new File([blob], translate("markup.marked", { value: name.replace(/\.[^.]+$/, ""), value2: blob.type === "image/jpeg" ? "jpg" : "png" }), { type: blob.type });
 }
 export function drawMark(c: CanvasRenderingContext2D, m: Mark): void {
   const a = m.points[0], b = m.points.at(-1); if (!a || !b) return;

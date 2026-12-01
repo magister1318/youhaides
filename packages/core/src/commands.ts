@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n.ts";
 import type { Orchestrator } from "./orchestrator.ts";
 import type { UiCommand, UiEvent } from "./types.ts";
 
@@ -7,6 +8,22 @@ import type { UiCommand, UiEvent } from "./types.ts";
  */
 export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (e: UiEvent) => void): Promise<void> {
   switch (cmd.type) {
+    case "testNotification":
+      orch.emit("testNotification");
+      return;
+    case "setLanguage":
+      return orch.setLanguage(cmd.language, cmd.system);
+    case "systemLanguage":
+      return orch.setSystemLanguage(cmd.system);
+    case "finishOnboarding":
+      return orch.finishOnboarding();
+    case "setNotifications":
+      return orch.setNotifications(cmd.kind, cmd.enabled);
+    case "checkCodex":
+      return orch.checkCodex?.();
+    case "refreshAccount":
+      await orch.refreshAccount(cmd.runnerId);
+      return;
     case "loadMoveInfo":
       return reply({ type: "moveInfo", info: await orch.threadMoveInfo(cmd.threadId) });
     case "moveThread":
@@ -66,13 +83,13 @@ export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (
       return reply({ type: "notice", message: await orch.refreshCodex(cmd.runnerId) });
     case "updateApp":
       await orch.updateApp(cmd.runnerId);
-      return reply({ type: "notice", message: "업데이트를 받는 중입니다. 끝나면 유하네스가 다시 시작되며 잠시 연결이 끊깁니다." });
+      return reply({ type: "notice", message: translate("commands.downloading_an_update_youhaness_will_restart_and") });
     case "reorderProjects":
       orch.reorderProjects(cmd.ids);
       return;
     case "moveProject":
       await orch.moveProject(cmd.projectId, cmd);
-      return reply({ type: "notice", message: "프로젝트 위치를 바꿨습니다. 코디네이터는 새 위치에서 다시 시작하고, 이미 있던 스레드는 원래 위치에서 계속합니다." });
+      return reply({ type: "notice", message: translate("commands.project_location_changed_the_coordinator_will_restart") });
     case "diagnose":
       return reply({ type: "diagnostics", runnerId: cmd.runnerId, report: await orch.diagnostics(cmd.runnerId) });
     case "loadMcp":
@@ -84,7 +101,7 @@ export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (
       return reply({ type: "mcp", ...(await orch.mcpState()) });
     case "finishLogin":
       await orch.finishLogin(cmd.runnerId, cmd.url);
-      return reply({ type: "notice", message: "PC에 로그인 결과를 넘겼습니다." });
+      return reply({ type: "notice", message: translate("commands.passed_the_sign_in_result_to_the") });
     case "mcpLogin":
       return reply({ type: "mcpLogin", runnerId: cmd.runnerId, name: cmd.name, url: await orch.mcpLogin(cmd.runnerId, cmd.name) });
     case "mergeThread":
@@ -94,9 +111,11 @@ export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (
     case "login":
       await orch.login(cmd.method, cmd.runnerId);
       return;
-    case "createProject":
-      await orch.createProject(cmd);
+    case "createProject": {
+      const project = await orch.createProject(cmd);
+      if (cmd.requestId) reply({ type: "projectCreated", requestId: cmd.requestId, project });
       return;
+    }
     case "deleteProject":
       orch.deleteProject(cmd.projectId);
       return;

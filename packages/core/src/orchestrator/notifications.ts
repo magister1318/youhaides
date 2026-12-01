@@ -1,3 +1,4 @@
+import { t as translate } from "../i18n.ts";
 import { type ThreadItem } from "../codex/protocol.ts";
 import type { IncomingNotification } from "../codex/rpc.ts";
 import { coordinatorViolation, parseCoordinatorDecision } from "../policy.ts";
@@ -15,6 +16,7 @@ type Context = Pick<OrchestratorContext,
   | 'closingThreads'
   | 'delegateFallback'
   | 'drain'
+  | 'emit'
   | 'emitUi'
   | 'fileChanges'
   | 'finishedTurns'
@@ -50,13 +52,13 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
     return;
   }
   if (method === "mcpServer/oauthLogin/completed") {
-    ctx.emitUi(params.success ? { type: "notice", message: `${runner.info.name}에서 ${params.name} 로그인을 마쳤습니다.` } : { type: "error", message: `${params.name} 로그인 실패: ${params.error ?? "알 수 없는 오류"}` });
+    ctx.emitUi(params.success ? { type: "notice", message: translate("notifications.signed_in_to_on", { name: runner.info.name, name2: params.name }) } : { type: "error", message: translate("notifications.could_not_sign_in_to", { name: params.name, value: params.error ?? translate("notifications.unknown_error") }) });
     return;
   }
   if (method === "account/login/completed" || method === "account/updated") {
     if (method === "account/login/completed" && !params.success) {
       runner.info.account.pendingLogin = null;
-      ctx.emitUi({ type: "error", message: `ChatGPT 로그인에 실패했습니다: ${params.error ?? "알 수 없는 오류"}. PC 창에서 다시 로그인해 주세요.` });
+      ctx.emitUi({ type: "error", message: translate("notifications.could_not_sign_in_to_chatgpt_try", { value: params.error ?? translate("notifications.unknown_error") }) });
     }
     void ctx.refreshAccount(runnerId).catch(() => {});
     return;
@@ -84,6 +86,11 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
       break;
     case "turn/completed": {
       const turn = params.turn;
+      const currentTurn = thread.activeTurnId === turn.id;
+      const finishedWithResult = thread.kind === "worker" && currentTurn && turn.status === "completed"
+        && (thread.routineRun || ctx.store.messagesOf(thread.id).some((message) => (
+          message.author === "agent" && !!message.text.trim() && message.ts >= (thread.stateSince ?? thread.updatedAt)
+        )));
       if (ctx.turnActivity.get(thread.id)?.turnId === turn.id) ctx.turnActivity.delete(thread.id);
       if (thread.kind === "coordinator" && !ctx.guardedTurns.has(turn.id)) ctx.undelegated.delete(thread.id);
       ctx.finishedTurns.add(turn.id);
@@ -100,16 +107,17 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
         void ctx.track(ctx.attachTurnOutputs(thread), thread.id).catch(() => {});
       }
       if (turn.status === "failed") {
-        ctx.addMessage(thread.id, "system", `작업이 실패했습니다: ${codexTrouble(turn.error?.message ?? "알 수 없는 오류")}`);
+        ctx.addMessage(thread.id, "system", translate("notifications.the_task_failed", { value: codexTrouble(turn.error?.message ?? translate("notifications.unknown_error")) }));
         ctx.setState(thread, "failed");
       } else if (turn.status === "interrupted") {
-        if (!ctx.guardedTurns.has(turn.id)) ctx.addMessage(thread.id, "system", "멈췄습니다. 메시지를 보내면 이어서 합니다.");
+        if (!ctx.guardedTurns.has(turn.id)) ctx.addMessage(thread.id, "system", translate("notifications.stopped_send_a_message_to_continue"));
         ctx.setState(thread, "idle");
       } else if (thread.state === "working" || thread.state === "failed") {
         ctx.setState(thread, "idle");
       } else {
         ctx.touchThread(thread);
       }
+      if (finishedWithResult && thread.state !== "blocked") ctx.emit("workerTurnFinished", thread);
       if (thread.pendingInputs?.length) void ctx.drain(thread);
       if (thread.pendingMove) ctx.applyThreadMove(thread);
       break;
@@ -130,7 +138,7 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
       ctx.onItem(thread, params.item as ThreadItem, method === "item/completed", params.turnId);
       break;
     case "error":
-      if (!params.willRetry) ctx.addMessage(thread.id, "system", `Codex 오류: ${codexTrouble(params.error?.message ?? "알 수 없는 오류")}`);
+      if (!params.willRetry) ctx.addMessage(thread.id, "system", translate("notifications.codex_error", { value: codexTrouble(params.error?.message ?? translate("notifications.unknown_error")) }));
       break;
   }
 }
@@ -189,11 +197,11 @@ export function guardCoordinator(ctx: Context, coord: Thread, turnId: string, vi
   const project = ctx.store.project(coord.projectId);
   if (!project) return;
   if (!request) {
-    ctx.addMessage(coord.id, "system", `코디네이터가 직접 작업하려고 해서(${violation}) 멈췄습니다.`);
+    ctx.addMessage(coord.id, "system", translate("notifications.the_coordinator_tried_to_do_the_work", { violation }));
     return;
   }
   const title = request.split("\n")[0]!.trim().slice(0, 40) || "Task";
-  ctx.addMessage(coord.id, "system", `코디네이터가 직접 작업하려고 해서(${violation}) 멈추고 스레드로 넘겼습니다.`);
+  ctx.addMessage(coord.id, "system", translate("notifications.the_coordinator_tried_to_do_the_work_2", { violation }));
   ctx.undelegated.delete(coord.id);
   void ctx.spawnWorker(project, title, request, coord, { from: "user", images: ctx.imagesForRequest(coord, request) });
 }
@@ -205,7 +213,7 @@ export function guardCoordinator(ctx: Context, coord: Thread, turnId: string, vi
 export function withPersonsWords(ctx: Context, coordinator: Thread, task: string): string {
   const said = ctx.personsRequest(coordinator)?.trim();
   if (!said || task.includes(said)) return task;
-  return `${task}\n\n사용자가 보낸 원문:\n${said}`;
+  return translate("notifications.original_user_message", { task, said });
 }
 
 export function personsRequest(ctx: Context, thread: Thread): string | undefined {

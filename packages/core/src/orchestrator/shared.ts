@@ -1,3 +1,4 @@
+import { t as translate } from "../i18n.ts";
 import type { CodexClient } from "../codex/client.ts";
 import { type ApprovalDecision, type DynamicToolCallResponse, type ThreadItem } from "../codex/protocol.ts";
 import type { IncomingRequest } from "../codex/rpc.ts";
@@ -70,7 +71,7 @@ export function describePermissions(p: any): string {
  * wholesale (permission requests).
  */
 export function allowRuleOf(kind: Approval["kind"], params: any): AllowRule | null {
-  if (kind === "fileChange") return { key: "fileChange", label: "파일 변경" };
+  if (kind === "fileChange") return { key: "fileChange", label: translate("shared.file_change") };
   if (kind === "mcpTool") {
     const meta = params?._meta ?? {};
     const server = String(params?.serverName ?? "");
@@ -83,7 +84,7 @@ export function allowRuleOf(kind: Approval["kind"], params: any): AllowRule | nu
     const words = commandWords(String(params?.command ?? ""));
     if (!words.length) return null;
     const name = words.slice(0, 2).join(" ");
-    return { key: `command:${name.toLowerCase()}`, label: `명령 ${name}` };
+    return { key: `command:${name.toLowerCase()}`, label: translate("shared.command", { name }) };
   }
   return null;
 }
@@ -192,9 +193,9 @@ export function cleanRoutine(r: Partial<Routine>): Routine {
   const task = String(r.task ?? "").trim().slice(0, 4000);
   const everyMinutes = Math.round(Number(r.everyMinutes));
   const nextAt = Number(r.nextAt);
-  if (!title || !task) throw new Error("반복 작업에는 이름과 할 일이 있어야 합니다.");
-  if (!Number.isFinite(everyMinutes) || everyMinutes < 15) throw new Error("반복 간격은 15분 이상이어야 합니다.");
-  if (!Number.isFinite(nextAt)) throw new Error("반복 작업의 첫 시간이 올바르지 않습니다.");
+  if (!title || !task) throw new Error(translate("shared.a_routine_needs_a_name_and_a"));
+  if (!Number.isFinite(everyMinutes) || everyMinutes < 15) throw new Error(translate("shared.routines_must_run_at_least_15_minutes"));
+  if (!Number.isFinite(nextAt)) throw new Error(translate("shared.the_first_run_time_is_invalid"));
   return {
     id: typeof r.id === "string" && r.id ? r.id : id("rtn"),
     title,
@@ -235,9 +236,9 @@ function detailOf(text: string | null | undefined, keepEnd = true): string | und
 }
 
 function mcpResultText(it: any): string {
-  if (it.error) return `오류: ${it.error.message ?? JSON.stringify(it.error)}`;
+  if (it.error) return translate("shared.error", { value: it.error.message ?? JSON.stringify(it.error) });
   const content = it.result?.content;
-  if (Array.isArray(content)) return content.map((c: any) => (c?.type === "text" ? c.text : `[${c?.type ?? "내용"}]`)).join("\n");
+  if (Array.isArray(content)) return content.map((c: any) => (c?.type === "text" ? c.text : `[${c?.type ?? translate("shared.content")}]`)).join("\n");
   return it.result ? JSON.stringify(it.result, null, 2) : "";
 }
 
@@ -247,7 +248,7 @@ export function describeActivity(item: ThreadItem): Message["activity"] | null {
   switch (item.type) {
     case "commandExecution": {
       const out = detailOf(it.aggregatedOutput);
-      const exit = typeof it.exitCode === "number" ? `종료 코드 ${it.exitCode}` : "";
+      const exit = typeof it.exitCode === "number" ? translate("shared.exit_code", { exitCode: it.exitCode }) : "";
       return withDetail({ kind: "command", summary: it.command ?? "", status: it.status ?? "" }, [exit, out].filter(Boolean).join("\n") || undefined);
     }
     case "fileChange":
@@ -256,14 +257,14 @@ export function describeActivity(item: ThreadItem): Message["activity"] | null {
         detailOf((it.changes ?? []).map((c: any) => (c.diff ? `--- ${c.path}\n${c.diff}` : "")).filter(Boolean).join("\n"), false),
       );
     case "mcpToolCall": {
-      const args = it.arguments && Object.keys(it.arguments).length ? `입력: ${JSON.stringify(it.arguments)}` : "";
+      const args = it.arguments && Object.keys(it.arguments).length ? translate("shared.input", { value: JSON.stringify(it.arguments) }) : "";
       return withDetail({ kind: "tool", summary: `${it.server}.${it.tool}`, status: it.status ?? "" }, detailOf([args, mcpResultText(it)].filter(Boolean).join("\n\n")));
     }
     case "webSearch":
       // The query often arrives only on completion, or only inside the action.
       return {
         kind: "webSearch",
-        summary: it.query || it.action?.query || it.action?.queries?.[0] || it.action?.url || "웹 검색",
+        summary: it.query || it.action?.query || it.action?.queries?.[0] || it.action?.url || translate("shared.web_search"),
         status: "",
       };
     case "reasoning": {
@@ -274,7 +275,7 @@ export function describeActivity(item: ThreadItem): Message["activity"] | null {
       return withDetail({ kind: "reasoning", summary: title, status: "" }, detailOf(summary, false));
     }
     case "plan":
-      return it.text ? withDetail({ kind: "plan", summary: "계획", status: "" }, detailOf(it.text, false)) : null;
+      return it.text ? withDetail({ kind: "plan", summary: translate("shared.plan"), status: "" }, detailOf(it.text, false)) : null;
     default:
       return null;
   }
@@ -308,18 +309,18 @@ export function approvalChanges(changes: unknown[]): ApprovalChange[] {
 
 export function describeFileChange(changes: ApprovalChange[] | undefined, grantRoot: string | null | undefined, reason: string | null | undefined) {
   const list = changes ?? [];
-  const head = list.length ? `파일 ${list.length}개: ${list.map((c) => c.path.split(/[\\/]/).pop()).join(", ")}` : "파일 수정";
-  return { summary: `${head}${grantRoot ? `\n(${grantRoot} 아래에 쓰기 허용 요청)` : ""}`, reason: reason ?? null, ...(list.length ? { changes: list } : {}) };
+  const head = list.length ? translate("shared.files", { length: list.length, value: list.map((c) => c.path.split(/[\\/]/).pop()).join(", ") }) : translate("shared.file_edit");
+  return { summary: `${head}${grantRoot ? translate("shared.request_to_allow_writes_under", { grantRoot }) : ""}`, reason: reason ?? null, ...(list.length ? { changes: list } : {}) };
 }
 
 /** A Codex error in Korean, with what to do next. */
 export function codexTrouble(message: string): string {
   const m = message.toLowerCase();
-  if (/usage limit|rate limit|quota|429/.test(m)) return `ChatGPT 사용 한도에 걸렸습니다. 한도가 풀리면(왼쪽 아래 사용량 막대) 메시지를 다시 보내 주세요. (${message})`;
-  if (/unauthori[sz]ed|401|not logged in|login|token.*(expired|invalid)/.test(m)) return `ChatGPT 로그인이 풀렸습니다. PC 창에서 다시 로그인한 뒤 메시지를 다시 보내 주세요. (${message})`;
-  if (/context window|context length|too long|maximum context/.test(m)) return `대화가 너무 길어져 더 진행할 수 없습니다. 새 스레드로 나눠 맡겨 주세요. (${message})`;
-  if (/stream|disconnect|network|timed? ?out|econn|socket|503|502|overloaded/.test(m)) return `Codex 서버와의 연결이 끊겼습니다. 잠시 뒤 메시지를 다시 보내 주세요. (${message})`;
-  return `${message}. 같은 메시지를 다시 보내 보고, 계속되면 알려 주세요.`;
+  if (/usage limit|rate limit|quota|429/.test(m)) return translate("shared.youve_reached_a_chatgpt_usage_limit_send", { message });
+  if (/unauthori[sz]ed|401|not logged in|login|token.*(expired|invalid)/.test(m)) return translate("shared.your_chatgpt_sign_in_expired_sign_in", { message });
+  if (/context window|context length|too long|maximum context/.test(m)) return translate("shared.this_conversation_is_too_long_to_continue", { message });
+  if (/stream|disconnect|network|timed? ?out|econn|socket|503|502|overloaded/.test(m)) return translate("shared.the_codex_server_disconnected_wait_a_moment", { message });
+  return translate("shared.try_sending_the_same_message_again_let", { message });
 }
 
 export function toBase64(bytes: Uint8Array): string {

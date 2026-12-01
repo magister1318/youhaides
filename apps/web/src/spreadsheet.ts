@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 /** Read-only XLSX preview using the existing JSZip dependency and the browser's XML parser.
  * No formulas, macros, links or external relationships are executed. */
 export const SHEET_ROWS = 1000;
@@ -9,9 +10,9 @@ const elements = (node: Document | Element, name: string) => Array.from(node.get
 const text = (node: Element, name: string) => elements(node, name).map((e) => e.textContent ?? "").join("");
 
 function xml(source: string): Document {
-  if (/<!DOCTYPE/i.test(source)) throw new Error("이 문서는 미리 볼 수 없습니다. 내려받아 여세요.");
+  if (/<!DOCTYPE/i.test(source)) throw new Error(translate("spreadsheet.this_document_cant_be_previewed_download_it"));
   const doc = new DOMParser().parseFromString(source, "application/xml");
-  if (elements(doc, "parsererror").length) throw new Error("문서 형식이 맞지 않습니다.");
+  if (elements(doc, "parsererror").length) throw new Error(translate("spreadsheet.the_document_format_is_invalid"));
   return doc;
 }
 
@@ -59,7 +60,7 @@ export async function readSpreadsheet(data: ArrayBuffer): Promise<PreviewSheet[]
   const zip = await JSZip.loadAsync(data);
   const readXml = async (path: string) => {
     const file = zip.file(path);
-    if (!file) throw new Error("문서 형식이 맞지 않습니다.");
+    if (!file) throw new Error(translate("spreadsheet.the_document_format_is_invalid"));
     return xml(await file.async("string"));
   };
   const book = await readXml("xl/workbook.xml");
@@ -123,7 +124,7 @@ export async function readSpreadsheet(data: ArrayBuffer): Promise<PreviewSheet[]
       maxRow = Math.max(maxRow, row);
       maxColumn = Math.max(maxColumn, column);
     }
-    sheets.push({ name: sheet.getAttribute("name") ?? "시트", rows: Array.from({ length: maxRow }, (_, r) =>
+    sheets.push({ name: sheet.getAttribute("name") ?? translate("spreadsheet.sheet"), rows: Array.from({ length: maxRow }, (_, r) =>
       Array.from({ length: maxColumn }, (_, c) => cells.get(r + 1)?.get(c + 1) ?? "")) });
   }
   return sheets;

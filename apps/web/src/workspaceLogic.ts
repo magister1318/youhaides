@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import type { PendingInput, SavedPrompt, Snapshot, Thread } from "../../../packages/core/src/types.ts";
 
 export function filterPrompts(prompts: readonly SavedPrompt[], projectId: string, query: string): SavedPrompt[] {
@@ -21,20 +22,20 @@ export function sortThreads(a: Thread, b: Thread): number {
   return Number(!!b.pinnedAt) - Number(!!a.pinnedAt) || (a.pinnedAt && b.pinnedAt ? a.pinnedAt - b.pinnedAt : b.updatedAt - a.updatedAt);
 }
 
-export const BOARD_GROUPS = ["승인 대기", "작업 중", "검토 대기", "대기", "최근 완료"] as const;
-export type BoardGroup = typeof BOARD_GROUPS[number];
+export const boardGroups = () => [translate("workspaceLogic.awaiting_approval"), translate("conversation.working"), translate("threadList.in_review"), translate("ui.waiting"), translate("workspaceLogic.recently_completed")] as const;
+export type BoardGroup = ReturnType<typeof boardGroups>[number];
 export function boardGroup(s: Snapshot, t: Thread, now: number): BoardGroup | null {
   if (t.archived || t.kind === "coordinator" || s.projects.some((p) => p.coordinatorThreadId === t.id)) return null;
-  if (s.approvals.some((a) => a.threadId === t.id) || s.decisions.some((d) => d.threadId === t.id && d.chosen === null && !d.answer && !d.withdrawn)) return "승인 대기";
+  if (s.approvals.some((a) => a.threadId === t.id) || s.decisions.some((d) => d.threadId === t.id && d.chosen === null && !d.answer && !d.withdrawn)) return translate("workspaceLogic.awaiting_approval");
   const project = s.projects.find((p) => p.id === t.projectId);
   const runnerId = t.runnerId ?? project?.runnerId;
   const online = runnerId ? s.runners.some((r) => r.id === runnerId && r.online) : s.runners.some((r) => r.online);
-  if (t.pendingInputs?.length && (!online || !t.activeTurnId)) return "대기";
-  if (t.state === "working" || t.activeTurnId) return "작업 중";
-  if (t.state === "review" || t.state === "failed") return "검토 대기";
+  if (t.pendingInputs?.length && (!online || !t.activeTurnId)) return translate("ui.waiting");
+  if (t.state === "working" || t.activeTurnId) return translate("conversation.working");
+  if (t.state === "review" || t.state === "failed") return translate("threadList.in_review");
   // Codex also returns a completed conversation to idle without an explicit done tool call.
-  if ((t.state === "done" || (t.state === "idle" && latestReply(s, t.id))) && now - (t.stateSince ?? t.updatedAt) <= 86400_000) return "최근 완료";
-  if (t.pendingInputs?.length) return "대기";
+  if ((t.state === "done" || (t.state === "idle" && latestReply(s, t.id))) && now - (t.stateSince ?? t.updatedAt) <= 86400_000) return translate("workspaceLogic.recently_completed");
+  if (t.pendingInputs?.length) return translate("ui.waiting");
   return null;
 }
 

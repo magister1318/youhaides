@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { Approval, Decision, Project, Snapshot, Thread } from "../../../packages/core/src/types.ts";
@@ -38,8 +39,8 @@ export function Inbox({ state, send, project, onSelect, openRequest = 0 }: { sta
     <div className={`inbox ${open ? "open" : ""}`}>
       <button className="inbox-head" onClick={() => setExpanded(!open)} aria-expanded={open}>
         <ChevronRight size={15} className="chev" />
-        <b>확인이 필요한 일 {items.length}개</b>
-        <span className="muted small">스레드가 답을 기다리는 동안 멈춰 있습니다</span>
+        <b>{translate("inbox.attention_count", { count: items.length })}</b>
+        <span className="muted small">{translate("inbox.threads_pause_while_waiting_for_your_answer")}</span>
       </button>
       {open && (
         <div className="inbox-list">

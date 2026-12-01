@@ -570,20 +570,22 @@ test("attachments are saved for Codex: images as localImage input, every file li
   const input = turnStarts.filter((p) => p.threadId === coord.codexThreadId).at(-1).input;
   assert.deepEqual(input.filter((i: any) => i.type === "localImage").map((i: any) => i.path), [msg.attachments![0]!.path]);
   assert.match(input[0].text, /<attachments>[\s\S]*notes\.txt/);
-  const server = startUiServer(orch, { port: 0, host: new LocalHost(dataDir) });
+  const access = Buffer.alloc(32, 1).toString("base64url");
+  const options = { headers: { authorization: `Bearer ${access}` } };
+  const server = startUiServer(orch, { port: 0, host: new LocalHost(dataDir), token: access });
   await new Promise<void>((resolve) => server.once("listening", resolve));
   try {
     const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     const attachment = msg.attachments![0]!;
     assert.equal(attachment.thumb, `${attachment.url}?thumb=1`);
-    const response = await fetch(base + attachment.thumb);
+    const response = await fetch(base + attachment.thumb, options);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), "image/webp");
     assert.match(response.headers.get("cache-control")!, /max-age=31536000/);
     assert.equal(await response.text(), "local thumbnail");
-    assert.equal(Buffer.from(await (await fetch(base + attachment.url)).arrayBuffer()).toString("base64"), png);
+    assert.equal(Buffer.from(await (await fetch(base + attachment.url, options)).arrayBuffer()).toString("base64"), png);
     orch.deleteProject(project.id);
-    assert.equal((await fetch(base + attachment.thumb)).status, 404);
+    assert.equal((await fetch(base + attachment.thumb, options)).status, 404);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
   }

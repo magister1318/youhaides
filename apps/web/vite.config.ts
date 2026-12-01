@@ -11,7 +11,9 @@ export default defineConfig({
   define: { __YOUHANESS_VERSION__: JSON.stringify(desktop.version) },
   server: {
     port: 5173,
+    strictPort: true,
     proxy: {
+      "^/\\?token=": { target: `http://127.0.0.1:${corePort}` },
       "/health": { target: `http://127.0.0.1:${corePort}` },
       "/ws": { target: `ws://127.0.0.1:${corePort}`, ws: true },
       "/api": { target: `http://127.0.0.1:${corePort}` },

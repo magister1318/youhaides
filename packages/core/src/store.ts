@@ -58,6 +58,7 @@ export interface Backend {
   /** A paged backend loads only its recovery window. */
   load(): StoreData;
   save(changes: StoreChanges): number | void;
+  insert?(data: StoreChanges): void;
   page?(threadId: string, limit: number, beforeId?: string, kind?: MessageKind): MessagePage;
   message?(id: string): Message | undefined;
   fileMessages?(threadId: string): Iterable<Message>;
@@ -157,6 +158,23 @@ export class Store {
   addThread(t: Thread): void { this.data.threads.push(t); this.dirty.threads.add(t.id); this.save(); }
   addDecision(d: Decision): void { this.data.decisions.push(d); this.dirty.decisions.add(d.id); this.save(); }
   addMessage(m: Message): void { this.index(m); this.touchMessage(m); }
+  /** Apply a validated import atomically before exposing any of it to callers. */
+  importData(data: StoreData): void {
+    this.flush();
+    const removed = { projects: [], threads: [], decisions: [], messages: [], prompts: [] };
+    const changes = { ...data, removed, removedThreads: [] };
+    if (this.backend?.insert) this.backend.insert(changes);
+    else this.backend?.save(changes);
+    for (const table of ["projects", "threads", "decisions", "prompts"] as const) {
+      const added = data[table] ?? [];
+      for (const row of added) {
+        (this.data[table] as Array<Project | Thread | Decision | SavedPrompt>).push(row);
+        this.saved[table].set(row.id, JSON.stringify(row));
+      }
+    }
+    for (const message of data.messages) this.index(message);
+    if (this.backend?.page) this.trim();
+  }
   removeProject(id: string): void {
     this.data.projects = this.data.projects.filter((p) => p.id !== id);
     this.removed.projects.add(id); this.dirty.projects.delete(id);

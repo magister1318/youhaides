@@ -1,3 +1,5 @@
+import { languageNames } from "../preferences.ts";
+import { getLocale, t as translate } from "../i18n.ts";
 import { textInput } from "../codex/protocol.ts";
 import { RpcRequestError } from "../codex/rpc.ts";
 import { COORDINATOR_CONFIG, COORDINATOR_OUTPUT_SCHEMA } from "../policy.ts";
@@ -52,10 +54,10 @@ export function updatePendingInput(ctx: Context, threadId: string, inputId: stri
   const at = list.findIndex((p) => p.id === inputId);
   const input = list[at];
   const locked = (p: PendingInput) => !!p.delivery || p === thread.pendingInput || (!!p.id && p.id === thread.pendingInput?.id);
-  if (!input || locked(input)) throw new Error("이미 PC에 전달한 지시는 바꿀 수 없습니다. 목록을 새로 불러왔습니다.");
-  if (!["edit", "delete", "up", "down"].includes(action)) throw new Error("알 수 없는 변경입니다.");
+  if (!input || locked(input)) throw new Error(translate("turns.instructions_already_sent_to_the_pc_cant"));
+  if (!["edit", "delete", "up", "down"].includes(action)) throw new Error(translate("turns.unknown_change"));
   if (action === "edit") {
-    if (typeof text !== "string" || !text.trim() || text.length > 20_000) throw new Error("지시는 1~20,000자로 적어 주세요.");
+    if (typeof text !== "string" || !text.trim() || text.length > 20_000) throw new Error(translate("turns.use_1_20_000_characters_for_the"));
     const message = input.messageId ? ctx.store.message(input.messageId) : undefined;
     input.userText = text;
     if (message && (message.author === "user" || message.author === "coordinator")) {
@@ -75,7 +77,7 @@ export function updatePendingInput(ctx: Context, threadId: string, inputId: stri
   else {
     const to = at + (action === "up" ? -1 : 1);
     if (!list[to]) return;
-    if (locked(list[to]!)) throw new Error("전달 중인 지시 앞으로 옮길 수 없습니다.");
+    if (locked(list[to]!)) throw new Error(translate("turns.this_cant_be_moved_ahead_of_an"));
     [list[at], list[to]] = [list[to]!, input];
   }
   if (!list.length) {
@@ -132,7 +134,7 @@ export function withNewInstructions(ctx: Context, thread: Thread, text: string):
   if (thread.instructionsSeen === seen) return text;
   thread.instructionsSeen = seen;
   ctx.store.touch();
-  const body = project.instructions.trim() || "(지침이 지워졌습니다. 이전 지침은 더 따르지 않습니다.)";
+  const body = project.instructions.trim() || translate("turns.the_instructions_were_removed_stop_following_them");
   return `<project-instructions updated="true">\nThe person changed the project instructions. From now on follow these instead of the earlier ones:\n${body}\n</project-instructions>\n${text}`;
 }
 
@@ -150,7 +152,7 @@ export function deliver(ctx: Context, thread: Thread, text: string, images: stri
   ctx.store.flush();
   if (!ctx.runnerFor(thread)) {
     const r = ctx.runners.get(ctx.runnerIdOfThread(thread));
-    ctx.addMessage(thread.id, "system", r && !ctx.movable(thread) ? `${r.info.name}이(가) 연결되어 있지 않아 다시 연결되면 전달합니다.` : "켜져 있는 PC가 없어 PC가 연결되면 이어서 합니다.");
+    ctx.addMessage(thread.id, "system", r && !ctx.movable(thread) ? translate("turns.is_disconnected_the_instruction_will_be_sent", { name: r.info.name }) : translate("turns.no_pc_is_online_work_will_resume"));
     return Promise.resolve();
   }
   return ctx.drain(thread);
@@ -197,7 +199,7 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
         }
         if (!runner.codex || err instanceof OfflineError) break;
         delete thread.pendingInput;
-        ctx.addMessage(thread.id, "system", `메시지를 전하지 못했습니다: ${codexTrouble(errMsg(err))}`);
+        ctx.addMessage(thread.id, "system", translate("turns.could_not_deliver_the_message", { value: codexTrouble(errMsg(err)) }));
         ctx.setState(thread, "failed");
       }
       ctx.acceptInput(thread, input);
@@ -304,8 +306,8 @@ export async function ensureCodexThread(ctx: Context, thread: Thread, runner: Ru
   const context = coordinator || thread.forkOf ? ctx.chatSoFar(thread) : "";
   let restored = thread.handover ?? (typeof context === "string" ? context : await context);
   const developerInstructions = coordinator
-    ? coordinatorInstructions(project, memory, thread.cwd, restored, shared)
-    : workerInstructions(project, thread, memory, shared, restored);
+    ? coordinatorInstructions(project, memory, thread.cwd, restored, shared, languageNames[getLocale()])
+    : workerInstructions(project, thread, memory, shared, restored, languageNames[getLocale()]);
   const { threadId } = await codex.startThread({
     cwd: thread.cwd,
     model: ctx.opts.model ?? null,
@@ -342,7 +344,7 @@ export async function prepareThread(ctx: Context, thread: Thread, project: Proje
       repo = await host.syncRepo(project.id, project.repoUrl);
     } catch (err) {
       if (!runner.host || err instanceof OfflineError) throw err;
-      ctx.addMessage(thread.id, "system", `${runner.info.name}에서 저장소를 받지 못했습니다 (${errMsg(err)}). 저장소 없이 진행합니다.`);
+      ctx.addMessage(thread.id, "system", translate("turns.could_not_clone_the_repository_on_continuing", { name: runner.info.name, value: errMsg(err) }));
     }
   }
   if (thread.kind === "worker" && repo) {
@@ -352,7 +354,7 @@ export async function prepareThread(ctx: Context, thread: Thread, project: Proje
     } catch (err) {
       if (!runner.host || err instanceof OfflineError) throw err;
       if (!project.repoPath) throw err;
-      ctx.addMessage(thread.id, "system", `작업 사본(worktree)을 만들지 못해 프로젝트 폴더에서 바로 작업합니다. 다른 스레드와 같은 파일을 고칠 수 있으니 병합 전에 변경 내용을 확인하세요. (${errMsg(err)})`);
+      ctx.addMessage(thread.id, "system", translate("turns.could_not_create_a_worktree_so_this", { value: errMsg(err) }));
     }
     if (!thread.cwd && folder) thread.cwd = folder;
   }

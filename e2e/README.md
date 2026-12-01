@@ -1,7 +1,7 @@
 # Local end-to-end checks
 
-Run `npm run build -w @youhaness/web` and then `node e2e/stage0-local.cjs` from the repository root. The check starts the mock Codex app-server with a temporary data directory and an available loopback port. It exercises coordinator delegation to three concurrent threads, a mid-turn steer, an approval, and a thread's always-allow setting.
+Run `npm run build -w @youhaness/web` and then `node e2e/stage0-local.cjs` from the repository root. The check starts the mock Codex app-server with a temporary data directory, an available loopback port and a fresh access token. It checks three concurrent workers, steering, individual and always-allow approvals, and ZIP export and import. The mock disables GitHub access.
 
-Screenshots are optional. Set `YOUHANESS_E2E_SHOTS` to an output directory and run with Playwright available on the Node module path. If needed, set `YOUHANESS_E2E_BROWSER` to a Chromium executable. The script captures 1440×900 and 390×844 views.
+When Playwright is available on the Node module path, the script also checks onboarding, language changes, and the backup and notification screens. Set `YOUHANESS_E2E_SHOTS` to an output directory to capture the Korean screens at 1440×900 and 390×844 and the English and Japanese main screens at 1440×900. If needed, set `YOUHANESS_E2E_BROWSER` to a Chromium executable.
 
 `node e2e/office.cjs` uses the same local mock setup with Playwright to check Word, PowerPoint, and Excel previews. The fixture documents are in `e2e/office/`.

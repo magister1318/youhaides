@@ -1,35 +1,68 @@
 import type { Orchestrator } from "./orchestrator.ts";
-import type { ThreadState, UiEvent } from "./types.ts";
+import { t } from "./i18n.ts";
+import type { NotificationKind } from "./preferences.ts";
+import type { DesktopNotice, Thread, UiEvent } from "./types.ts";
 
-/** The desktop receives local notifications over its child process pipe. */
-export function forwardDesktopEvents(orch: Orchestrator): void {
+const labels = {
+  approval: ["desktop-events.approval_required", "desktop.notice_approval_body"],
+  decision: ["desktop-events.decision_required", "desktop.notice_decision_body"],
+  done: ["desktop-events.done", "desktop.notice_done_body"],
+  failed: ["desktop-events.failed", "desktop.notice_failed_body"],
+} as const;
+
+/** Only static copy is sent to the OS. Chat, tool arguments and project names can carry secrets. */
+export function forwardDesktopEvents(orch: Orchestrator, write?: (line: string) => void): void {
   const snapshot = orch.snapshot();
   const states = new Map(snapshot.threads.map((thread) => [thread.id, thread.state]));
   const approvals = new Set(snapshot.approvals.map((approval) => approval.id));
-  const decisions = new Set(snapshot.decisions.filter((decision) => decision.chosen === null && !decision.answer && !decision.withdrawn).map((decision) => decision.id));
-  const labels: Partial<Record<ThreadState, string>> = { done: "완료", failed: "실패", blocked: "확인 필요", review: "검토 대기" };
-  const latestReply = new Map<string, string>();
-  const emit = (kind: string, data: unknown) => console.log(`@@youhaness-${kind} ${JSON.stringify(data)}`);
-  const notify = (title: string, body: string, thread: string) => emit("notification", { title, body: body.slice(0, 200), thread });
-  const waiting = () => emit("waiting", approvals.size + decisions.size);
+  const decisions = new Set(snapshot.decisions.filter((d) => d.chosen === null && !d.answer && !d.withdrawn).map((d) => d.id));
+  const completed = new Set<string>();
+  const routineReported = new Set<string>();
+  const focused = new Map<object, string>();
+  orch.on("noticeFocus", (owner: object, thread: string | null) => {
+    if (thread) focused.set(owner, thread);
+    else focused.delete(owner);
+  });
 
+  const emit = (notice: DesktopNotice) => {
+    write?.(`@@youhaness-notification ${JSON.stringify(notice)}`);
+    orch.emit("event", { type: "desktopNotice", notice });
+  };
+  const notify = (kind: NotificationKind, thread: string, routine = false) => {
+    if (!orch.preferences.notifications[kind] || [...focused.values()].includes(thread)) return;
+    const [title, body] = labels[kind];
+    emit({ kind, title: t(routine ? "desktop.routine_done" : title), body: Array.from(t(body)).slice(0, 120).join(""), thread });
+  };
+  const done = (thread: Thread) => {
+    if (completed.has(thread.id)) return;
+    completed.add(thread.id);
+    const routine = !!thread.routineRun && !routineReported.has(thread.id);
+    if (routine) routineReported.add(thread.id);
+    notify("done", thread.id, routine);
+  };
+  const waiting = () => write?.(`@@youhaness-waiting ${approvals.size + decisions.size}`);
+
+  orch.on("testNotification", () => emit({ kind: "test", title: t("desktop.notice_test_title"), body: t("desktop.notice_test_body"), thread: "" }));
+  orch.on("workerTurnFinished", done);
   orch.on("event", (event: UiEvent) => {
     if (event.type === "thread") {
-      const t = event.thread;
-      const before = states.get(t.id);
-      states.set(t.id, t.state);
-      if (t.kind !== "worker" || before === t.state) return;
-      const status = labels[t.state];
-      if (status) notify(`${status}: ${t.title}`, orch.store.project(t.projectId)?.name ?? "유하네스", t.id);
+      const thread = event.thread;
+      const before = states.get(thread.id);
+      states.set(thread.id, thread.state);
+      if (before === thread.state) return;
+      if (thread.state === "working") completed.delete(thread.id);
+      if (thread.state === "failed") notify("failed", thread.id);
+      if (thread.kind === "worker" && (thread.state === "done" || thread.state === "review") && !thread.activeTurnId) done(thread);
     } else if (event.type === "threadRemoved") {
       states.delete(event.id);
-      latestReply.delete(event.id);
+      completed.delete(event.id);
+      routineReported.delete(event.id);
     } else if (event.type === "approval") {
       const a = event.approval;
       if (approvals.has(a.id)) return;
       approvals.add(a.id);
       waiting();
-      notify("승인이 필요합니다", a.summary, a.threadId);
+      notify("approval", a.threadId);
     } else if (event.type === "approvalResolved") {
       if (approvals.delete(event.id)) waiting();
     } else if (event.type === "decision") {
@@ -39,15 +72,8 @@ export function forwardDesktopEvents(orch: Orchestrator): void {
       } else if (!decisions.has(d.id)) {
         decisions.add(d.id);
         waiting();
-        notify("결정이 필요합니다", d.question, d.threadId);
+        notify("decision", d.threadId);
       }
-    } else if (event.type === "message") {
-      const m = event.message;
-      if (m.author !== "coordinator" || m.partial || latestReply.get(m.threadId) === m.id) return;
-      const thread = orch.store.thread(m.threadId);
-      if (thread?.kind !== "coordinator") return;
-      latestReply.set(m.threadId, m.id);
-      notify(`코디네이터: ${orch.store.project(thread.projectId)?.name ?? "유하네스"}`, m.text.replace(/\s+/g, " "), m.threadId);
     }
   });
   waiting();

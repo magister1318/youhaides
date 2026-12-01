@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
 import { ExternalLink, Globe, Pencil, Plus, RefreshCw, Terminal, Trash2 } from "lucide-react";
@@ -32,20 +33,18 @@ export function McpDialog({ open, onOpenChange, state, send }: { open: boolean; 
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content title="MCP 서버" className="dialog wide" aria-describedby={undefined} headerActions={
-          <button className="icon-btn" onClick={load} aria-label="상태 새로고침" disabled={loading}><RefreshCw size={14} className={loading ? "spin" : ""} /></button>
+        <Dialog.Content title={translate("mcp.mcp_servers")} className="dialog wide" aria-describedby={undefined} headerActions={
+          <button className="icon-btn" onClick={load} aria-label={translate("mcp.refresh_status")} disabled={loading}><RefreshCw size={14} className={loading ? "spin" : ""} /></button>
         }>
-          <p className="muted small">
-            여기 추가한 서버는 연결된 모든 PC의 Codex에 들어가, 모든 프로젝트의 스레드가 도구로 씁니다. 코디네이터는 직접 쓰지 않고 스레드에 맡깁니다.
-          </p>
+          <p className="muted small">{translate("mcp.servers_added_here_are_added_to_codex")}{" "}</p>
 
           {editing ? (
             <McpForm server={editing === "new" ? null : editing} send={send} onDone={() => setEditing(null)} />
           ) : (
             <>
               <div className="mcp-list">
-                {!mcp && <div className="muted small pad">불러오는 중…</div>}
-                {mcp && mcp.servers.length === 0 && <div className="muted small pad">아직 추가한 MCP 서버가 없습니다.</div>}
+                {!mcp && <div className="muted small pad">{translate("library.loading")}</div>}
+                {mcp && mcp.servers.length === 0 && <div className="muted small pad">{translate("mcp.no_mcp_servers_added")}</div>}
                 {mcp?.servers.map((s) => (
                   <div key={s.name} className="mcp-row">
                     <span className="mcp-icon">{s.url ? <Globe size={15} /> : <Terminal size={15} />}</span>
@@ -57,8 +56,8 @@ export function McpDialog({ open, onOpenChange, state, send }: { open: boolean; 
                         ))}
                       </div>
                     </div>
-                    <button className="icon-btn" title="수정" onClick={() => setEditing(s)}><Pencil size={14} /></button>
-                    <button className="icon-btn" title="삭제" onClick={() => confirm(`${s.name} MCP 서버를 모든 PC에서 뺄까요?`) && send({ type: "removeMcp", name: s.name })}>
+                    <button className="icon-btn" title={translate("mcp.edit")} onClick={() => setEditing(s)}><Pencil size={14} /></button>
+                    <button className="icon-btn" title={translate("mcp.delete")} onClick={() => confirm(translate("mcp.remove_the_mcp_server_from_all_pcs", { name: s.name })) && send({ type: "removeMcp", name: s.name })}>
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -69,7 +68,7 @@ export function McpDialog({ open, onOpenChange, state, send }: { open: boolean; 
               )}
               {own.length > 0 && (
                 <div className="field">
-                  <div className="field-label">PC에만 있는 서버 <span className="muted small">(그 PC의 Codex 설정에서 온 것, 그 PC의 스레드만 씀)</span></div>
+                  <div className="field-label">{translate("mcp.pc_only_servers")}{" "}<span className="muted small">{translate("mcp.from_that_pcs_codex_settings_available_to")}</span></div>
                   {own.map(({ runner, status }) => (
                     <div key={`${runner.id}-${status.name}`} className="small">
                       {runner.name} · <b>{status.name}</b> <span className="muted">{describe(status)}</span>
@@ -79,9 +78,9 @@ export function McpDialog({ open, onOpenChange, state, send }: { open: boolean; 
               )}
               <div className="dialog-actions">
                 <Dialog.Close asChild>
-                  <button className="btn ghost">닫기</button>
+                  <button className="btn ghost">{translate("appSettings.close")}</button>
                 </Dialog.Close>
-                <button className="btn primary" onClick={() => setEditing("new")}><Plus size={14} /> MCP 서버 추가</button>
+                <button className="btn primary" onClick={() => setEditing("new")}><Plus size={14} />{translate("mcp.add_mcp_server")}</button>
               </div>
             </>
           )}
@@ -100,42 +99,41 @@ function LoginFinish({ login, pc, send }: { login: { runnerId: string; name: str
   return (
     <div className="banner info login-finish">
       <div>
-        {login.name} 로그인 페이지를 여세요.{" "}
-        <a href={login.url} target="_blank" rel="noreferrer">로그인 열기 <ExternalLink size={12} /></a>
+        {login.name}{translate("mcp.open_the_sign_in_page")}{" "}
+        <a href={login.url} target="_blank" rel="noreferrer">{translate("mcp.open_sign_in")}{" "}<ExternalLink size={12} /></a>
       </div>
       <div className="muted small">
-        {pc}가 아닌 기기에서 로그인했다면, 마지막에 열리지 않는 페이지(http://localhost…)의 주소를 복사해 여기에 붙여 넣으세요. {pc}가 대신 마무리합니다.
-      </div>
+        {pc}{translate("mcp.if_you_signed_in_on_another_device")}{" "}{pc}{translate("mcp.will_finish_signing_in")}{" "}</div>
       <form className="decline-row" onSubmit={(e) => (e.preventDefault(), done.trim() && send({ type: "finishLogin", runnerId: login.runnerId, url: done.trim() }), setDone(""))}>
         <input className="input" placeholder="http://localhost:…/callback?code=…" value={done} onChange={(e) => setDone(e.target.value)} />
-        <button className="btn sm" type="submit" disabled={!done.trim()}>마치기</button>
+        <button className="btn sm" type="submit" disabled={!done.trim()}>{translate("mcp.finish")}</button>
       </form>
     </div>
   );
 }
 
 function describe(s: McpStatus): string {
-  if (s.error) return `오류: ${s.error}`;
-  if (s.auth === "notLoggedIn") return "로그인 필요";
-  return `도구 ${s.tools.length}개`;
+  if (s.error) return translate("mcp.error", { error: s.error });
+  if (s.auth === "notLoggedIn") return translate("mcp.sign_in_required");
+  return translate("mcp.tools", { length: s.tools.length });
 }
 
 /** How one PC sees one server: tools, sign-in needed, an error, or off. */
 function PcStatus({ runner, status, name, send }: { runner: RunnerInfo; status: McpStatus[] | { error: string } | undefined; name: string; send: Send }) {
-  if (!runner.online) return <span className="mcp-pc off" title="켜지면 반영됩니다">{runner.name} · 꺼짐</span>;
-  if (!status) return <span className="mcp-pc">{runner.name} · 확인 중</span>;
-  if (!Array.isArray(status)) return <span className="mcp-pc bad" title={status.error}>{runner.name} · 확인 못 함</span>;
+  if (!runner.online) return <span className="mcp-pc off" title={translate("mcp.applies_when_online")}>{runner.name}{translate("mcp.offline")}</span>;
+  if (!status) return <span className="mcp-pc">{runner.name}{translate("mcp.checking")}</span>;
+  if (!Array.isArray(status)) return <span className="mcp-pc bad" title={status.error}>{runner.name}{translate("mcp.could_not_check")}</span>;
   const s = status.find((x) => x.name === name);
-  if (!s) return <span className="mcp-pc">{runner.name} · 반영 중</span>;
+  if (!s) return <span className="mcp-pc">{runner.name}{translate("mcp.applying")}</span>;
   if (s.auth === "notLoggedIn")
     return (
       <span className="mcp-pc warn">
-        {runner.name} · 로그인 필요{" "}
-        <button className="link small" onClick={() => send({ type: "mcpLogin", runnerId: runner.id, name })}>로그인</button>
+        {runner.name}{translate("mcp.sign_in_required_2")}{" "}
+        <button className="link small" onClick={() => send({ type: "mcpLogin", runnerId: runner.id, name })}>{translate("mcp.sign_in")}</button>
       </span>
     );
-  if (s.error) return <span className="mcp-pc bad" title={s.error}>{runner.name} · 연결 안 됨</span>;
-  return <span className="mcp-pc ok" title={s.tools.join(", ")}>{runner.name} · 도구 {s.tools.length}개</span>;
+  if (s.error) return <span className="mcp-pc bad" title={s.error}>{runner.name}{translate("mcp.disconnected")}</span>;
+  return <span className="mcp-pc ok" title={s.tools.join(", ")}>{runner.name}{translate("mcp.tools_2")}{" "}{s.tools.length}{translate("inbox.items")}</span>;
 }
 
 function McpForm({ server, send, onDone }: { server: McpServerView | null; send: Send; onDone: () => void }) {
@@ -166,19 +164,17 @@ function McpForm({ server, send, onDone }: { server: McpServerView | null; send:
         onDone();
       }}
     >
-      <label>
-        이름
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="예: jarvis" autoFocus spellCheck={false} />
-        <span className="muted small">영문, 숫자, -, _ 로 적습니다. 스레드에게 도구 이름 앞에 붙어 보입니다.</span>
+      <label>{translate("mcp.name")}{" "}<input value={name} onChange={(e) => setName(e.target.value)} placeholder={translate("mcp.example_jarvis")} autoFocus spellCheck={false} />
+        <span className="muted small">{translate("mcp.use_letters_numbers_hyphens_or_underscores_threads")}</span>
       </label>
       <div className="choice-row" role="radiogroup">
         <button type="button" role="radio" aria-checked={kind === "url"} className={`choice ${kind === "url" ? "on" : ""}`} onClick={() => setKind("url")}>
           <Globe size={18} />
-          <span><b>URL</b><span className="muted small">인터넷에 있는 MCP 서버 (Streamable HTTP)</span></span>
+          <span><b>URL</b><span className="muted small">{translate("mcp.online_mcp_server_streamable_http")}</span></span>
         </button>
         <button type="button" role="radio" aria-checked={kind === "command"} className={`choice ${kind === "command" ? "on" : ""}`} onClick={() => setKind("command")}>
           <Terminal size={18} />
-          <span><b>명령</b><span className="muted small">각 PC에서 실행하는 MCP 서버 (예: npx 패키지)</span></span>
+          <span><b>{translate("mcp.command")}</b><span className="muted small">{translate("mcp.mcp_server_run_on_each_pc_e")}</span></span>
         </button>
       </div>
       {kind === "url" ? (
@@ -188,30 +184,28 @@ function McpForm({ server, send, onDone }: { server: McpServerView | null; send:
             <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/mcp" spellCheck={false} />
           </label>
           <label>
-            <span>토큰 <span className="muted">(선택)</span></span>
-            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={server?.hasToken ? "저장된 토큰을 그대로 씁니다" : "Bearer 토큰. OAuth 서버면 비워 두고 추가한 뒤 로그인"} autoComplete="off" />
-            <span className="muted small">토큰은 이 PC의 유하네스와 Codex 설정에 저장되고 화면에는 다시 보이지 않습니다.</span>
+            <span>{translate("mcp.token")}{" "}<span className="muted">{translate("mcp.optional")}</span></span>
+            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={server?.hasToken ? translate("mcp.keep_existing_token") : translate("mcp.bearer_token_for_oauth_servers_leave_blank")} autoComplete="off" />
+            <span className="muted small">{translate("mcp.the_token_is_stored_in_the_youhaness")}</span>
           </label>
         </>
       ) : (
         <>
-          <label>
-            명령
-            <input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="npx" spellCheck={false} />
+          <label>{translate("mcp.command")}{" "}<input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="npx" spellCheck={false} />
           </label>
           <label>
-            <span>인수 <span className="muted">(한 줄에 하나)</span></span>
+            <span>{translate("mcp.arguments")}{" "}<span className="muted">{translate("mcp.one_per_line")}</span></span>
             <textarea rows={3} value={args} onChange={(e) => setArgs(e.target.value)} placeholder={"-y\n@modelcontextprotocol/server-filesystem\nC:\\Users\\me\\Documents"} spellCheck={false} />
           </label>
           <label>
-            <span>환경 변수 <span className="muted">(선택, 한 줄에 KEY=값)</span></span>
-            <textarea rows={2} value={env} onChange={(e) => setEnv(e.target.value)} placeholder={server?.envKeys.length ? `저장된 값을 그대로 씁니다 (${server.envKeys.join(", ")})` : "API_KEY=..."} spellCheck={false} />
+            <span>{translate("mcp.environment_variables")}{" "}<span className="muted">{translate("mcp.optional_one_key_value_per_line")}</span></span>
+            <textarea rows={2} value={env} onChange={(e) => setEnv(e.target.value)} placeholder={server?.envKeys.length ? translate("mcp.keep_existing_values", { value: server.envKeys.join(", ") }) : "API_KEY=..."} spellCheck={false} />
           </label>
         </>
       )}
       <div className="dialog-actions">
-        <button type="button" className="btn ghost" onClick={onDone}>취소</button>
-        <button type="submit" className="btn primary" disabled={!name.trim() || (kind === "url" ? !url.trim() : !command.trim())}>{server ? "저장" : "추가"}</button>
+        <button type="button" className="btn ghost" onClick={onDone}>{translate("backup.cancel")}</button>
+        <button type="submit" className="btn primary" disabled={!name.trim() || (kind === "url" ? !url.trim() : !command.trim())}>{server ? translate("mcp.save") : translate("mcp.add")}</button>
       </div>
     </form>
   );

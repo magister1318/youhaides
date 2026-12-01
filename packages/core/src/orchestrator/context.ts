@@ -162,7 +162,7 @@ export interface OrchestratorContext {
   cancelWake: (threadId: string) => void;
   watchPr: (threadId: string, url: string | null) => void;
   checkPullRequests: () => Promise<void>;
-  spawnWorker: (project: Project, title: string, task: string, parent: Thread, opts: { from: "user" | "coordinator"; via?: Thread; code?: boolean; model?: string | null; effort?: string | null; images?: string[]; attachments?: Attachment[]; userText?: string; }) => Promise<Thread>;
+  spawnWorker: (project: Project, title: string, task: string, parent: Thread, opts: { from: "user" | "coordinator"; via?: Thread; code?: boolean; routineRun?: boolean; model?: string | null; effort?: string | null; images?: string[]; attachments?: Attachment[]; userText?: string; }) => Promise<Thread>;
   outputsOf: (thread: Thread, text: string, attached: string[]) => Promise<{ outputs: OutputFile[]; outside: string[]; }>;
   attachTurnOutputs: (thread: Thread) => Promise<void>;
   onNotification: (runnerId: string, { method, params }: IncomingNotification) => void;

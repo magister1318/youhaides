@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+binary=$(node -p "require('./src-tauri/tauri.conf.json').mainBinaryName")
 # Pinned, maintained Node 22 LTS; SHA-256 from the official release SHASUMS256.txt.
 node_version=$(node -p "require('./node-runtime.json').version")
 node_sha=$(node -p "require('./node-runtime.json').winX64Sha256")
@@ -39,6 +40,7 @@ if [[ "$(uname -s)" == Linux ]]; then
 else
   npx tauri build --target "$target_triple" --bundles nsis
 fi
+test -f "src-tauri/target/$target_triple/release/$binary.exe"
 exe="src-tauri/target/$target_triple/release/bundle/nsis/Youhaness_${version}_x64-setup.exe"
 out="${1:-dist/release}"
 mkdir -p "$out"

@@ -1,3 +1,4 @@
+import { getLocale, t as translate } from "./i18n.ts";
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -16,7 +17,7 @@ export function listFolders(path: string | null): FolderListing {
   const folders = entries
     .filter((e) => (e.isDirectory() || e.isSymbolicLink()) && !e.name.startsWith(".") && !SKIP.has(e.name))
     .map((e) => ({ name: e.name, path: join(dir, e.name), git: existsSync(join(dir, e.name, ".git")) }))
-    .sort((a, b) => a.name.localeCompare(b.name, "ko"))
+    .sort((a, b) => a.name.localeCompare(b.name, getLocale()))
     .slice(0, LIMIT);
   const parent = dirname(dir);
   return { path: dir, parent: parent === dir ? null : parent, places: places(), folders };
@@ -24,12 +25,12 @@ export function listFolders(path: string | null): FolderListing {
 
 function places(): FolderListing["places"] {
   const home = homedir();
-  const out: FolderListing["places"] = [{ name: "홈", path: home }];
+  const out: FolderListing["places"] = [{ name: translate("folders.home"), path: home }];
   // OneDrive moves Desktop and Documents on many Windows PCs.
   const candidates: Array<[string, string[]]> = [
-    ["바탕 화면", ["Desktop", "OneDrive/Desktop", "OneDrive/바탕 화면"]],
-    ["문서", ["Documents", "OneDrive/Documents", "OneDrive/문서"]],
-    ["다운로드", ["Downloads"]],
+    [translate("folders.desktop"), ["Desktop", "OneDrive/Desktop", "OneDrive/바탕 화면"]],
+    [translate("folders.documents"), ["Documents", "OneDrive/Documents", "OneDrive/문서"]],
+    [translate("folders.downloads"), ["Downloads"]],
     ["OneDrive", ["OneDrive"]],
   ];
   for (const [name, rels] of candidates) {
@@ -39,11 +40,11 @@ function places(): FolderListing["places"] {
   if (process.platform === "win32") {
     for (let c = 67; c <= 90; c++) {
       const drive = `${String.fromCharCode(c)}:\\`;
-      if (existsSync(drive)) out.push({ name: `${String.fromCharCode(c)}: 드라이브`, path: drive });
+      if (existsSync(drive)) out.push({ name: translate("folders.drive", { value: String.fromCharCode(c) }), path: drive });
     }
   } else {
-    out.push({ name: "컴퓨터", path: "/" });
-    if (process.platform === "darwin" && existsSync("/Volumes")) out.push({ name: "볼륨", path: "/Volumes" });
+    out.push({ name: translate("folders.computer"), path: "/" });
+    if (process.platform === "darwin" && existsSync("/Volumes")) out.push({ name: translate("folders.volumes"), path: "/Volumes" });
   }
   return out;
 }
@@ -84,12 +85,12 @@ public static class YouhanessFolderDialog {
     void GetParent(out IShellItem i);
     void GetDisplayName(uint sigdn, [MarshalAs(UnmanagedType.LPWStr)] out string name);
   }
-  public static string Pick(IntPtr owner, string title) {
+  public static string Pick(IntPtr owner, string title, string button) {
     var d = (IFileDialog)new FileOpenDialog();
     uint o; d.GetOptions(out o);
     d.SetOptions(o | 0x20 | 0x40); // FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM
     d.SetTitle(title);
-    d.SetOkButtonLabel("폴더 선택");
+    d.SetOkButtonLabel(button);
     if (d.Show(owner) != 0) return null;
     IShellItem item; d.GetResult(out item);
     string path; item.GetDisplayName(0x80058000, out path); // SIGDN_FILESYSPATH
@@ -105,21 +106,22 @@ $owner.StartPosition = 'CenterScreen'
 # Started hidden (windowsHide), the first window shown takes that state; let it be this one.
 $owner.Show(); $owner.Hide(); $owner.Show()
 $owner.Activate()
-$path = [YouhanessFolderDialog]::Pick($owner.Handle, '유하네스 프로젝트 폴더 선택')
+$path = [YouhanessFolderDialog]::Pick($owner.Handle, $env:YOUHANESS_FOLDER_TITLE, $env:YOUHANESS_FOLDER_BUTTON)
 $owner.Close()
 if ($path) { [Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($path))) }
 `;
 
 /** Opens the OS's folder dialog on this PC and waits for the person. Null when cancelled. */
 export async function pickFolder(): Promise<string | null> {
+  const title = translate("folders.pick_project_folder");
   if (process.platform === "win32") {
     const encoded = Buffer.from(WINDOWS_DIALOG, "utf16le").toString("base64");
-    const out = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded]);
+    const out = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], { ...process.env, YOUHANESS_FOLDER_TITLE: title, YOUHANESS_FOLDER_BUTTON: translate("folders.select_folder") });
     return out.trim() ? Buffer.from(out.trim(), "base64").toString("utf8") : null;
   }
   if (process.platform === "darwin") {
     try {
-      const out = await run("osascript", ["-e", 'POSIX path of (choose folder with prompt "유하네스 프로젝트 폴더 선택")']);
+      const out = await run("osascript", ["-e", `POSIX path of (choose folder with prompt "${title}")`]);
       return out.trim().replace(/\/$/, "") || null;
     } catch (err) {
       if (/-128/.test(String((err as { stderr?: string }).stderr ?? err))) return null; // cancelled
@@ -127,17 +129,17 @@ export async function pickFolder(): Promise<string | null> {
     }
   }
   try {
-    const out = await run("zenity", ["--file-selection", "--directory", "--title=유하네스 프로젝트 폴더 선택"]);
+    const out = await run("zenity", ["--file-selection", "--directory", `--title=${title}`]);
     return out.trim() || null;
   } catch (err) {
     if ((err as { code?: unknown }).code === 1) return null; // cancelled
-    throw new Error("이 PC에는 폴더 선택 창이 없습니다. 목록에서 고르세요.");
+    throw new Error(translate("folders.theres_no_folder_picker_on_this_pc"));
   }
 }
 
-function run(cmd: string, args: string[]): Promise<string> {
+function run(cmd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
   return new Promise((done, fail) => {
-    execFile(cmd, args, { windowsHide: true, encoding: "utf8", maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(cmd, args, { env, windowsHide: true, encoding: "utf8", maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) fail(Object.assign(err, { stderr }));
       else done(stdout);
     });

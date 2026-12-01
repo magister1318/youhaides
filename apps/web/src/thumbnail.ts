@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import type { UploadThumbnail } from "../../../packages/core/src/types.ts";
 import { drawThumbnail } from "./thumbnailCanvas.ts";
 
@@ -33,8 +34,8 @@ export async function makeThumbnail(file: File): Promise<UploadThumbnail | undef
         blob = await new Promise<Blob | undefined>((resolve, reject) => {
           worker = new Worker(new URL("./thumbnail.worker.ts", import.meta.url), { type: "module" });
           worker.onmessage = (event: MessageEvent<Blob | undefined>) => resolve(event.data);
-          worker.onerror = () => reject(new Error("Thumbnail worker failed"));
-          worker.onmessageerror = () => reject(new Error("Thumbnail worker response failed"));
+          worker.onerror = () => reject(new Error(translate("thumbnail.worker_failed")));
+          worker.onmessageerror = () => reject(new Error(translate("thumbnail.response_failed")));
           worker.postMessage(file);
         });
       } catch { /* A CSP or browser may disallow workers. */ }

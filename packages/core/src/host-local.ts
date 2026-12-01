@@ -1,7 +1,8 @@
+import { t as translate } from "./i18n.ts";
 import { execFile } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statfsSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { arch, platform, release } from "node:os";
-import { basename, dirname, join, normalize, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { loopbackUrl, uploadName, type ByteRange, type CodexUpdateCheck, type FileData, type FileRef, type Host, type PrStatus, type SharedFile } from "./host.ts";
 import { mimeOf } from "./mime.ts";
@@ -140,7 +141,7 @@ export class LocalHost implements Host {
       }
       return { mime, data: buf.toString("base64"), size, mtime };
     }
-    if (size > READ_LIMIT) throw new Error("파일이 너무 커서 미리 볼 수 없습니다.");
+    if (size > READ_LIMIT) throw new Error(translate("host-local.this_file_is_too_large_to_preview"));
     return { mime, data: readFileSync(file).toString("base64"), mtime };
   }
 
@@ -162,12 +163,12 @@ export class LocalHost implements Host {
   codexUpdate?: () => Promise<CodexUpdateCheck>;
 
   async updateCodex(): Promise<CodexUpdateCheck> {
-    if (!this.codexUpdate) throw new Error("이 PC의 Codex는 유하네스가 관리하지 않습니다 (직접 지정한 Codex이거나 시험용 실행).");
+    if (!this.codexUpdate) throw new Error(translate("host-local.youhaness_doesnt_manage_this_pcs_codex_installation"));
     return this.codexUpdate();
   }
 
   async updateApp(): Promise<void> {
-    if (!process.env.YOUHANESS_APP_VERSION) throw new Error("이 PC는 유하네스 데스크톱 앱이 아니라 직접 실행한 러너라서 여기서 업데이트할 수 없습니다.");
+    if (!process.env.YOUHANESS_APP_VERSION) throw new Error(translate("host-local.this_pc_is_running_the_core_directly"));
     console.log("@@youhaness-update");
   }
 
@@ -213,13 +214,22 @@ export class LocalHost implements Host {
   filePath(ref: FileRef): string | null {
     const root = normalize(ref.kind === "upload" ? this.uploadsDir(ref.projectId) : ref.kind === "shared" ? this.sharedDir(ref.projectId) : ref.root);
     const file = normalize(join(root, ...(ref.kind === "upload" ? [ref.file] : ref.path.split("/"))));
-    if (!file.startsWith(root + sep) || !existsSync(file) || statSync(file).isDirectory()) return null;
-    return file;
+    if (!file.startsWith(root + sep)) return null;
+    try {
+      const local = relative(realpathSync(root), realpathSync(file));
+      return local && local !== ".." && !local.startsWith(".." + sep) && !isAbsolute(local) && statSync(file).isFile() ? file : null;
+    } catch {
+      return null;
+    }
   }
 
   private sharedDir(projectId: string): string {
     if (!/^[\w-]+$/.test(projectId)) throw new Error("bad project id");
     return normalize(join(this.dataDir, "projects", projectId, "shared"));
+  }
+
+  restoredOutputRoot(projectId: string, threadId: string): string {
+    return join(this.dataDir, "projects", projectId, "restored-outputs", threadId);
   }
 
   private uploadsDir(projectId: string): string {
@@ -233,6 +243,6 @@ const exec = promisify(execFile);
 /** Logs go to other people; take out anything that looks like a token or key. */
 export function redactTokens(text: string): string {
   return text
-    .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|ey[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+)/g, "[가림]")
-    .replace(/((?:token|secret|password|key)["']?\s*[:=]\s*["']?)[^\s"',]{8,}/gi, "$1[가림]");
+    .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|ey[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+)/g, translate("host-local.redacted"))
+    .replace(/((?:token|secret|password|key)["']?\s*[:=]\s*["']?)[^\s"',]{8,}/gi, translate("host-local.1_redacted"));
 }

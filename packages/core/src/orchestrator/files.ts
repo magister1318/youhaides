@@ -1,3 +1,4 @@
+import { t as translate } from "../i18n.ts";
 import type { ByteRange, FileData } from "../host.ts";
 import { mentionedFiles, outputPath } from "../outputs.ts";
 import type { LibraryItem, OutputFile, Project, Thread } from "../types.ts";
@@ -22,7 +23,7 @@ type Context = Pick<OrchestratorContext,
 
 export async function library(ctx: Context, projectId: string): Promise<LibraryItem[]> {
   const project = ctx.store.project(projectId);
-  if (!project) throw new Error(`프로젝트를 찾을 수 없습니다 (${projectId}).`);
+  if (!project) throw new Error(translate("files.project_not_found", { projectId }));
   const items = new Map<string, LibraryItem>();
   const add = (key: string, item: LibraryItem) => {
     const had = items.get(key);
@@ -47,12 +48,12 @@ export async function library(ctx: Context, projectId: string): Promise<LibraryI
 /** Deletes one path or all contents of the local project's shared folder. */
 export async function deleteShared(ctx: Context, projectId: string, path: string | null): Promise<void> {
   const project = ctx.store.project(projectId);
-  if (!project) throw new Error(`프로젝트를 찾을 수 없습니다 (${projectId}).`);
+  if (!project) throw new Error(translate("files.project_not_found", { projectId }));
   const target = path?.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
-  if (path !== null && (!target || target.split("/").some((part) => part === ".." || part === "."))) throw new Error("지울 파일 경로가 올바르지 않습니다.");
+  if (path !== null && (!target || target.split("/").some((part) => part === ".." || part === "."))) throw new Error(translate("files.the_file_path_to_delete_is_invalid"));
   await ctx.hostOf(ctx.runner(ctx.runnerIdOf(project))).deleteShared(projectId, target ? [target] : null);
-  const what = target ? `공용 폴더의 ${target}` : "공용 폴더 전체";
-  ctx.emitUi({ type: "notice", message: `${what}를 지웠습니다.` });
+  const what = target ? translate("files.in_the_shared_folder", { target }) : translate("files.all_files_in_the_shared_folder");
+  ctx.emitUi({ type: "notice", message: translate("files.deleted", { what }) });
 }
 
 /** A file to preview: a local upload, shared file, or thread output. */

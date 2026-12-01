@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import { createHash } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -95,9 +96,9 @@ export class CodexUpdater {
     const latest = available ?? await this.latestVersion();
     const newest = [have?.version, running].filter((v): v is string => !!v).sort(compareVersions).pop();
     if (newest && compareVersions(latest, newest) <= 0) return have;
-    this.log(`Codex ${latest}을(를) 내려받습니다 (지금 ${running ?? "없음"}).`);
+    this.log(t("core.codex_downloading", { version: latest, running: running ?? t("core.none") }));
     const installed = await this.install(latest);
-    this.log(`Codex ${latest}을(를) 설치했습니다.`);
+    this.log(t("core.codex_installed", { version: latest }));
     return installed;
   }
 

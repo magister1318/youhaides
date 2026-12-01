@@ -7,11 +7,11 @@ async function run() {
   let client;
   let browser;
   try {
-    client = await connect(core.url);
+    client = await connect(core);
     await projectFor(client, "Office previews");
     browser = await launchBrowser();
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: "ko-KR" });
-    await page.goto(core.url);
+    await core.open(page);
     const names = ["doc.docx", "deck.pptx", "openpyxl.xlsx"];
     const composer = page.locator("main.center .composer");
     await composer.locator("input[type=file]").setInputFiles(names.map((name) => join(__dirname, "office", name)));

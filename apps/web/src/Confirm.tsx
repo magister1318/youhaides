@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import type { ReactNode } from "react";
 import * as Dialog from "./Dialog.tsx";
 
@@ -18,7 +19,7 @@ export function ConfirmDialog({ open, onOpenChange, title, children, confirm, on
           <div className="confirm-body">{children}</div>
           <div className="dialog-actions">
             <Dialog.Close asChild>
-              <button className="btn ghost">취소</button>
+              <button className="btn ghost">{translate("backup.cancel")}</button>
             </Dialog.Close>
             <button className="btn danger" onClick={() => (onConfirm(), onOpenChange(false))}>{confirm}</button>
           </div>

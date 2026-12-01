@@ -1,3 +1,4 @@
+import { t as translate } from "../i18n.ts";
 import { type ApprovalDecision, type DynamicToolCallParams } from "../codex/protocol.ts";
 import type { IncomingRequest } from "../codex/rpc.ts";
 import type { Approval, ThreadState } from "../types.ts";
@@ -81,7 +82,7 @@ export function resolveApprovalNow(ctx: Context, approvalId: string, decision: A
     decision = "accept";
   }
   const why = decision === "decline" ? note?.trim() : "";
-  if (why) void ctx.sendUserMessage(a.threadId, `승인을 거부했습니다. 이유: ${why}`).catch(() => {});
+  if (why) void ctx.sendUserMessage(a.threadId, translate("approvals.approval_denied_reason", { why })).catch(() => {});
   // Codex's own acceptForSession only covers this exact command until its app-server restarts,
   // so "always allow" is kept on the thread and Youhaness answers the thread's later requests.
   if (decision === "acceptForSession" && !a.form && !a.url) return ctx.setAlwaysAllow(a.threadId, true);
@@ -116,7 +117,7 @@ export function chooseDecision(ctx: Context, decisionId: string, choice: number)
   if (!d || d.chosen !== null || d.answer) return Promise.resolve();
   d.withdrawn = undefined;
   const label = d.options[choice];
-  if (label === undefined) throw new Error("없는 선택지입니다.");
+  if (label === undefined) throw new Error(translate("approvals.that_option_doesnt_exist"));
   d.chosen = choice;
   ctx.store.touch();
   ctx.emitUi({ type: "decision", decision: d });
@@ -164,7 +165,7 @@ export async function onServerRequest(ctx: Context, runnerId: string, req: Incom
         const allow = allowRuleOf(kind, params);
         if (!asks && allow && ctx.store.project(thread.projectId)?.allow?.some((r) => r.key === allow.key)) return rpc.respond(rpcId, approvalAnswer({ kind, params }, "accept"));
         const shown =
-          kind === "command" ? { summary: params.command ?? "(명령)", reason: params.reason ?? null, cwd: params.cwd ?? thread.cwd ?? null }
+          kind === "command" ? { summary: params.command ?? translate("approvals.command"), reason: params.reason ?? null, cwd: params.cwd ?? thread.cwd ?? null }
           : kind === "fileChange" ? describeFileChange(ctx.fileChanges.get(params.itemId), params.grantRoot, params.reason)
           : kind === "permissions" ? { summary: describePermissions(params.permissions), reason: params.reason ?? null }
           : describeElicitation(params);
@@ -193,7 +194,7 @@ export async function onServerRequest(ctx: Context, runnerId: string, req: Incom
       }
       default: {
         const thread = params?.threadId ? ctx.store.threadByCodexId(params.threadId) : undefined;
-        if (thread) ctx.addMessage(thread.id, "system", `유하네스가 아직 처리하지 못하는 Codex 요청(${method})이라 거절했습니다.`);
+        if (thread) ctx.addMessage(thread.id, "system", translate("approvals.youhaness_declined_an_unsupported_codex_request", { method }));
         rpc.respondError(rpcId, { code: -32601, message: `Youhaness does not handle ${method} yet` });
       }
     }

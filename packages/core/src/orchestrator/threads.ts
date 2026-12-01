@@ -1,3 +1,4 @@
+import { t as translate } from "../i18n.ts";
 import { wrapMessage } from "../prompts.ts";
 import { moveRefusal, projectFolder } from "../threadMove.ts";
 import type { AllowRule, Attachment, Message, Project, Routine, Thread, Upload } from "../types.ts";
@@ -42,11 +43,11 @@ type Context = Pick<OrchestratorContext,
 // ───────────────────────── public API (used by the UI server) ─────────────────────────
 export async function mapProjectFolder(ctx: Context, projectId: string, runnerId: string, path: string): Promise<void> {
   const project = ctx.store.project(projectId);
-  if (!project?.repoPath) throw new Error("PC 폴더 프로젝트에서만 연결할 수 있습니다.");
-  if (!path.trim()) throw new Error("이 PC의 폴더 경로를 입력해 주세요.");
+  if (!project?.repoPath) throw new Error(translate("threads.only_projects_with_a_pc_folder_can"));
+  if (!path.trim()) throw new Error(translate("threads.enter_a_folder_path_on_this_pc"));
   const host = ctx.hostOf(ctx.runner(runnerId));
   const resolved = await host.resolvePath(path.trim());
-  await host.listFolders(resolved).catch(() => { throw new Error("대상 PC에 이 폴더가 없습니다."); });
+  await host.listFolders(resolved).catch(() => { throw new Error(translate("threads.the_folder_doesnt_exist_on_the_destination")); });
   (project.folderMappings ??= {})[runnerId] = resolved;
   ctx.store.touch(); ctx.store.flush();
   ctx.emitUi({ type: "project", project });
@@ -69,9 +70,9 @@ export async function requestThreadMove(ctx: Context, threadId: string, runnerId
   const target = ctx.runner(runnerId);
   const reason = moveRefusal(p, t, target.info, ctx.runnerIdOfThread(t));
   if (reason) throw new Error(reason);
-  if (!acceptLocalChanges) throw new Error("옛 PC의 로컬 변경은 옮겨지지 않습니다. 확인 후 옮겨 주세요.");
+  if (!acceptLocalChanges) throw new Error(translate("threads.local_changes_on_the_old_pc_will"));
   const working = !!t.activeTurnId || ctx.backgroundFor(t.id) || ctx.queues.has(t.id);
-  if (working && !afterTurn) throw new Error("작업 중에는 옮길 수 없습니다. 작업이 끝나면 옮기기를 선택해 주세요.");
+  if (working && !afterTurn) throw new Error(translate("threads.the_thread_cant_move_while_working_wait"));
   t.pendingMove = { runnerId, requestedAt: Date.now() };
   ctx.touchThread(t); ctx.store.flush();
   if (!working) ctx.applyThreadMove(t);
@@ -86,7 +87,7 @@ export function applyThreadMove(ctx: Context, t: Thread): void {
   const target = ctx.runners.get(t.pendingMove.runnerId);
   const project = ctx.store.project(t.projectId);
   // An already accepted move can complete with its target offline. Its next turn waits.
-  if (!target || !project || (project.repoPath && !projectFolder(project, target.info.id))) { ctx.cancelThreadMove(t.id); ctx.addMessage(t.id, "system", "대상 PC의 폴더 연결이 없어 이동 예약을 취소했습니다."); return; }
+  if (!target || !project || (project.repoPath && !projectFolder(project, target.info.id))) { ctx.cancelThreadMove(t.id); ctx.addMessage(t.id, "system", translate("threads.the_scheduled_move_was_canceled_because_no")); return; }
   const from = ctx.runners.get(ctx.runnerIdOfThread(t));
   const queuedMessages = new Set(t.pendingInputs?.map((input) => input.messageId));
   const history = ctx.store.page(t.id, 100, undefined, "text").messages.filter((m) => !m.activity && !m.partial && !m.cancelled && !queuedMessages.has(m.id)).slice(-40);
@@ -99,7 +100,7 @@ export function applyThreadMove(ctx: Context, t: Thread): void {
   const code = t.kind === "coordinator" || !!t.worktree || t.code === true || !!project.repoPath && [project.repoPath, ...Object.values(project.folderMappings ?? {})].includes(t.cwd);
   Object.assign(t, { runnerId: target.info.id, runnerPinned: true, codexThreadId: null, activeTurnId: null, cwd: "", worktree: null, code, handover: `<handover>\nContinue this thread on a new PC. Local worktree changes from the previous PC were not transferred.\n${context}\n</handover>` });
   delete t.pendingMove; delete t.context; delete t.instructionsSeen; delete t.pendingInput;
-  ctx.addMessage(t.id, "system", `${from?.info.name ?? "이전 PC"}에서 ${target.info.name}로 옮겼습니다`);
+  ctx.addMessage(t.id, "system", translate("threads.moved_from_to", { value: from?.info.name ?? translate("notifications.previous_pc"), name: target.info.name }));
   ctx.touchThread(t); ctx.store.flush();
   if (t.pendingInputs?.length) void ctx.drain(t);
 }
@@ -110,7 +111,7 @@ export function applyThreadMove(ctx: Context, t: Thread): void {
    */
 export async function createProject(ctx: Context, input: { name: string; repoPath?: string; repoUrl?: string; instructions?: string; runnerId?: string }): Promise<Project> {
   const now = Date.now();
-  const base = { id: id("prj"), name: input.name.trim() || "Untitled", instructions: input.instructions?.trim() ?? "", coordinatorThreadId: id("thr"), createdAt: now };
+  const base = { id: id("prj"), name: input.name.trim() || translate("core.untitled"), instructions: input.instructions?.trim() ?? "", coordinatorThreadId: id("thr"), createdAt: now };
   let project: Project;
   if (input.repoPath?.trim()) {
     const runner = ctx.runner(input.runnerId);
@@ -118,7 +119,7 @@ export async function createProject(ctx: Context, input: { name: string; repoPat
     project = { ...base, repoPath: await host.resolvePath(input.repoPath.trim()), ...(runner.info.id !== LOCAL_RUNNER ? { runnerId: runner.info.id } : {}) };
   } else {
     const url = input.repoUrl?.trim();
-    if (url && !/^(https?:\/\/|ssh:\/\/|file:\/\/|git@)[^\s]+$/.test(url)) throw new Error("저장소 주소는 https://github.com/… 또는 git@… 형식으로 적어 주세요.");
+    if (url && !/^(https?:\/\/|ssh:\/\/|file:\/\/|git@)[^\s]+$/.test(url)) throw new Error(translate("threads.enter_the_repository_url_as_https_github"));
     project = { ...base, ...(url ? { repoUrl: url } : {}) };
   }
   const coordinator: Thread = {
@@ -145,12 +146,12 @@ export async function createProject(ctx: Context, input: { name: string; repoPat
 /** "New thread" button: the person skips the coordinator and starts a thread directly. */
 export async function spawnFromUser(ctx: Context, projectId: string, text: string, uploads: Upload[] = [], clientId?: string): Promise<Thread | null> {
   const project = ctx.store.project(projectId);
-  if (!project) throw new Error(`프로젝트를 찾을 수 없습니다 (${projectId}). 지워졌을 수 있습니다.`);
+  if (!project) throw new Error(translate("threads.project_not_found_it_may_have_been", { projectId }));
   const coord = ctx.mustThread(project.coordinatorThreadId);
   if (ctx.arrived(coord.id, clientId)) return null;
   const attachments = await ctx.taking(clientId, () => ctx.saveUploads(coord, uploads));
   ctx.addMessage(coord.id, "user", text, { ...(attachments.length ? { attachments } : {}), ...(clientId ? { clientId } : {}) });
-  const title = text.split("\n")[0]!.trim().slice(0, 40) || attachments[0]?.name || "Task";
+  const title = text.split("\n")[0]!.trim().slice(0, 40) || attachments[0]?.name || translate("core.default_task");
   return ctx.spawnWorker(project, title, withAttachments(text, attachments), coord, { from: "user", images: imagesOf(attachments), attachments, userText: text });
 }
 
@@ -185,7 +186,7 @@ export function deleteThread(ctx: Context, threadId: string): void {
 
 export function deleteThreadNow(ctx: Context, threadId: string): void {
   const t = ctx.mustThread(threadId);
-  if (t.kind === "coordinator") throw new Error("코디네이터 대화는 지울 수 없습니다. 프로젝트를 지워 주세요.");
+  if (t.kind === "coordinator") throw new Error(translate("threads.to_remove_the_coordinator_chat_delete_its"));
   const codex = ctx.runners.get(ctx.runnerIdOfThread(t))?.codex;
   if (codex && t.codexThreadId && t.activeTurnId) void codex.interruptTurn(t.codexThreadId, t.activeTurnId).catch(() => {});
   for (const a of [...ctx.approvals.values()]) {
@@ -218,7 +219,7 @@ export function renameThread(ctx: Context, threadId: string, title: string): voi
 
 export function archiveThread(ctx: Context, threadId: string, archived: boolean): void {
   const thread = ctx.mustThread(threadId);
-  if (archived && (thread.state === "working" || thread.activeTurnId || thread.pendingInputs?.length || thread.state === "blocked")) throw new Error("작업 중인 스레드는 보관할 수 없습니다.");
+  if (archived && (thread.state === "working" || thread.activeTurnId || thread.pendingInputs?.length || thread.state === "blocked")) throw new Error(translate("threads.a_working_thread_cant_be_archived"));
   thread.archived = archived || undefined;
   ctx.touchThread(thread);
 }
@@ -233,12 +234,12 @@ export function pinThread(ctx: Context, threadId: string, pinned: boolean): void
 /** Picks up work that an app restart cut off. */
 export function resumeThread(ctx: Context, threadId: string): Promise<void> {
   const thread = ctx.mustThread(threadId);
-  return ctx.sendUserMessage(thread.id, "앱이 다시 시작되어 작업이 끊겼습니다. 지금까지 한 내용을 확인하고 이어서 진행해 주세요.");
+  return ctx.sendUserMessage(thread.id, translate("threads.the_app_restarted_and_interrupted_this_task"));
 }
 
 export function updateProject(ctx: Context, projectId: string, patch: { name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Routine[] }): void {
   const project = ctx.store.project(projectId);
-  if (!project) throw new Error(`프로젝트를 찾을 수 없습니다 (${projectId}). 지워졌을 수 있습니다.`);
+  if (!project) throw new Error(translate("threads.project_not_found_it_may_have_been", { projectId }));
   if (patch.name?.trim()) project.name = patch.name.trim();
   if (patch.instructions !== undefined) project.instructions = patch.instructions.trim();
   if (patch.defaults !== undefined) project.defaults = patch.defaults;
@@ -270,29 +271,30 @@ export function reorderProjects(ctx: Context, ids: string[]): void {
    */
 export async function moveProject(ctx: Context, projectId: string, to: { repoPath?: string; repoUrl?: string }): Promise<void> {
   const project = ctx.store.project(projectId);
-  if (!project) throw new Error("프로젝트를 찾을 수 없습니다.");
+  if (!project) throw new Error(translate("state.project_not_found"));
   const coord = ctx.mustThread(project.coordinatorThreadId);
-  if (coord.activeTurnId) throw new Error("코디네이터가 일하는 중입니다. 끝난 뒤에 바꾸세요.");
-  if (isCloud(project)) {
+  if (coord.activeTurnId) throw new Error(translate("threads.the_coordinator_is_working_make_the_change"));
+  if (isCloud(project) && !project.folderNeedsReconnect) {
     const url = to.repoUrl?.trim() ?? "";
-    if (url && !/^(https:\/\/|git@|ssh:\/\/)\S+$/.test(url)) throw new Error("저장소 주소는 https:// 또는 git@로 시작해야 합니다.");
+    if (url && !/^(https:\/\/|git@|ssh:\/\/)\S+$/.test(url)) throw new Error(translate("threads.repository_urls_must_start_with_https_or"));
     if (url === (project.repoUrl ?? "")) return;
     if (url) project.repoUrl = url;
     else delete project.repoUrl;
     coord.cwd = "";
   } else {
     const path = to.repoPath?.trim();
-    if (!path) throw new Error("폴더 경로를 넣으세요.");
+    if (!path) throw new Error(translate("threads.enter_a_folder_path"));
     const resolved = await ctx.hostCall(ctx.runnerIdOf(project), (h) => h.resolvePath(path));
     const listing = await ctx.hostCall(ctx.runnerIdOf(project), (h) => h.listFolders(resolved)).catch(() => null);
-    if (!listing) throw new Error(`그 PC에 ${resolved} 폴더가 없습니다.`);
+    if (!listing) throw new Error(translate("threads.that_pc_doesnt_have_a_folder_at", { resolved }));
     if (resolved === project.repoPath) return;
     project.repoPath = resolved;
+    delete project.folderNeedsReconnect;
     coord.cwd = resolved;
   }
   if (coord.codexThreadId) ctx.runners.get(ctx.runnerIdOfThread(coord))?.loaded.delete(coord.codexThreadId);
   coord.codexThreadId = null;
-  ctx.addMessage(coord.id, "system", `프로젝트 위치를 ${project.repoPath ?? project.repoUrl ?? "저장소 없음"}(으)로 바꿨습니다. 코디네이터는 다음 메시지부터 새 위치에서 일합니다.`);
+  ctx.addMessage(coord.id, "system", translate("threads.project_location_changed_to_the_coordinator_will", { value: project.repoPath ?? project.repoUrl ?? translate("notifications.no_repo") }));
   ctx.store.touch();
   ctx.touchThread(coord);
   ctx.emitUi({ type: "project", project });
@@ -306,16 +308,16 @@ export async function moveProject(ctx: Context, projectId: string, to: { repoPat
    */
 export async function forkThread(ctx: Context, threadId: string, upto?: { messageId: string; before?: boolean }): Promise<Thread> {
   const parent = ctx.mustThread(threadId);
-  if (parent.kind !== "worker") throw new Error("코디네이터 대화는 갈래를 만들 수 없습니다.");
-  if (parent.activeTurnId) throw new Error("작업이 끝난 뒤에 갈래를 만들 수 있습니다. 먼저 멈추거나 끝나기를 기다려 주세요.");
+  if (parent.kind !== "worker") throw new Error(translate("threads.the_coordinator_chat_cant_be_forked"));
+  if (parent.activeTurnId) throw new Error(translate("threads.fork_after_the_task_finishes_stop_the"));
   const project = ctx.store.project(parent.projectId)!;
   const boundary = upto ? ctx.store.message(upto.messageId) : undefined;
-  if (upto && (!boundary || boundary.threadId !== parent.id)) throw new Error("갈라 나올 메시지를 찾을 수 없습니다.");
+  if (upto && (!boundary || boundary.threadId !== parent.id)) throw new Error(translate("threads.the_message_to_fork_from_wasnt_found"));
   const now = Date.now();
   const thread: Thread = {
     ...parent,
     id: id("thr"),
-    title: `${parent.title} (갈래)`.slice(0, 80),
+    title: translate("threads.fork", { title: parent.title }).slice(0, 80),
     state: "idle",
     codexThreadId: null,
     activeTurnId: null,
@@ -341,23 +343,23 @@ export async function forkThread(ctx: Context, threadId: string, upto?: { messag
     try {
       const host = ctx.hostOf(ctx.runner(ctx.runnerIdOfThread(parent)));
       const folder = projectFolder(project, ctx.runnerIdOfThread(parent));
-      if (!folder) throw new Error("이 PC에 프로젝트 폴더가 연결되지 않았습니다.");
+      if (!folder) throw new Error(translate("threads.the_project_folder_isnt_connected_on_this"));
       thread.worktree = await host.createWorktree(folder, project.id, thread.id, thread.title, parent.worktree.branch);
       if (thread.worktree) {
         thread.cwd = thread.worktree.path;
         thread.worktree.base = parent.worktree.base;
         thread.worktree.baseBranch = parent.worktree.baseBranch;
       }
-      note = ` 새 작업 사본(${thread.worktree?.branch})은 원래 브랜치에서 시작합니다. 커밋하지 않은 변경은 따라오지 않습니다.`;
+      note = translate("threads.the_new_worktree_starts_from_the_original", { branch: thread.worktree?.branch });
     } catch (err) {
       thread.worktree = null;
-      note = ` 작업 사본을 따로 만들지 못해 원래 스레드와 같은 폴더를 씁니다. (${errMsg(err)})`;
+      note = translate("threads.a_separate_worktree_couldnt_be_created_so", { value: errMsg(err) });
     }
   } else if (isCloud(project) && parent.code) {
     thread.cwd = "";
-    note = " 코드는 저장소의 지금 상태에서 새로 시작합니다.";
+    note = translate("threads.code_starts_from_the_repositorys_current_state");
   } else {
-    note = " 원래 스레드와 같은 폴더를 씁니다.";
+    note = translate("threads.this_thread_uses_the_same_folder_as");
   }
   const eligible = (m: Message) => m.text && !m.partial && !m.activity && !m.threadRef;
   const history: Message[] = [];
@@ -368,25 +370,26 @@ export async function forkThread(ctx: Context, threadId: string, upto?: { messag
       if (history.length >= 60) break pages;
     }
   }
-  if (upto && (parent.worktree || parent.code)) note += " 코드는 지금 상태 그대로입니다. 대화만 그 시점으로 돌아갑니다.";
+  if (upto && (parent.worktree || parent.code)) note += translate("threads.code_is_unchanged_the_conversation_resumes_from");
   ctx.store.addThread(thread);
   for (const m of history.reverse()) {
     ctx.addMessage(thread.id, m.author, m.text, { ts: m.ts, ...(m.fromThreadId ? { fromThreadId: m.fromThreadId } : {}), ...(m.attachments ? { attachments: m.attachments } : {}), ...(m.outputs ? { outputs: m.outputs } : {}) });
   }
-  ctx.addMessage(thread.id, "system", `"${parent.title}" 스레드에서 갈라져 나왔습니다. 위 대화를 이어받았으니 다른 방법을 지시해 보세요.${note}`);
+  ctx.addMessage(thread.id, "system", translate("threads.forked_from_this_thread_has_the_conversation", { title: parent.title, note }));
   ctx.emitUi({ type: "thread", thread });
   const coord = ctx.store.thread(project.coordinatorThreadId);
   if (coord) ctx.addMessage(coord.id, "system", thread.title, { threadRef: thread.id });
   return thread;
 }
 
-export async function spawnWorker(ctx: Context, project: Project, title: string, task: string, parent: Thread, opts: { from: "user" | "coordinator"; via?: Thread; code?: boolean; model?: string | null; effort?: string | null; images?: string[]; attachments?: Attachment[]; userText?: string }): Promise<Thread> {
+export async function spawnWorker(ctx: Context, project: Project, title: string, task: string, parent: Thread, opts: { from: "user" | "coordinator"; via?: Thread; code?: boolean; routineRun?: boolean; model?: string | null; effort?: string | null; images?: string[]; attachments?: Attachment[]; userText?: string }): Promise<Thread> {
   const now = Date.now();
   const thread: Thread = {
     id: id("thr"),
     projectId: project.id,
     kind: "worker",
-    title: title.trim() || "Task",
+    title: title.trim() || translate("core.default_task"),
+    ...(opts.routineRun ? { routineRun: true } : {}),
     state: "working",
     codexThreadId: null,
     activeTurnId: null,

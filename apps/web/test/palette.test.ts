@@ -55,5 +55,5 @@ for (const [query, section] of [["백업", "backup"], ["저장한 프롬프트",
 }
 
 test("settings search offers the local settings sections", () => {
-  assert.deepEqual(settingsPaletteEntries(() => {}).map((entry) => entry.id), ["settings:backup", "settings:saved-prompts"]);
+  assert.deepEqual(settingsPaletteEntries(() => {}).map((entry) => entry.id), ["settings:notifications", "settings:backup", "settings:saved-prompts"]);
 });

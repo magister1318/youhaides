@@ -15,6 +15,8 @@ export interface Project {
    * Unset for a cloud project: its threads run on whichever PC is on.
    */
   repoPath?: string;
+  /** An imported folder path that needs reconnecting on this PC. */
+  folderNeedsReconnect?: string;
   /** Cloud projects with code: the git remote each PC clones, e.g. a GitHub URL. */
   repoUrl?: string;
   /** Standing instructions for every agent in the project. */
@@ -81,6 +83,7 @@ export interface PendingInput {
 }
 
 export interface Thread {
+  routineRun?: boolean;
   id: string;
   /** How full the model's context is (tokens of the last request) and how often Codex compacted it. */
   context?: { used: number; window: number | null; compactions?: number; compactedAt?: number };
@@ -392,7 +395,11 @@ export interface SavedPrompt {
   order?: number;
 }
 
+export type CodexStatus = { state: "starting" | "installing" | "ready" | "failed"; version?: string; latest?: string };
+
 export interface Snapshot {
+  codexStatus?: CodexStatus;
+  preferences?: import("./preferences.ts").AppPreferences;
   savedPrompts?: SavedPrompt[];
   runners: RunnerInfo[];
   projects: Project[];
@@ -404,7 +411,18 @@ export interface Snapshot {
   olderMessages?: string[];
 }
 
+export interface DesktopNotice {
+  kind: import("./preferences.ts").NotificationKind | "test";
+  title: string;
+  body: string;
+  thread: string;
+}
+
 export type UiEvent =
+  | { type: "desktopNotice"; notice: DesktopNotice }
+  | { type: "codexStatus"; status: CodexStatus }
+  | { type: "projectCreated"; requestId: string; project: Project }
+  | { type: "preferences"; preferences: import("./preferences.ts").AppPreferences }
   | { type: "moveInfo"; info: ThreadMoveInfo }
   | { type: "savedPrompts"; prompts: SavedPrompt[] }
   | { type: "fileHistory"; threadId: string; messages: Message[]; hasMore: boolean; beforeId?: string }
@@ -436,6 +454,14 @@ export type UiEvent =
   | { type: "error"; message: string };
 
 export type UiCommand =
+  | { type: "noticeFocus"; threadId: string | null }
+  | { type: "testNotification" }
+  | { type: "checkCodex" }
+  | { type: "setLanguage"; language: import("./preferences.ts").LanguagePreference; system: import("./preferences.ts").Locale }
+  | { type: "systemLanguage"; system: import("./preferences.ts").Locale }
+  | { type: "finishOnboarding" }
+  | { type: "setNotifications"; kind: import("./preferences.ts").NotificationKind; enabled: boolean }
+  | { type: "refreshAccount"; runnerId: string }
   | { type: "loadMoveInfo"; threadId: string }
   | { type: "moveThread"; threadId: string; runnerId: string; afterTurn?: boolean; acceptLocalChanges?: boolean }
   | { type: "cancelThreadMove"; threadId: string }
@@ -447,7 +473,7 @@ export type UiCommand =
   | { type: "deletePrompt"; id: string }
   | { type: "reorderPrompts"; ids: string[] }
   | { type: "login"; runnerId: string; method?: "chatgpt" | "chatgptDeviceCode" }
-  | { type: "createProject"; name: string; repoPath?: string; repoUrl?: string; instructions?: string; runnerId?: string }
+  | { type: "createProject"; name: string; repoPath?: string; repoUrl?: string; instructions?: string; runnerId?: string; requestId?: string }
   | { type: "listFolders"; runnerId: string; path: string | null }
   | { type: "pickFolder"; runnerId: string }
   | { type: "updateApp"; runnerId: string }

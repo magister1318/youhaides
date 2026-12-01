@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { forwardRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import * as Radix from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
@@ -25,7 +26,7 @@ export const Content = forwardRef<HTMLDivElement, Omit<ComponentPropsWithoutRef<
       <header className="sheet-head">
         <Radix.Title>{title}</Radix.Title>
         {headerActions}
-        <Radix.Close className="icon-btn sheet-close" aria-label="닫기"><X size={18} /></Radix.Close>
+        <Radix.Close className="icon-btn sheet-close" aria-label={translate("appSettings.close")}><X size={18} /></Radix.Close>
       </header>
       <div className="sheet-body">{children}</div>
     </Radix.Content>

@@ -1,0 +1,16 @@
+.dialog.onboarding { width: min(560px, calc(100vw - 24px)); }
+.onboarding-content { display: grid; gap: 14px; }
+.onboarding-content h2, .onboarding-content p { margin: 0; }
+.onboarding-content h2 { font-size: clamp(21px, 4.5vw, 29px); }
+.onboarding-content p { line-height: 1.6; }
+.onboarding-content > .btn, .onboarding-content > .link { justify-self: start; }
+.onboarding-content select { width: 100%; }
+.onboarding-logo { width: 46px; height: 46px; }
+.onboarding-progress { display: flex; gap: 6px; }
+.onboarding-progress span { flex: 1; height: 4px; background: var(--border); border-radius: 4px; }
+.onboarding-progress span.on { background: var(--accent-fill); }
+.onboarding-note { padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); }
+.onboarding-actions { flex-wrap: wrap; }
+.onboarding-actions > .link { margin-inline-end: auto; min-height: 32px; }
+.onboarding .account { padding: 0; border: 0; }
+.onboarding .path-row > input { min-width: 0; }

@@ -1,3 +1,4 @@
+import { t as translate } from "../i18n.ts";
 import { loopbackUrl, type CodexUpdateCheck, type Host } from "../host.ts";
 import { checkMcpServer, mcpConfig, mcpStatus, mcpView } from "../mcp.ts";
 import type { Memory } from "../memory.ts";
@@ -66,7 +67,7 @@ export async function mergeThread(ctx: Context, threadId: string): Promise<strin
   const project = ctx.store.project(thread.projectId)!;
   const host = ctx.hostOf(ctx.runnerOfThread(thread));
   const repo = projectFolder(project, ctx.runnerIdOfThread(thread)) ?? (project.repoUrl ? await host.syncRepo(project.id, project.repoUrl) : null);
-  if (!repo) throw new Error("이 프로젝트에는 병합할 저장소가 없습니다.");
+  if (!repo) throw new Error(translate("integrations.this_project_has_no_repository_to_merge"));
   const result = await host.merge(thread, repo, !project.repoPath);
   ctx.addMessage(thread.id, "system", result);
   ctx.addMessage(project.coordinatorThreadId, "system", `${thread.title}: ${result}`);
@@ -81,7 +82,7 @@ export async function createPullRequest(ctx: Context, threadId: string): Promise
   const url = prUrlOf(result);
   if (url) {
     ctx.watchPr(thread.id, url);
-    ctx.addMessage(thread.id, "system", "이 PR의 CI 실패와 리뷰 댓글이 오면 스레드가 깨어나 고칩니다.");
+    ctx.addMessage(thread.id, "system", translate("integrations.ci_failures_and_review_comments_on_this"));
   }
   return result;
 }
@@ -105,7 +106,7 @@ export async function syncMcpEverywhere(ctx: Context): Promise<void> {
   const online = [...ctx.runners.values()].filter((r) => r.codex);
   const results = await Promise.allSettled(online.map((r) => ctx.syncMcp(r)));
   const failed = online.filter((_, i) => results[i]!.status === "rejected").map((r) => r.info.name);
-  if (failed.length) ctx.emitUi({ type: "error", message: `${failed.join(", ")}의 Codex 설정에 MCP 서버를 반영하지 못했습니다.` });
+  if (failed.length) ctx.emitUi({ type: "error", message: translate("integrations.could_not_apply_the_mcp_server_to", { value: failed.join(", ") }) });
 }
 
 /** Youhaness's MCP servers, without secrets, and every connected PC's view of all its servers. */
@@ -129,7 +130,7 @@ export async function saveMcp(ctx: Context, input: McpServer, opts: { previousNa
   const list = ctx.mcpServers();
   const old = list.find((s) => s.name === (opts.previousName ?? input.name));
   const server = checkMcpServer(opts.keepSecrets && old ? { ...input, bearerToken: old.bearerToken, env: old.env } : input);
-  if (server.name !== old?.name && list.some((s) => s.name === server.name)) throw new Error(`${server.name}이라는 MCP 서버가 이미 있습니다.`);
+  if (server.name !== old?.name && list.some((s) => s.name === server.name)) throw new Error(translate("integrations.an_mcp_server_named_already_exists", { name: server.name }));
   const next = [...list.filter((s) => s !== old), server].sort((a, b) => a.name.localeCompare(b.name));
   const removed = (ctx.settings.get<string[]>("mcp.removed") ?? []).filter((n) => n !== server.name);
   if (old && old.name !== server.name) removed.push(old.name);
@@ -156,7 +157,7 @@ export async function mcpLogin(ctx: Context, runnerId: string, name: string): Pr
 export async function finishLogin(ctx: Context, runnerId: string, url: string): Promise<string> {
   loopbackUrl(url);
   const res = await ctx.hostCall(runnerId, (h) => h.openLoopback(url));
-  if (res.status >= 400) throw new Error(`PC가 로그인을 마치지 못했습니다 (${res.status}). ${res.text}`.trim());
+  if (res.status >= 400) throw new Error(translate("integrations.the_pc_couldnt_finish_signing_in", { status: res.status, text: res.text }).trim());
   return res.text;
 }
 
@@ -168,12 +169,12 @@ export async function diagnostics(ctx: Context, runnerId: string): Promise<Diagn
   const titles = new Map(mine.map((t) => [t.id, t.title]));
   let pc: PcDiagnostics | null = null;
   let pcError: string | undefined;
-  if (!r.host || !r.codex) pcError = "PC가 꺼져 있어 PC 쪽 정보는 없습니다.";
+  if (!r.host || !r.codex) pcError = translate("integrations.this_pc_is_offline_so_its_diagnostics");
   else {
     try {
       pc = await r.host.diagnostics();
     } catch (err) {
-      pcError = /unknown|not found|method/i.test(errMsg(err)) ? "이 PC의 유하네스가 예전 버전이라 PC 쪽 정보를 주지 않습니다. 업데이트하세요." : errMsg(err);
+      pcError = /unknown|not found|method/i.test(errMsg(err)) ? translate("integrations.this_version_of_youhaness_cannot_provide_pc") : errMsg(err);
     }
   }
   return {
@@ -201,16 +202,16 @@ export async function refreshCodex(ctx: Context, runnerId: string): Promise<stri
   }
   const models = await ctx.refreshModels(runnerId);
   await ctx.refreshCodexDefaults(runnerId).catch(() => {});
-  const count = `모델 ${models.length}개`;
+  const count = translate("integrations.models", { length: models.length });
   if (check && (!check.running || compareVersions(check.latest, check.running) > 0)) {
-    return `Codex ${check.latest}을(를) 내려받는 중입니다. 진행 중인 작업이 없을 때 바꾸고, 그때 새 모델 목록을 받습니다. (지금 ${count})`;
+    return translate("integrations.downloading_codex_it_will_switch_versions_and", { latest: check.latest, count });
   }
-  if (check) return `Codex ${check.running}이(가) 최신입니다. 모델 목록을 새로 받았습니다. (${count})`;
+  if (check) return translate("integrations.codex_is_up_to_date_refreshed_the", { running: check.running, count });
   // Runners from before desktop 0.1.17 pass the call on to Codex, which does not know it.
   const old = /updateCodex|method not found|unknown variant/i.test(failure ?? "");
   return old
-    ? `모델 목록을 새로 받았습니다 (${count}). 이 PC의 유하네스 앱을 업데이트하면 Codex도 자동으로 최신이 됩니다.`
-    : `모델 목록을 새로 받았습니다 (${count}). Codex 업데이트는 확인하지 못했습니다: ${failure}`;
+    ? translate("integrations.refreshed_the_model_list_update_the_youhaness", { count })
+    : translate("integrations.refreshed_the_model_list_could_not_check", { count, failure });
 }
 
 export function updateApp(ctx: Context, runnerId: string): Promise<void> {
@@ -222,7 +223,7 @@ export async function hostCall<T>(ctx: Context, runnerId: string, fn: (h: Host) 
   try {
     return await fn(ctx.hostOf(r));
   } catch (err) {
-    if (/unknown host call|writeUpload|method not found|unknown variant/i.test(errMsg(err))) throw new Error(`${r.info.name}의 유하네스가 예전 버전입니다. 그 PC에서 유하네스를 업데이트한 뒤 다시 해 보세요.`);
+    if (/unknown host call|writeUpload|method not found|unknown variant/i.test(errMsg(err))) throw new Error(translate("integrations.youhaness_on_is_outdated_update_it_on", { name: r.info.name }));
     throw err;
   }
 }

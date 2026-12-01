@@ -1,3 +1,4 @@
+import { formatDate, t as translate } from "./i18n/index.ts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, Brain, Check, ChevronRight, Copy, GitFork, Pencil, FilePen, Globe, Hammer, ListChecks, Terminal } from "lucide-react";
@@ -11,7 +12,7 @@ import { Diff } from "./Review.tsx";
 import { STATE_LABEL, StateDot, parseChecklist } from "./ui.tsx";
 import { editAgain } from "./drafts.ts";
 import { RetryImage } from "./RetryImage.tsx";
-import { HEIC_NOTE, isHeic } from "./uploadImage.ts";
+import { heicNote, isHeic } from "./uploadImage.ts";
 
 type Send = (cmd: PageCommand) => void;
 
@@ -121,20 +122,20 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
         {thread.interrupted && (
           <div className="messages-inner">
             <div className="card interrupted">
-              <div>앱이 다시 시작되어 이 {isCoord ? "대화" : "스레드"}의 작업이 멈췄습니다.</div>
-              <button className="btn primary sm" onClick={() => send({ type: "resumeThread", threadId: thread.id })}>이어서 진행</button>
+              <div>{translate(isCoord ? "conversation.chat_interrupted" : "conversation.thread_interrupted")}</div>
+              <button className="btn primary sm" onClick={() => send({ type: "resumeThread", threadId: thread.id })}>{translate("conversation.resume")}</button>
             </div>
           </div>
         )}
-        {hasOlder && <div className="older-hint muted small">위로 스크롤하면 이전 대화를 불러옵니다</div>}
+        {hasOlder && <div className="older-hint muted small">{translate("conversation.scroll_up_to_load_earlier_messages")}</div>}
         {items.length === 0 && (
           <div className="empty-chat">
             <img className="empty-mark" src="/logo.svg" alt="" />
-            <h2>{isCoord ? "무엇을 맡길까요?" : "곧 시작합니다"}</h2>
+            <h2>{isCoord ? translate("conversation.what_would_you_like_to_delegate") : translate("conversation.starting_soon")}</h2>
             <p>
               {isCoord
-                ? "하고 싶은 일을 말하면 코디네이터가 일을 스레드로 나눠 동시에 진행합니다. 작업 중인 스레드에는 언제든 끼어들 수 있습니다."
-                : "코디네이터가 이 스레드를 시작합니다. 여기서 직접 지시해도 됩니다."}
+                ? translate("conversation.describe_what_you_want_to_do_the")
+                : translate("conversation.the_coordinator_starts_this_thread_you_can")}
             </p>
           </div>
         )}
@@ -165,13 +166,13 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
           {approvals.map((a) => <ApprovalCard key={a.id} a={a} send={send} />)}
           {busy && !last?.partial && (
             <div className="thinking">
-              <span className="spinner" /> {isCoord ? "생각 중" : "작업 중"}
+              <span className="spinner" /> {isCoord ? translate("conversation.thinking") : translate("conversation.working")}
             </div>
           )}
         </div>
       </div>
       {!stuck && (
-        <button className="to-bottom" onClick={() => setStuck(true)} aria-label="최신 메시지로">
+        <button className="to-bottom" onClick={() => setStuck(true)} aria-label={translate("conversation.jump_to_latest_message")}>
           <ArrowDown size={16} />
         </button>
       )}
@@ -210,8 +211,8 @@ function MessageRow({ m, thread, threadsById, onSelect, openId, send }: {
     return (
       <div className="msg user">
         {m.attachments?.length ? <Attachments list={m.attachments} threadId={m.threadId} messageId={m.id} /> : null}
-        <div className={`bubble ${m.cancelled ? "cancelled-input" : ""}`}><Markdown text={m.text} openLink={openLink} />{m.cancelled && <span className="muted small">취소한 지시</span>}</div>
-        <MsgActions m={m} onEdit={() => editAgain(thread.id, m.text)} onFork={fork && (() => fork(true))} forkLabel="여기서 갈래: 이 메시지 앞까지 이어받은 새 스레드에서 고쳐 보내기" />
+        <div className={`bubble ${m.cancelled ? "cancelled-input" : ""}`}><Markdown text={m.text} openLink={openLink} />{m.cancelled && <span className="muted small">{translate("conversation.canceled_instruction")}</span>}</div>
+        <MsgActions m={m} onEdit={() => editAgain(thread.id, m.text)} onFork={fork && (() => fork(true))} forkLabel={translate("conversation.fork_here_to_edit_and_resend_in")} />
       </div>
     );
   }
@@ -231,9 +232,9 @@ function MessageRow({ m, thread, threadsById, onSelect, openId, send }: {
               <StateDot state={from.state} /> {from.title}
             </button>
           ) : (
-            <b>코디네이터</b>
+            <b>{translate("appDialogs.coordinator")}</b>
           )}
-          <span className="muted">{m.author === "thread" ? "전달" : "지시"}</span>
+          <span className="muted">{m.author === "thread" ? translate("conversation.forwarded") : translate("conversation.instruction")}</span>
         </div>
         <Markdown text={m.text} openLink={openLink} />
         {m.outputs?.length ? <OutputCards outputs={m.outputs} galleryThreadId={m.threadId} messageId={m.id} /> : null}
@@ -245,13 +246,13 @@ function MessageRow({ m, thread, threadsById, onSelect, openId, send }: {
       <Markdown text={m.text} openLink={openLink} />
       {m.partial && <span className="caret" />}
       {m.outputs?.length ? <OutputCards outputs={m.outputs} galleryThreadId={m.threadId} messageId={m.id} /> : null}
-      {!m.partial && <MsgActions m={m} onFork={fork && (() => fork(false))} forkLabel="여기서 갈래: 이 답까지 이어받은 새 스레드에서 다른 방법 시도" />}
+      {!m.partial && <MsgActions m={m} onFork={fork && (() => fork(false))} forkLabel={translate("conversation.fork_here_to_try_a_different_approach")} />}
     </div>
   );
 }
 
-const timeFmt = new Intl.DateTimeFormat("ko-KR", { hour: "numeric", minute: "2-digit" });
-const dateTimeFmt = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: "short" });
+const timeFormat = { hour: "numeric", minute: "2-digit" } as const;
+const dateTimeFormat = { dateStyle: "medium", timeStyle: "short" } as const;
 
 /** Under a message, on hover: when it was sent, copy, and for the person's own, edit and send again. */
 function MsgActions({ m, onEdit, onFork, forkLabel }: { m: Message; onEdit?: () => void; onFork?: () => void; forkLabel?: string }) {
@@ -264,9 +265,9 @@ function MsgActions({ m, onEdit, onFork, forkLabel }: { m: Message; onEdit?: () 
   };
   return (
     <div className="msg-actions">
-      <time dateTime={new Date(m.ts).toISOString()} title={dateTimeFmt.format(m.ts)}>{(today ? timeFmt : dateTimeFmt).format(m.ts)}</time>
-      <button className="icon-btn" onClick={copy} aria-label="복사" title="복사">{copied ? <Check size={13} /> : <Copy size={13} />}</button>
-      {onEdit && <button className="icon-btn" onClick={onEdit} aria-label="고쳐서 다시 보내기" title="고쳐서 다시 보내기"><Pencil size={13} /></button>}
+      <time dateTime={new Date(m.ts).toISOString()} title={formatDate(m.ts, dateTimeFormat)}>{formatDate(m.ts, today ? timeFormat : dateTimeFormat)}</time>
+      <button className="icon-btn" onClick={copy} aria-label={translate("conversation.copy")} title={translate("conversation.copy")}>{copied ? <Check size={13} /> : <Copy size={13} />}</button>
+      {onEdit && <button className="icon-btn" onClick={onEdit} aria-label={translate("conversation.edit_and_resend")} title={translate("conversation.edit_and_resend")}><Pencil size={13} /></button>}
       {onFork && <button className="icon-btn" onClick={onFork} aria-label={forkLabel} title={forkLabel}><GitFork size={13} /></button>}
     </div>
   );
@@ -277,22 +278,22 @@ function OutgoingRow({ o, connected, send }: { o: Outgoing; connected: boolean; 
   const files = [...(o.cmd.uploads ?? []).map((u) => u.name), ...(o.files ?? []).map((f) => f.file.name)];
   const p = o.progress;
   const status =
-    o.status === "failed" ? `보내지 못했습니다${o.error ? `: ${o.error}` : ""}`
-    : o.status === "uploading" ? `파일 올리는 중${p ? ` ${formatBytes(p.loaded)} / ${formatBytes(p.total)} (${Math.floor((p.loaded / p.total) * 100)}%)` : ""}`
-    : o.status === "waiting" || !connected ? "연결되면 보냅니다"
-    : "보내는 중";
+    o.status === "failed" ? translate("conversation.could_not_send", { value: o.error ? `: ${o.error}` : "" })
+    : o.status === "uploading" ? translate("conversation.uploading_files", { value: p ? ` ${formatBytes(p.loaded)} / ${formatBytes(p.total)} (${Math.floor((p.loaded / p.total) * 100)}%)` : "" })
+    : o.status === "waiting" || !connected ? translate("conversation.sends_when_connected")
+    : translate("conversation.sending");
   return (
     <div className={`msg user outgoing ${o.status}`}>
-      {files.length ? <div className="muted small">파일 {files.length}개: {files.join(", ")}</div> : null}
+      {files.length ? <div className="muted small">{translate("conversation.files_count", { count: files.length })}{" "}{files.join(", ")}</div> : null}
       <div className="bubble">{o.cmd.text}</div>
       {o.status === "uploading" && p ? <progress className="outgoing-bar" value={p.loaded} max={p.total} /> : null}
       <div className="outgoing-status small">
         {o.status !== "failed" && <span className="spinner" />}
-        <span>{o.cmd.type === "spawnThread" ? `새 스레드 · ${status}` : status}</span>
+        <span>{o.cmd.type === "spawnThread" ? translate("conversation.new_thread", { status }) : status}</span>
         {o.status === "failed" && (
           <>
-            <button className="link" onClick={() => send({ type: "retrySend", clientId: o.clientId })}>다시 보내기</button>
-            <button className="link" onClick={() => send({ type: "dropSend", clientId: o.clientId })}>지우기</button>
+            <button className="link" onClick={() => send({ type: "retrySend", clientId: o.clientId })}>{translate("conversation.resend")}</button>
+            <button className="link" onClick={() => send({ type: "dropSend", clientId: o.clientId })}>{translate("conversation.remove")}</button>
           </>
         )}
       </div>
@@ -305,7 +306,7 @@ function Attachments({ list, threadId, messageId }: { list: Attachment[]; thread
     <div className="msg-attachments">
       {list.map((a, i) =>
         isHeic({ name: a.name, type: a.mime }) ? (
-          <div key={a.url}><FileCard file={attachmentFileView(a, threadId, `${messageId}:a${i}`)} /><p className="muted small">{HEIC_NOTE}</p><a className="btn sm" href={`${a.url}?download`}>원본 내려받기</a></div>
+          <div key={a.url}><FileCard file={attachmentFileView(a, threadId, `${messageId}:a${i}`)} /><p className="muted small">{heicNote()}</p><a className="btn sm" href={`${a.url}?download`}>{translate("conversation.download_original")}</a></div>
         ) : a.mime.startsWith("image/") ? (
           <AttachmentImage key={i} attachment={a} galleryThreadId={threadId} galleryKey={`${messageId}:a${i}`} />
         ) : (
@@ -323,10 +324,10 @@ function AttachmentImage({ attachment: a, galleryThreadId, galleryKey }: { attac
     if (src !== a.url) { setSrc(a.url); return; }
     try {
       const res = await fetch(a.url, { headers: { range: "bytes=0-0" } });
-      setError(res.ok ? "이 브라우저에서 사진을 표시할 수 없습니다. 원본을 내려받아 열어 주세요." : await res.text());
-    } catch { setError("파일을 불러오지 못했습니다. PC 연결을 확인해 주세요."); }
+      setError(res.ok ? translate("conversation.this_browser_cannot_display_the_photo_download") : await res.text());
+    } catch { setError(translate("conversation.could_not_load_the_file_check_the")); }
   };
-  if (error) return <div><FileCard file={attachmentFileView(a, galleryThreadId, galleryKey)} /><p className="muted small">{error}</p><a className="btn sm" href={`${a.url}?download`}>원본 내려받기</a></div>;
+  if (error) return <div><FileCard file={attachmentFileView(a, galleryThreadId, galleryKey)} /><p className="muted small">{error}</p><a className="btn sm" href={`${a.url}?download`}>{translate("conversation.download_original")}</a></div>;
   return <button className="attachment-img" onClick={() => openFile(attachmentFileView(a, galleryThreadId, galleryKey))} title={a.name}>
     <RetryImage src={src} alt={a.name} loading="lazy" onError={() => void failed()} />
   </button>;
@@ -355,12 +356,12 @@ function ReportRow({ m, from, onSelect, openLink }: { m: Message; from: Thread |
       <div className="report-head">
         <button className="report-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
           <ChevronRight size={13} className="chev" />
-          <span className="report-label">{from ? from.title : "스레드"}</span>
-          <span className="report-kind">보고</span>
+          <span className="report-label">{from ? from.title : translate("conversation.thread")}</span>
+          <span className="report-kind">{translate("conversation.report")}</span>
           {!open && <span className="report-peek">{peek(m.text)}</span>}
         </button>
         {from && (
-          <button className="report-open" onClick={() => onSelect(from.id)}>스레드 열기</button>
+          <button className="report-open" onClick={() => onSelect(from.id)}>{translate("appDialogs.open_thread")}</button>
         )}
       </div>
       {m.outputs?.length ? <OutputCards outputs={m.outputs} galleryThreadId={m.threadId} messageId={m.id} /> : null}
@@ -377,12 +378,12 @@ function ReportRow({ m, from, onSelect, openLink }: { m: Message; from: Thread |
 const peek = (text: string) => text.replace(/\s+/g, " ").trim().replace(/^(조사|작업)?\s*완료[.:]?\s*/, "");
 
 const TOOL_META: Record<string, { icon: typeof Terminal; unit: (n: number) => string }> = {
-  command: { icon: Terminal, unit: (n) => `명령 ${n}개 실행` },
-  fileChange: { icon: FilePen, unit: (n) => `파일 변경 ${n}건` },
-  webSearch: { icon: Globe, unit: (n) => `웹 검색 ${n}번` },
-  tool: { icon: Hammer, unit: (n) => `도구 ${n}번 사용` },
-  reasoning: { icon: Brain, unit: (n) => `생각 ${n}번` },
-  plan: { icon: ListChecks, unit: () => "계획" },
+  command: { icon: Terminal, unit: (n) => translate("conversation.ran_commands", { n }) },
+  fileChange: { icon: FilePen, unit: (n) => translate("conversation.changed_files", { n }) },
+  webSearch: { icon: Globe, unit: (n) => translate("conversation.searched_the_web_times", { n }) },
+  tool: { icon: Hammer, unit: (n) => translate("conversation.used_tools_times", { n }) },
+  reasoning: { icon: Brain, unit: (n) => translate("conversation.reasoned_times", { n }) },
+  plan: { icon: ListChecks, unit: () => translate("conversation.plan") },
 };
 
 /** A run of tool calls, folded into one summary line that expands to the details. */
@@ -397,7 +398,7 @@ function ToolGroup({ ms, running }: { ms: Message[]; running: boolean }) {
       <button className="tools-head" onClick={() => setOpen(!open)}>
         {running ? <span className="spinner" /> : <ChevronRight size={14} className="chev" />}
         <span>{summary}</span>
-        {failed > 0 && <span className="tools-failed">실패 {failed}</span>}
+        {failed > 0 && <span className="tools-failed">{translate("conversation.failed")}{" "}{failed}</span>}
       </button>
       {open && (
         <div className="tools-list">
@@ -408,7 +409,7 @@ function ToolGroup({ ms, running }: { ms: Message[]; running: boolean }) {
   );
 }
 
-const STATUS_LABEL: Record<string, string> = { completed: "완료", failed: "실패", declined: "거절됨", inProgress: "진행 중" };
+const STATUS_LABEL: Record<string, string> = { get completed() { return translate("conversation.done"); }, get failed() { return translate("conversation.failed"); }, get declined() { return translate("conversation.declined"); }, get inProgress() { return translate("conversation.in_progress"); } };
 
 /** One tool call; with a detail (output, diff, result, reasoning), it opens to show it. */
 function ToolRow({ a }: { a: NonNullable<Message["activity"]> }) {
@@ -417,7 +418,7 @@ function ToolRow({ a }: { a: NonNullable<Message["activity"]> }) {
   const head = (
     <>
       <Icon size={13} />
-      <code>{a.summary || "웹 검색"}</code>
+      <code>{a.summary || translate("conversation.web_search")}</code>
       {a.status && <span className={`tool-status ${a.status}`}>{STATUS_LABEL[a.status] ?? a.status}</span>}
       {a.detail && <ChevronRight size={12} className="chev" />}
     </>
@@ -454,33 +455,33 @@ export function DecisionCard({ d, send }: { d: Decision; send: Send }) {
           >
             <span className="option-label">
               {o}
-              {d.recommended === i && <span className="badge">추천</span>}
+              {d.recommended === i && <span className="badge">{translate("conversation.recommended")}</span>}
             </span>
             {d.consequences?.[i] && <span className="option-detail">{d.consequences[i]}</span>}
           </button>
         ))}
       </div>
-      {d.reason && d.recommended !== null && <div className="muted small">추천 이유: {d.reason}</div>}
-      {d.answer && <div className="muted small">글로 답함: {d.answer}</div>}
-      {d.withdrawn && !answered && <div className="muted small">스레드가 이 질문을 거두었습니다.</div>}
+      {d.reason && d.recommended !== null && <div className="muted small">{translate("conversation.why_its_recommended")}{" "}{d.reason}</div>}
+      {d.answer && <div className="muted small">{translate("conversation.answered_in_writing")}{" "}{d.answer}</div>}
+      {d.withdrawn && !answered && <div className="muted small">{translate("conversation.the_thread_withdrew_this_question")}</div>}
       {!closed && (writing ? (
         <form className="decline-row" onSubmit={(e) => (e.preventDefault(), text.trim() && send({ type: "answerDecision", id: d.id, text: text.trim() }))}>
-          <input autoFocus className="input" placeholder="선택지 대신 글로 답하기" value={text} onChange={(e) => setText(e.target.value)} />
-          <button className="btn primary sm" type="submit" disabled={!text.trim()}>보내기</button>
-          <button className="btn sm" type="button" onClick={() => setWriting(false)}>취소</button>
+          <input autoFocus className="input" placeholder={translate("conversation.write_an_answer_instead")} value={text} onChange={(e) => setText(e.target.value)} />
+          <button className="btn primary sm" type="submit" disabled={!text.trim()}>{translate("conversation.send")}</button>
+          <button className="btn sm" type="button" onClick={() => setWriting(false)}>{translate("backup.cancel")}</button>
         </form>
       ) : (
-        <button className="link small" onClick={() => setWriting(true)}>글로 답하기</button>
+        <button className="link small" onClick={() => setWriting(true)}>{translate("conversation.write_an_answer")}</button>
       ))}
     </div>
   );
 }
 
 const APPROVAL_TITLE: Record<Approval["kind"], string> = {
-  command: "이 명령을 실행해도 될까요?",
-  fileChange: "이 파일을 바꿔도 될까요?",
-  mcpTool: "이 MCP 도구를 실행해도 될까요?",
-  permissions: "권한을 더 줘도 될까요?",
+  get command() { return translate("conversation.allow_this_command_to_run"); },
+  get fileChange() { return translate("conversation.allow_this_file_to_be_changed"); },
+  get mcpTool() { return translate("conversation.allow_this_mcp_tool_to_run"); },
+  get permissions() { return translate("conversation.grant_additional_permissions"); },
 };
 
 export function ApprovalCard({ a, send, title }: { a: Approval; send: Send; title?: string }) {
@@ -493,13 +494,12 @@ export function ApprovalCard({ a, send, title }: { a: Approval; send: Send; titl
   if (a.form?.length || a.url) {
     return (
       <div className="card approval">
-        <div className="card-title">{title ?? (a.url ? "MCP 서버가 웹 페이지에서 할 일이 있습니다" : "MCP 서버가 정보를 묻습니다")}</div>
+        <div className="card-title">{title ?? (a.url ? translate("conversation.the_mcp_server_needs_you_to_complete") : translate("conversation.the_mcp_server_is_requesting_information"))}</div>
         <div className="approval-message">{a.summary}</div>
         {a.reason && <div className="muted">{a.reason}</div>}
         {a.url && (
           <div className="muted small">
-            <a href={a.url} target="_blank" rel="noreferrer">페이지 열기</a> 그 페이지에서 끝낸 뒤 "끝냈습니다"를 누르세요. 휴대폰이나 다른 PC에서 열어도 됩니다.
-          </div>
+            <a href={a.url} target="_blank" rel="noreferrer">{translate("conversation.open_page")}</a>{translate("conversation.when_you_finish_on_that_page_select")}{" "}</div>
         )}
         {!!a.form?.length && (
           <div className="elicit-form">
@@ -508,17 +508,17 @@ export function ApprovalCard({ a, send, title }: { a: Approval; send: Send; titl
         )}
         {declining ? (
           <form className="decline-row" onSubmit={(e) => (e.preventDefault(), decline())}>
-            <input autoFocus className="input" placeholder="거절하는 이유 (비워 두어도 됩니다)" value={note} onChange={(e) => setNote(e.target.value)} />
-            <button className="btn danger sm" type="submit">거절</button>
-            <button className="btn sm" type="button" onClick={() => setDeclining(false)}>취소</button>
+            <input autoFocus className="input" placeholder={translate("conversation.reason_for_declining_optional")} value={note} onChange={(e) => setNote(e.target.value)} />
+            <button className="btn danger sm" type="submit">{translate("conversation.decline")}</button>
+            <button className="btn sm" type="button" onClick={() => setDeclining(false)}>{translate("backup.cancel")}</button>
           </form>
         ) : (
           <div className="options">
-            <button className="btn primary sm" disabled={missing.length > 0} title={missing.length ? `채워야 할 칸: ${missing.map((f) => f.label).join(", ")}` : undefined} onClick={() => send({ type: "resolveApproval", id: a.id, decision: "accept", ...(a.form?.length ? { content: values } : {}) })}>
-              {a.url ? "끝냈습니다" : "보내기"}
+            <button className="btn primary sm" disabled={missing.length > 0} title={missing.length ? translate("conversation.required_fields", { value: missing.map((f) => f.label).join(", ") }) : undefined} onClick={() => send({ type: "resolveApproval", id: a.id, decision: "accept", ...(a.form?.length ? { content: values } : {}) })}>
+              {a.url ? translate("conversation.done_2") : translate("conversation.send")}
             </button>
-            <button className="btn danger sm" onClick={() => setDeclining(true)}>거절…</button>
-            <button className="btn sm" onClick={() => send({ type: "resolveApproval", id: a.id, decision: "cancel" })}>나중에</button>
+            <button className="btn danger sm" onClick={() => setDeclining(true)}>{translate("conversation.decline_2")}</button>
+            <button className="btn sm" onClick={() => send({ type: "resolveApproval", id: a.id, decision: "cancel" })}>{translate("conversation.later")}</button>
           </div>
         )}
       </div>
@@ -528,8 +528,8 @@ export function ApprovalCard({ a, send, title }: { a: Approval; send: Send; titl
     <div className="card approval">
       <div className="card-title">{title ?? APPROVAL_TITLE[a.kind]}</div>
       <code className="block">{a.summary}</code>
-      {a.cwd && <div className="muted small">폴더: {a.cwd}</div>}
-      {a.reason && <div className="muted">이유: {a.reason}</div>}
+      {a.cwd && <div className="muted small">{translate("conversation.folder")}{" "}{a.cwd}</div>}
+      {a.reason && <div className="muted">{translate("conversation.reason")}{" "}{a.reason}</div>}
       {patch && (
         <div className="approval-diff">
           <Diff patch={patch} truncated={!!a.changes?.some((c) => c.cut)} />
@@ -537,20 +537,19 @@ export function ApprovalCard({ a, send, title }: { a: Approval; send: Send; titl
       )}
       {declining ? (
         <form className="decline-row" onSubmit={(e) => (e.preventDefault(), decline())}>
-          <input autoFocus className="input" placeholder="거부하는 이유나 대신 할 일 (비워 두어도 됩니다)" value={note} onChange={(e) => setNote(e.target.value)} />
-          <button className="btn danger sm" type="submit">거부</button>
-          <button className="btn sm" type="button" onClick={() => setDeclining(false)}>취소</button>
+          <input autoFocus className="input" placeholder={translate("conversation.reason_for_denying_or_what_to_do")} value={note} onChange={(e) => setNote(e.target.value)} />
+          <button className="btn danger sm" type="submit">{translate("conversation.deny")}</button>
+          <button className="btn sm" type="button" onClick={() => setDeclining(false)}>{translate("backup.cancel")}</button>
         </form>
       ) : (
         <div className="options">
-          <button className="btn primary sm" onClick={() => send({ type: "resolveApproval", id: a.id, decision: "accept" })}>허용</button>
-          <button className="btn sm" onClick={() => send({ type: "resolveApproval", id: a.id, decision: "acceptForSession" })}>이 스레드에서 항상 허용</button>
+          <button className="btn primary sm" onClick={() => send({ type: "resolveApproval", id: a.id, decision: "accept" })}>{translate("conversation.allow")}</button>
+          <button className="btn sm" onClick={() => send({ type: "resolveApproval", id: a.id, decision: "acceptForSession" })}>{translate("conversation.always_allow_in_this_thread")}</button>
           {a.allow && (
-            <button className="btn sm" title="이 프로젝트의 모든 스레드가 묻지 않습니다. 프로젝트 설정에서 지울 수 있습니다." onClick={() => send({ type: "resolveApproval", id: a.id, decision: "acceptForProject" })}>
-              프로젝트에서 항상 허용: {a.allow.label}
+            <button className="btn sm" title={translate("conversation.no_thread_in_this_project_will_ask")} onClick={() => send({ type: "resolveApproval", id: a.id, decision: "acceptForProject" })}>{translate("conversation.always_allow_in_project")}{" "}{a.allow.label}
             </button>
           )}
-          <button className="btn danger sm" onClick={() => setDeclining(true)}>거부…</button>
+          <button className="btn danger sm" onClick={() => setDeclining(true)}>{translate("conversation.deny_2")}</button>
         </div>
       )}
     </div>
@@ -596,7 +595,7 @@ function FormInput({ f, value, set }: { f: FormField; value: unknown; set: (v: u
         {label}
         {hint}
         <select className="input" value={value === undefined ? "" : String(value)} onChange={(e) => set(e.target.value)}>
-          <option value="">고르세요</option>
+          <option value="">{translate("conversation.select_an_option")}</option>
           {(f.options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </label>
@@ -624,7 +623,7 @@ function FormInput({ f, value, set }: { f: FormField; value: unknown; set: (v: u
 function changesPatch(changes: ApprovalChange[]): string {
   return changes
     .map((c) => {
-      const body = c.kind === "add" ? c.diff.split("\n").map((l) => `+${l}`).join("\n") : c.kind === "delete" ? "-(파일 삭제)" : c.diff;
+      const body = c.kind === "add" ? c.diff.split("\n").map((l) => `+${l}`).join("\n") : c.kind === "delete" ? translate("conversation.file_deleted") : c.diff;
       return `diff --git a/${c.path} b/${c.path}\n${body}`;
     })
     .join("\n");

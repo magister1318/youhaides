@@ -5,10 +5,11 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -26,6 +27,83 @@ struct Core {
     child: Mutex<Option<Child>>,
     port: AtomicU16,
     generation: AtomicU64,
+}
+
+#[derive(Clone, Copy)]
+enum Locale { Ko, En, Ja }
+
+impl Locale {
+    fn system() -> Self {
+        #[cfg(windows)]
+        {
+            #[link(name = "kernel32")]
+            extern "system" { fn GetUserDefaultUILanguage() -> u16; }
+            match unsafe { GetUserDefaultUILanguage() } & 0x03ff {
+                0x12 => return Self::Ko,
+                0x11 => return Self::Ja,
+                _ => {}
+            }
+        }
+        Self::En
+    }
+
+    fn code(self) -> &'static str { self.text("ko", "en", "ja") }
+
+    fn text<'a>(self, ko: &'a str, en: &'a str, ja: &'a str) -> &'a str {
+        match self { Self::Ko => ko, Self::En => en, Self::Ja => ja }
+    }
+
+    fn title(self) -> &'static str { self.text("유하네스", "Youhaness", "ユハネス") }
+}
+
+#[derive(Clone)]
+struct TrayItems {
+    open: MenuItem<tauri::Wry>,
+    autostart: CheckMenuItem<tauri::Wry>,
+    update: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
+}
+
+struct Shell {
+    locale: Mutex<Locale>,
+    tray: Mutex<Option<TrayItems>>,
+    update: Mutex<Option<String>>,
+    waiting: AtomicU32,
+}
+
+impl Shell {
+    fn new() -> Self {
+        Self {
+            locale: Mutex::new(Locale::system()),
+            tray: Mutex::new(None),
+            update: Mutex::new(None),
+            waiting: AtomicU32::new(0),
+        }
+    }
+}
+
+fn language(app: &AppHandle) -> Locale { *app.state::<Shell>().locale.lock().unwrap() }
+
+fn update_tray_labels(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let items = shell.tray.lock().unwrap().clone();
+    let version = shell.update.lock().unwrap().clone();
+    let locale = language(app);
+    if let Some(items) = items {
+        let _ = items.open.set_text(locale.text("유하네스 열기", "Open Youhaness", "ユハネスを開く"));
+        let _ = items.autostart.set_text(locale.text("로그인할 때 실행", "Start at sign-in", "サインイン時に起動"));
+        let _ = items.quit.set_text(locale.text("종료", "Quit", "終了"));
+        let update = match version {
+            Some(v) => match locale {
+                Locale::Ko => format!("업데이트 {v} 설치 (다시 시작)"),
+                Locale::En => format!("Install update {v} (restart)"),
+                Locale::Ja => format!("更新 {v} をインストール（再起動）"),
+            },
+            None => locale.text("업데이트 확인", "Check for updates", "更新を確認").into(),
+        };
+        let _ = items.update.set_text(update);
+    }
+    set_waiting(app.clone(), shell.waiting.load(Ordering::Relaxed));
 }
 
 fn data_dir(app: &AppHandle) -> PathBuf {
@@ -51,14 +129,14 @@ fn navigate(app: &AppHandle, url: Url) {
     }
 }
 
-fn core_answers(port: u16) -> bool {
+fn core_answers(port: u16, access: &str) -> bool {
     let address = SocketAddr::from(([127, 0, 0, 1], port));
     let timeout = Duration::from_secs(2);
     let result = (|| -> std::io::Result<bool> {
         let mut socket = TcpStream::connect_timeout(&address, timeout)?;
         socket.set_read_timeout(Some(timeout))?;
         socket.set_write_timeout(Some(timeout))?;
-        write!(socket, "GET /health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n")?;
+        write!(socket, "GET /health?ready HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {access}\r\nConnection: close\r\n\r\n")?;
         let mut line = String::new();
         BufReader::new(socket).read_line(&mut line)?;
         Ok(line.starts_with("HTTP/1.1 204 "))
@@ -98,6 +176,12 @@ fn start_core(app: &AppHandle, previous: Option<u64>) {
     let bundled = app.path().resolve("resources/node/node.exe", BaseDirectory::Resource).ok()
         .filter(|path| cfg!(windows) && path.is_file());
     let node = bundled.clone().unwrap_or_else(|| PathBuf::from("node"));
+    let mut entropy = [0u8; 32];
+    if getrandom::fill(&mut entropy).is_err() {
+        if let Some(mut log) = open_log(app) { let _ = writeln!(log, "Could not generate local access credentials"); }
+        return;
+    }
+    let access = URL_SAFE_NO_PAD.encode(entropy);
     let mut cmd = Command::new(&node);
     if let Some(runtime) = &bundled {
         let mut paths = vec![runtime.parent().expect("runtime directory").to_path_buf()];
@@ -112,6 +196,8 @@ fn start_core(app: &AppHandle, previous: Option<u64>) {
         .arg("core.mjs")
         .arg("--desktop")
         .env("YOUHANESS_DATA_DIR", data_dir(app))
+        .env("YOUHANESS_TOKEN", &access)
+        .env("YOUHANESS_SYSTEM_LOCALE", Locale::system().code())
         .env("YOUHANESS_NODE_SOURCE", if bundled.is_some() { "bundled" } else { "system" })
         .env("YOUHANESS_APP_VERSION", app.package_info().version.to_string())
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -137,6 +223,7 @@ fn start_core(app: &AppHandle, previous: Option<u64>) {
     for (stdout, pipe) in pipes {
         let log = log.clone();
         let app = app.clone();
+        let access = access.clone();
         std::thread::spawn(move || {
             let mut reader = BufReader::new(pipe);
             let mut buf = Vec::new();
@@ -145,8 +232,8 @@ fn start_core(app: &AppHandle, previous: Option<u64>) {
                 buf.clear();
                 let core = app.state::<Core>();
                 if core.generation.load(Ordering::SeqCst) != generation { break; }
-                if !stdout || !handle_core_line(&app, &core, &line, generation) {
-                    if let Some(f) = log.lock().unwrap().as_mut() { let _ = writeln!(f, "{line}"); }
+                if !stdout || !handle_core_line(&app, &core, &line, generation, &access) {
+                    if let Some(f) = log.lock().unwrap().as_mut() { let _ = writeln!(f, "{}", line.replace(access.as_str(), "[redacted]")); }
                 }
             }
         });
@@ -179,14 +266,25 @@ fn start_core(app: &AppHandle, previous: Option<u64>) {
     });
 }
 
-fn handle_core_line(app: &AppHandle, core: &Core, line: &str, generation: u64) -> bool {
+fn handle_core_line(app: &AppHandle, core: &Core, line: &str, generation: u64, access: &str) -> bool {
+    if let Some(code) = line.strip_prefix("@@youhaness-locale ") {
+        let locale = match code { "ko" => Locale::Ko, "ja" => Locale::Ja, _ => Locale::En };
+        *app.state::<Shell>().locale.lock().unwrap() = locale;
+        update_tray_labels(app);
+        if core.port.load(Ordering::SeqCst) == 0 {
+            if let Some(w) = app.get_webview_window("main") { let _ = w.set_title(locale.title()); }
+        }
+        return true;
+    }
     if let Some(port) = line.strip_prefix("@@youhaness-ready ").and_then(|port| port.parse::<u16>().ok()) {
-        if port != 0 && core_answers(port) {
+        if port != 0 && core_answers(port, access) {
             let slot = core.child.lock().unwrap();
             if slot.is_some() && core.generation.load(Ordering::SeqCst) == generation {
                 core.port.store(port, Ordering::SeqCst);
                 drop(slot);
-                navigate(app, local_url(port));
+                let mut url = local_url(port);
+                url.query_pairs_mut().append_pair("token", access);
+                navigate(app, url);
             }
         }
         return true;
@@ -195,9 +293,7 @@ fn handle_core_line(app: &AppHandle, core: &Core, line: &str, generation: u64) -
         #[derive(Deserialize)]
         struct Notice { title: String, body: String, thread: String }
         if let Ok(notice) = serde_json::from_str::<Notice>(data) {
-            if app.get_webview_window("main").is_some_and(|w| !w.is_focused().unwrap_or(false)) {
-                notify(app.clone(), notice.title, notice.body, notice.thread);
-            }
+            notify(app.clone(), notice.title, notice.body, notice.thread);
         }
         return true;
     }
@@ -252,8 +348,9 @@ fn notify(app: AppHandle, title: String, body: String, thread: String) {
             .on_activated(move |_| {
                 show_main(&handle);
                 if let Some(w) = handle.get_webview_window("main") {
+                    if thread.is_empty() { return Ok(()); }
                     let detail = serde_json::to_string(&thread).unwrap_or_default();
-                    let _ = w.eval(format!("window.dispatchEvent(new CustomEvent('youhaness-open-thread', {{ detail: {detail} }}))"));
+                    let _ = w.eval(format!("window.__youhanessPendingThread = {detail}; window.dispatchEvent(new CustomEvent('youhaness-open-thread', {{ detail: {detail} }}))"));
                 }
                 Ok(())
             })
@@ -269,9 +366,18 @@ fn notify(app: AppHandle, title: String, body: String, thread: String) {
 /// How many approvals and decisions wait for the person: on the tray's tooltip, and as a dot
 /// on the taskbar button.
 fn set_waiting(app: AppHandle, count: u32) {
+    app.state::<Shell>().waiting.store(count, Ordering::Relaxed);
+    let locale = language(&app);
     let version = app.package_info().version.to_string();
     if let Some(tray) = app.tray_by_id("youhaness") {
-        let tip = if count > 0 { format!("유하네스 {version} · 확인이 필요한 일 {count}개") } else { format!("유하네스 {version}") };
+        let title = locale.title();
+        let tip = if count == 0 { format!("{title} {version}") } else {
+            match locale {
+                Locale::Ko => format!("{title} {version} · 확인이 필요한 일 {count}개"),
+                Locale::En => format!("{title} {version} · {count} waiting for you"),
+                Locale::Ja => format!("{title} {version} · 確認が必要な項目{count}件"),
+            }
+        };
         let _ = tray.set_tooltip(Some(tip));
     }
     if let Some(w) = app.get_webview_window("main") {
@@ -384,9 +490,6 @@ fn sha256_matches(bytes: &[u8], expected: &str) -> bool {
     digest.eq_ignore_ascii_case(expected.trim())
 }
 
-/// Holds the tray item that turns into "install update" once one is downloaded.
-struct UpdateItem(Mutex<Option<MenuItem<tauri::Wry>>>);
-
 fn updates_dir(app: &AppHandle) -> PathBuf {
     data_dir(app).join("updates")
 }
@@ -408,6 +511,8 @@ fn pending_update(app: &AppHandle) -> Option<(String, PathBuf)> {
 fn install_update(app: &AppHandle, installer: &PathBuf) {
     stop_core(app);
     let exe = std::env::current_exe().unwrap_or_default();
+    #[cfg(windows)]
+    let exe = exe.with_file_name("Youhaness.exe");
     #[cfg(windows)]
     let started = {
         use std::os::windows::process::CommandExt;
@@ -476,17 +581,16 @@ fn check_update(app: &AppHandle, asked: bool) {
 }
 
 fn offer_update(app: &AppHandle, version: &str) {
-    if let Some(item) = app.state::<UpdateItem>().0.lock().unwrap().as_ref() {
-        let _ = item.set_text(format!("업데이트 {version} 설치 (다시 시작)"));
-    }
+    *app.state::<Shell>().update.lock().unwrap() = Some(version.into());
+    update_tray_labels(app);
 }
 
 /// A download from the app asks where to save it, starting from the folder and name the
 /// webview suggested; cancelling the dialog cancels the download.
-fn ask_where_to_save(_webview: tauri::Webview, event: DownloadEvent<'_>) -> bool {
+fn ask_where_to_save(webview: tauri::Webview, event: DownloadEvent<'_>) -> bool {
     match event {
         DownloadEvent::Requested { destination, .. } => {
-            let mut dialog = rfd::FileDialog::new().set_title("저장할 위치 선택");
+            let mut dialog = rfd::FileDialog::new().set_title(language(webview.app_handle()).text("저장할 위치 선택", "Choose where to save", "保存先を選択"));
             if let Some(dir) = destination.parent() {
                 dialog = dialog.set_directory(dir);
             }
@@ -506,7 +610,9 @@ fn ask_where_to_save(_webview: tauri::Webview, event: DownloadEvent<'_>) -> bool
 }
 
 fn follow_title(window: tauri::WebviewWindow, title: String) {
-    if !title.trim().is_empty() {
+    if window.state::<Core>().port.load(Ordering::SeqCst) == 0 {
+        let _ = window.set_title(language(window.app_handle()).title());
+    } else if !title.trim().is_empty() {
         let _ = window.set_title(&title);
     }
 }
@@ -516,11 +622,13 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_dialog::init())
-        .manage(UpdateItem(Mutex::new(None)))
+        .manage(Shell::new())
         .manage(Core::default())
         .setup(|app| {
             let handle = app.handle();
             let mut config = app.config().app.windows.iter().find(|w| w.label == "main").expect("main window config").clone();
+            let locale = language(handle);
+            config.title = locale.title().into();
             // Open where the window was last time.
             let place = read_place(handle);
             if let Some(p) = place {
@@ -556,18 +664,24 @@ fn main() {
                     let _ = w.center();
                 }
             }
-            let open = MenuItem::with_id(handle, "open", "유하네스 열기", true, None::<&str>)?;
-            let autostart_on = handle.autolaunch().is_enabled().unwrap_or(false);
-            let autostart = CheckMenuItem::with_id(handle, "autostart", "로그인할 때 실행", true, autostart_on, None::<&str>)?;
-            let update = MenuItem::with_id(handle, "update", "업데이트 확인", true, None::<&str>)?;
-            let quit = MenuItem::with_id(handle, "quit", "종료", true, None::<&str>)?;
+            let open = MenuItem::with_id(handle, "open", locale.text("유하네스 열기", "Open Youhaness", "ユハネスを開く"), true, None::<&str>)?;
+            let launcher = handle.autolaunch();
+            let autostart_on = launcher.is_enabled().unwrap_or(false);
+            // Rewrite the existing Run value with the current executable after an upgrade.
+            #[cfg(windows)]
+            if autostart_on {
+                let _ = launcher.enable();
+            }
+            let autostart = CheckMenuItem::with_id(handle, "autostart", locale.text("로그인할 때 실행", "Start at sign-in", "サインイン時に起動"), true, autostart_on, None::<&str>)?;
+            let update = MenuItem::with_id(handle, "update", locale.text("업데이트 확인", "Check for updates", "更新を確認"), true, None::<&str>)?;
+            let quit = MenuItem::with_id(handle, "quit", locale.text("종료", "Quit", "終了"), true, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(handle)?;
             let menu = Menu::with_items(handle, &[&open, &autostart, &update, &sep, &quit])?;
             let autostart_item = autostart.clone();
-            *app.state::<UpdateItem>().0.lock().unwrap() = Some(update.clone());
+            *app.state::<Shell>().tray.lock().unwrap() = Some(TrayItems { open, update, autostart, quit });
             TrayIconBuilder::with_id("youhaness")
                 .icon(app.default_window_icon().cloned().expect("app icon"))
-                .tooltip(format!("유하네스 {}", app.package_info().version))
+                .tooltip(format!("{} {}", locale.title(), app.package_info().version))
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, event| match event.id.as_ref() {

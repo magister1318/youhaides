@@ -1,3 +1,5 @@
+import { systemLocale } from "../../../packages/core/src/preferences.ts";
+import { t as translate } from "./i18n/index.ts";
 import { useEffect, useReducer, useRef, useCallback } from "react";
 import type { FolderListing, McpServerView, McpStatus, Project, RunnerInfo, Snapshot, Thread, LibraryItem, ThreadReview, SearchHit, UiCommand, UiEvent, Diagnostics, UploadThumbnail, ThreadMoveInfo } from "../../../packages/core/src/types.ts";
 import { base64Size, checkUploadSizes } from "../../../packages/core/src/files.ts";
@@ -44,6 +46,8 @@ export type PageCommand =
   | { type: "dropSend"; clientId: string };
 
 export interface YouhanessState extends Snapshot {
+  desktopNotice?: import("../../../packages/core/src/types.ts").DesktopNotice;
+  createdProject?: Extract<UiEvent, { type: "projectCreated" }>;
   moveInfo?: ThreadMoveInfo;
   fileHistory?: Record<string, { messages: import("../../../packages/core/src/types.ts").Message[]; hasMore: boolean; cursor?: string; received: number }>;
   connected: boolean;
@@ -145,6 +149,14 @@ function reduce(s: YouhanessState, e: Action): YouhanessState {
 
 export function reduceState(s: YouhanessState, e: Action): YouhanessState {
   switch (e.type) {
+    case "desktopNotice":
+      return { ...s, desktopNotice: e.notice };
+    case "codexStatus":
+      return { ...s, codexStatus: e.status };
+    case "projectCreated":
+      return { ...s, createdProject: e };
+    case "preferences":
+      return { ...s, preferences: e.preferences };
     case "savedPrompts":
       return { ...s, savedPrompts: e.prompts };
     case "fileHistory": {
@@ -311,6 +323,7 @@ export function useYouhaness() {
       const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
       ws.current = sock;
       sock.onopen = () => {
+        sock.send(JSON.stringify({ type: "systemLanguage", system: systemLocale(navigator.language) }));
         dispatch({ type: "connected", value: true });
         for (const cmd of held.current.splice(0)) sock.send(JSON.stringify(cmd));
         for (const o of latest.current.outbox) if (o.status === "waiting" || o.status === "sending") advance(o);
@@ -327,7 +340,7 @@ export function useYouhaness() {
       if (!isOpen()) return;
       for (const o of latest.current.outbox) {
         if (o.status === "sending" && Date.now() - (o.sentAt ?? 0) > CONFIRM_MS) {
-          dispatch({ type: "outboxPut", item: { ...o, status: "failed", error: "도착했는지 확인하지 못했습니다." } });
+          dispatch({ type: "outboxPut", item: { ...o, status: "failed", error: translate("useYouhaness.could_not_confirm_delivery") } });
         }
       }
     }, 10_000);
@@ -403,7 +416,7 @@ async function uploadFile(cmd: Sendable, f: BigFile, onProgress: () => void, can
     return res.json();
   };
   while (f.received < f.file.size || !f.uploadId) {
-    if (cancelled()) throw new Error("취소했습니다.");
+    if (cancelled()) throw new Error(translate("backup.canceled"));
     try {
       if (!f.uploadId) {
         const to = cmd.type === "send" ? { threadId: cmd.threadId } : { projectId: cmd.projectId };
@@ -431,7 +444,7 @@ async function uploadFile(cmd: Sendable, f: BigFile, onProgress: () => void, can
       }
       // The core rejected the upload: no point trying again by itself.
       if (status && status !== 503 && status < 500) throw err;
-      if (++tries > 5) throw new Error(`파일을 올리지 못했습니다: ${err instanceof Error ? err.message : String(err)}`);
+      if (++tries > 5) throw new Error(translate("useYouhaness.could_not_upload_the_file", { value: err instanceof Error ? err.message : String(err) }));
       await new Promise((r) => setTimeout(r, 1000 * 2 ** (tries - 1)));
     }
   }
