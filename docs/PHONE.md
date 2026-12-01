@@ -20,10 +20,10 @@ PC가 절전 상태이거나 유하네스를 종료하면 휴대폰에서 작업
 
 ## 배포 담당자 설정
 
-1. GitHub App을 등록하고 다른 사용자가 각자 자신의 계정에 설치할 수 있도록 설정합니다. 홈페이지는 유하네스 PWA 주소로 지정합니다.
+1. GitHub App을 등록하고(앱 설치에는 private key가 하나 있어야 하지만 유하네스는 그 키를 쓰지 않습니다) 다른 사용자가 각자 자신의 계정에 설치할 수 있도록 설정합니다. 홈페이지는 유하네스 PWA 주소로 지정합니다.
 2. **Repository permissions**에서 **Contents**를 **Read and write**, **Metadata**를 **Read-only**로 설정합니다. 계정 권한, 웹훅, 콜백 URL은 필요 없습니다.
 3. **Device flow**를 켜고 **User-to-server token expiration**은 끕니다. 기기 코드 로그인에는 클라이언트 시크릿이 필요 없습니다.
-4. Windows 빌드 환경에 공개 값인 `YOUHANESS_GITHUB_APP_CLIENT_ID`와 `YOUHANESS_GITHUB_APP_SLUG`를 설정합니다. 백업에 쓰는 `YOUHANESS_GITHUB_CLIENT_ID`는 별도입니다. 앱의 설치 범위를 `youhaness-signal` 한 곳으로 유지하세요. 이미 발급한 사용자 토큰의 접근 범위도 설치 범위 변경에 영향을 받습니다.
+4. 공식 유하네스 앱(Client ID `Iv23ctp4NkntHbKUWMjY`, 주소 https://github.com/apps/youhaness)은 데스크톱 빌드에 기본값으로 들어 있습니다. 다른 앱을 쓰려면 빌드 환경에 공개 값인 `YOUHANESS_GITHUB_APP_CLIENT_ID`와 `YOUHANESS_GITHUB_APP_SLUG`를 설정합니다. 백업에 쓰는 `YOUHANESS_GITHUB_CLIENT_ID`는 별도입니다. 앱의 설치 범위를 `youhaness-signal` 한 곳으로 유지하세요. 이미 발급한 사용자 토큰의 접근 범위도 설치 범위 변경에 영향을 받습니다.
 5. 저장소의 **Settings → Pages → Source**를 **GitHub Actions**로 설정합니다. `v*` 태그를 올리거나 **Phone PWA** 워크플로를 수동 실행하면 배포됩니다. 다른 URL을 쓰려면 데스크톱의 빌드 또는 실행 환경과 Pages 워크플로의 저장소 변수에 같은 `YOUHANESS_PWA_URL`을 설정합니다.
 
 `github-pages` 환경이 배포 범위를 제한한다면 `v*` 태그와 수동 배포에 사용할 브랜치를 허용하세요. [GitHub 배포 환경 설정](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)

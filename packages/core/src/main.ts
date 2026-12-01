@@ -155,7 +155,7 @@ function manageUpdates(codex: CodexAppServer): void {
 const backup = new Backups(orch, host, !mock);
 const mockGitHub = mock && process.env.YOUHANESS_MOCK_GITHUB_URL;
 const mockOrigin = mockGitHub && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(mockGitHub) ? mockGitHub : undefined;
-const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "0.2.0", testRtc: mock,
+const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "0.3.0", testRtc: mock,
   ...(mock ? {
     clientId: mockOrigin ? undefined : "",
     fetcher: ((input, init) => {
