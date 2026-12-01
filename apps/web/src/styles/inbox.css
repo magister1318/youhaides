@@ -1,0 +1,17 @@
+/* Things waiting for the person, above the project chat */
+.inbox { margin: 10px auto 0; width: min(760px, calc(100% - 32px)); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--warn) 6%, var(--surface)); }
+.inbox-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: none; background: none; text-align: left; flex-wrap: wrap; }
+.inbox-head .chev { transition: transform 0.15s; }
+.inbox.open .inbox-head .chev { transform: rotate(90deg); }
+.inbox-list { display: flex; flex-direction: column; gap: 12px; padding: 0 12px 12px; max-height: 45vh; overflow: auto; }
+.inbox-item { display: flex; flex-direction: column; gap: 6px; }
+.inbox-thread { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; align-self: flex-start; }
+.count.waiting { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.count.next { margin-left: 4px; }
+
+.allow-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.allow-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+
+.unread-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.list-thread.unread .lt-title { font-weight: 600; }
+

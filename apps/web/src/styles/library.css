@@ -1,0 +1,20 @@
+/* The library: every file of a project. Below the viewer, so a file opens over it. */
+.library-overlay { z-index: 28; }
+.dialog.library { z-index: 29; top: 8vh; width: min(760px, calc(100vw - 32px)); max-height: 84vh; display: flex; flex-direction: column; padding: 0; }
+.library-head { display: flex; align-items: center; gap: 10px; padding: 14px 12px 10px 20px; }
+.library-head h2 { margin: 0; font-size: 17px; }
+.library-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 20px 12px; border-bottom: 1px solid var(--border); }
+.library-filters select { border: 1px solid var(--border-strong); background: var(--bg); border-radius: var(--radius-sm); padding: 6px 8px; max-width: 200px; color: var(--text); }
+.seg { display: inline-flex; background: var(--code-bg); border-radius: var(--radius-sm); padding: 2px; gap: 2px; }
+.seg button { border: none; background: none; padding: 5px 10px; border-radius: 5px; color: var(--text-2); font-size: 13px; }
+.seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 8%); font-weight: 600; }
+.dialog .library-search { flex: 1; min-width: 160px; flex-direction: row; align-items: center; gap: 6px; border: 1px solid var(--border-strong); background: var(--bg); border-radius: var(--radius-sm); padding: 0 8px; color: var(--muted); font-weight: 400; }
+.dialog .library-search input { border: none; padding: 6px 0; flex: 1; min-width: 0; background: none; }
+.library-list { overflow: auto; padding: 8px 12px 16px; display: flex; flex-direction: column; gap: 2px; }
+.library-item { display: flex; align-items: center; gap: 12px; padding: 2px 8px; border-radius: var(--radius-sm); }
+.library-item:hover { background: var(--code-bg); }
+.library-item .output-card { flex: 1; min-width: 0; max-width: none; border-color: transparent; background: none; }
+.library-meta { display: flex; gap: 10px; flex: none; max-width: 45%; }
+.library-meta span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+@media (max-width: 600px) { .library-meta { display: none; } }
+

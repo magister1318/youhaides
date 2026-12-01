@@ -1,0 +1,12 @@
+/* The person's messages render markdown but keep their line breaks; actions show on hover. */
+.msg.user .bubble { white-space: normal; }
+.msg.user .bubble p { white-space: pre-wrap; }
+.msg.user .bubble > :first-child > :first-child { margin-top: 0; }
+.msg.user .bubble > :last-child > :last-child { margin-bottom: 0; }
+.msg-actions { display: flex; align-items: center; gap: 2px; color: var(--muted); font-size: 11.5px; opacity: 0; transition: opacity .12s; min-height: 24px; }
+.msg-actions time { margin: 0 4px; }
+.msg-actions .icon-btn { width: 24px; height: 24px; }
+.msg:hover .msg-actions, .msg-actions:focus-within { opacity: 1; }
+.msg.agent .msg-actions { margin-left: -4px; }
+@media (hover: none) { .msg-actions { opacity: 1; } }
+

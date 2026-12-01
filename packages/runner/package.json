@@ -1,0 +1,26 @@
+{
+  "name": "@ade/runner",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Connects this PC's Codex and folders to the ADE hub",
+  "bin": {
+    "ade-runner": "src/main.ts"
+  },
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p .",
+    "test": "node --import tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@ade/core": "*",
+    "tar": "7.5.21",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.5.13",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

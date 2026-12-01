@@ -1,0 +1,19 @@
+{
+  "name": "@ade/desktop",
+  "private": true,
+  "version": "0.1.18",
+  "type": "module",
+  "description": "ADE desktop app: the hub in a window, this PC's runner in the background, a tray icon",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "tsc -p .",
+    "bundle:runner": "esbuild ../../packages/runner/src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=src-tauri/resources/runner.mjs --external:bufferutil --external:utf-8-validate --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "icons": "tauri icon app-icon.png",
+    "dev": "npm run bundle:runner && tauri dev",
+    "build": "npm run bundle:runner && tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.1",
+    "esbuild": "^0.24.0"
+  }
+}

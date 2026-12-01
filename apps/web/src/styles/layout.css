@@ -1,0 +1,7 @@
+/* Layout */
+.app { display: grid; height: 100vh; overflow: hidden; }
+.resizer { cursor: col-resize; background: var(--border); position: relative; z-index: 2; }
+.resizer::after { content: ""; position: absolute; inset: 0 -4px; }
+.resizer:hover, body.resizing .resizer { background: var(--accent); }
+body.resizing { cursor: col-resize; user-select: none; }
+

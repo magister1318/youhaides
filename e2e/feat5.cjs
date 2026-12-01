@@ -1,0 +1,36 @@
+const { chromium } = require('playwright');
+const S = __dirname; const W = 360, H = 760;
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: W, height: H }, locale: 'ko-KR', storageState: S + '/state.json', hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.on('pageerror', e => console.log('pageerror:', e.message.slice(0, 200)));
+  const shot = async (n) => { await p.waitForTimeout(800); await p.screenshot({ path: `${S}/shots/f5-${n}.png` }); };
+  const tap = (s) => p.locator(s).first().click({ timeout: 5000 });
+  const step = async (n, f) => { try { await f(); } catch (e) { console.log(n, 'FAILED:', e.message.split('\n')[0]); } };
+  await p.goto('http://localhost:8787/'); await p.waitForSelector('.composer textarea'); await p.waitForTimeout(1200);
+  await tap('[aria-label="스레드 목록"]');
+  await tap('.list-thread:has-text("주간 성능")'); await p.waitForTimeout(900);
+  console.log('state:', (await p.locator('.thread-pane').innerText()).replace(/\n+/g, ' | ').slice(0, 120));
+  await step('gallery', async () => {
+    await tap('text=결과물'); await tap('text=chart-tall.png'); await p.waitForTimeout(1200);
+    console.log('buttons:', (await p.$$eval('.viewer button', els => els.map(e => (e.textContent || '') + '[' + (e.getAttribute('aria-label') || '') + ']'))).join(' , '));
+    await tap('.viewer [aria-label*="다음"]'); await p.waitForTimeout(1200); console.log('next:', (await p.locator('.viewer').innerText()).replace(/\n+/g, ' | ').slice(0, 200));
+    await shot('next'); await tap('.viewer button:has-text("표시")'); await shot('markup');
+    console.log('markup:', (await p.locator('[role=dialog], .markup').last().innerText()).replace(/\n+/g, ' | ').slice(0, 300));
+    await p.waitForTimeout(1500);
+    const box = await p.locator('canvas').last().boundingBox();
+    console.log('canvas box', JSON.stringify(box));
+    await p.touchscreen.tap(box.x + 50, box.y + 50);
+    const cdp = await ctx.newCDPSession(p);
+    const pts = []; for (let i = 0; i <= 10; i++) pts.push({ x: box.x + 40 + i * 20, y: box.y + box.height / 2 + i * 6 });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pts[0]] });
+    for (const q of pts.slice(1)) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [q] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await shot('markup-drawn');
+    console.log('undo enabled:', await p.locator('button:has-text("되돌리기")').isEnabled());
+    await tap('button:has-text("보내기")'); await p.waitForTimeout(3000); await shot('markup-sent');
+    console.log('after send:', (await p.locator('.thread-pane .composer').innerText()).replace(/\n+/g, ' | ').slice(0, 200), 'imgs', await p.locator('.thread-pane .composer img').count());
+  });
+  await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

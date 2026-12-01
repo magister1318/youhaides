@@ -1,0 +1,222 @@
+import { type DynamicToolCallParams, type DynamicToolCallResponse } from "../codex/protocol.ts";
+import { wrapMessage } from "../prompts.ts";
+import type { Author, Decision, ThreadState } from "../types.ts";
+import type { OrchestratorContext } from './context.ts';
+import { cleanRoutine, errMsg, fail, id, isCloud, ok, prUrlOf } from './shared.ts';
+
+type Context = Pick<OrchestratorContext,
+  | 'addMessage'
+  | 'archiveThread'
+  | 'closingThreads'
+  | 'deliver'
+  | 'emitUi'
+  | 'imagesForRequest'
+  | 'interrupt'
+  | 'memoryOf'
+  | 'mustThread'
+  | 'outputsOf'
+  | 'renameThread'
+  | 'setState'
+  | 'spawnWorker'
+  | 'spawningTurns'
+  | 'store'
+  | 'threadRoot'
+  | 'touchThread'
+  | 'turnOutputs'
+  | 'updateProject'
+  | 'watchPr'
+  | 'withPersonsWords'
+>;
+
+// ─────────────────────────────── tools ───────────────────────────────
+export async function callTool(ctx: Context, call: DynamicToolCallParams): Promise<DynamicToolCallResponse> {
+  const thread = ctx.store.threadByCodexId(call.threadId);
+  if (!thread) return fail("unknown thread");
+  const project = ctx.store.project(thread.projectId)!;
+  const args = (call.arguments ?? {}) as Record<string, any>;
+  const target = () => {
+    const t = ctx.store.thread(String(args.threadId));
+    if (!t || t.projectId !== project.id) throw new Error(`no thread ${args.threadId} in this project`);
+    return t;
+  };
+  try {
+    switch (call.tool) {
+      case "spawn_thread": {
+        ctx.spawningTurns.add(call.turnId);
+        const t = await ctx.spawnWorker(project, String(args.title), ctx.withPersonsWords(thread, String(args.task)), thread, {
+          from: "coordinator",
+          code: args.kind !== "research",
+          model: typeof args.model === "string" ? args.model : null,
+          effort: typeof args.effort === "string" ? args.effort : null,
+          images: ctx.imagesForRequest(thread),
+        });
+        return ok(`Started thread ${t.id} "${t.title}"${t.worktree ? ` on branch ${t.worktree.branch}` : ""}.`);
+      }
+      case "message_thread": {
+        const t = target();
+        const text = thread.kind === "coordinator" ? ctx.withPersonsWords(thread, String(args.text)) : String(args.text);
+        const author: Author = thread.kind === "coordinator" ? "coordinator" : "thread";
+        ctx.addMessage(t.id, author, text, { fromThreadId: thread.id });
+        const wrapped = thread.kind === "coordinator" ? wrapMessage("coordinator", text) : wrapMessage("thread", text, thread);
+        void ctx.deliver(t, wrapped, thread.kind === "coordinator" ? ctx.imagesForRequest(thread) : []);
+        return ok(t.activeTurnId ? `Delivered to ${t.id} mid-turn.` : `Delivered to ${t.id}.`);
+      }
+      case "list_threads":
+        return ok(
+          JSON.stringify(
+            ctx.store.threadsOf(project.id).filter((t) => t.kind === "worker").map((t) => ({
+              id: t.id, title: t.title, state: t.state, branch: t.worktree?.branch ?? null,
+              checklist: t.checklist, updatedAt: new Date(t.updatedAt).toISOString(),
+            })),
+            null, 1,
+          ),
+        );
+      case "read_thread": {
+        const t = target();
+        const limit = Math.min(Number(args.limit) || 20, 100);
+        const msgs = ctx.store.page(t.id, limit, undefined, "text").messages;
+        return ok(msgs.map((m) => `[${m.author}] ${m.text}`).join("\n\n") || "(no messages)");
+      }
+      case "interrupt_thread": {
+        const t = target();
+        await ctx.interrupt(t.id);
+        return ok(`Interrupted ${t.id}.`);
+      }
+      case "update_checklist":
+        thread.checklist = String(args.text);
+        ctx.touchThread(thread);
+        return ok("Checklist updated.");
+      case "start_new_thread": {
+        if (thread.kind !== "worker") return fail("only threads can use start_new_thread; use spawn_thread");
+        const coord = ctx.mustThread(project.coordinatorThreadId);
+        const request = ctx.store.page(thread.id, 1, undefined, "user").messages[0];
+        const code = args.kind ? args.kind !== "research" : isCloud(project) ? !!thread.code : !!thread.worktree;
+        const task = [
+          String(args.task),
+          `스레드 "${thread.title}"에서 이어지는 작업입니다. 그 대화는 read_thread ${thread.id}로 볼 수 있습니다.`,
+          request ? `그 스레드에서 받은 요청:\n> ${request.text.split("\n").join("\n> ")}` : "",
+        ].filter(Boolean).join("\n\n");
+        const t = await ctx.spawnWorker(project, String(args.title), task, coord, {
+          from: "coordinator",
+          via: thread,
+          code,
+          model: thread.model ?? null,
+          effort: thread.effort ?? null,
+        });
+        // A card in this thread opens the new one.
+        ctx.addMessage(thread.id, "system", t.title, { threadRef: t.id });
+        const close = args.closeThisThread === true;
+        if (close) {
+          ctx.setState(thread, "done");
+          if (thread.activeTurnId) ctx.closingThreads.add(thread.id);
+          else ctx.archiveThread(thread.id, true);
+        }
+        return ok(`Started thread ${t.id} "${t.title}"; it shows in the project chat and as a card in your thread.${close ? " Your thread is done and will be archived when this turn ends; reply in one sentence and stop." : ""}`);
+      }
+      case "set_state": {
+        const state = String(args.state) as ThreadState;
+        if (!["working", "blocked", "review", "done"].includes(state)) return fail("state must be working, blocked, review or done");
+        ctx.setState(thread, state);
+        return ok(`State is ${state}.`);
+      }
+      case "report_to_coordinator": {
+        const coord = ctx.mustThread(project.coordinatorThreadId);
+        const text = String(args.text);
+        const { outputs, outside } = await ctx.outputsOf(thread, text, Array.isArray(args.files) ? args.files.map(String) : []);
+        for (const o of outputs) ctx.turnOutputs.get(thread.id)?.files.add(o.path);
+        ctx.addMessage(coord.id, "thread", text, { fromThreadId: thread.id, ...(outputs.length ? { outputs } : {}) });
+        void ctx.deliver(coord, wrapMessage("thread", text, thread));
+        const note = outside.length ? ` These are outside your folder ${ctx.threadRoot(thread.id)}, so the person cannot open them: ${outside.join(", ")}. Copy them into your folder and report again with their new paths.` : "";
+        return ok(`Reported to the coordinator${outputs.length ? ` with ${outputs.length} file(s) the person can open` : ""}.${note}`);
+      }
+      case "attach_files": {
+        const { outputs, outside } = await ctx.outputsOf(thread, "", Array.isArray(args.files) ? args.files.map(String) : []);
+        const turn = ctx.turnOutputs.get(thread.id);
+        for (const o of outputs) turn?.files.add(o.path);
+        const note = outside.length ? ` Not attached, outside your folder ${ctx.threadRoot(thread.id)}: ${outside.join(", ")}. Copy them into your folder and attach again.` : "";
+        return ok(`${outputs.length} file(s) will be attached to your reply as cards.${note}`);
+      }
+      case "request_decision": {
+        const raw = (Array.isArray(args.options) ? args.options : []).slice(0, 4);
+        const options = raw.map((o: any) => String(typeof o === "object" && o ? (o.label ?? "") : o));
+        const consequences = raw.map((o: any) => (typeof o === "object" && o && o.consequence ? String(o.consequence) : null));
+        if (options.length < 2 || options.some((o: string) => !o.trim())) return fail("give 2-4 options, each with a label");
+        const d: Decision = {
+          id: id("dec"),
+          threadId: thread.id,
+          question: String(args.question),
+          options,
+          ...(consequences.some(Boolean) ? { consequences } : {}),
+          ...(args.context ? { context: String(args.context) } : {}),
+          ...(args.reason ? { reason: String(args.reason) } : {}),
+          recommended: Number.isInteger(args.recommended) ? args.recommended : null,
+          chosen: null,
+          createdAt: Date.now(),
+        };
+        ctx.store.addDecision(d);
+        ctx.emitUi({ type: "decision", decision: d });
+        return ok(`Decision card ${d.id} posted. The person's choice will arrive as a <decision> message; keep working on the recommended option meanwhile unless it is irreversible. If they answer in words instead, or the question stops mattering, call close_decision.`);
+      }
+      case "close_decision": {
+        const d = ctx.store.decision(String(args.decisionId));
+        if (!d || ctx.store.thread(d.threadId)?.projectId !== project.id) return fail(`no decision ${args.decisionId} in this project`);
+        if (d.chosen !== null || d.answer) return ok(`The person already answered: ${d.answer ?? d.options[d.chosen!]}.`);
+        if (Number.isInteger(args.chose) && d.options[args.chose] !== undefined) d.chosen = args.chose;
+        else d.withdrawn = true;
+        ctx.store.touch();
+        ctx.emitUi({ type: "decision", decision: d });
+        return ok(d.withdrawn ? "Card withdrawn." : `Card closed with "${d.options[d.chosen!]}".`);
+      }
+      case "rename_thread": {
+        const t = args.threadId ? target() : thread;
+        if (t.kind !== "worker") return fail("only threads can be renamed");
+        ctx.renameThread(t.id, String(args.title));
+        return ok(`Renamed to "${t.title}".`);
+      }
+      case "wake_me_later": {
+        const minutes = Number(args.minutes);
+        if (!Number.isFinite(minutes) || minutes < 1 || minutes > 7 * 24 * 60) return fail("minutes must be between 1 and 10080 (a week)");
+        thread.wake = { at: Date.now() + Math.round(minutes * 60_000), note: String(args.note ?? "").slice(0, 1000) };
+        ctx.touchThread(thread);
+        return ok(`You will be woken at ${new Date(thread.wake.at).toISOString()} with your note. Calling again replaces this wakeup. End your turn now; do not wait in a loop.`);
+      }
+      case "watch_pr": {
+        const url = prUrlOf(String(args.url ?? ""));
+        if (!url) return fail("give the pull request's https://github.com/<owner>/<repo>/pull/<number> address");
+        ctx.watchPr(thread.id, url);
+        return ok(`Watching ${url}. New CI failures and review comments will wake you as a <pr-event> message; fix them and push. When it is merged or closed the watch ends.`);
+      }
+      case "create_routine": {
+        const first = Date.parse(String(args.firstRun ?? ""));
+        const hours = Number(args.everyHours);
+        if (!Number.isFinite(first)) return fail(`firstRun must be an ISO 8601 time with the person's UTC offset, e.g. 2026-10-30T09:00:00+09:00. It is now ${new Date().toISOString()}.`);
+        const r = cleanRoutine({ title: String(args.title), task: String(args.task), code: args.kind === "code", everyMinutes: hours * 60, nextAt: first });
+        ctx.updateProject(project.id, { routines: [...(project.routines ?? []), r] });
+        return ok(`Routine ${r.id} "${r.title}" starts a new thread every ${hours} hour(s), first at ${new Date(r.nextAt).toISOString()}. The person can pause or change it in the project settings.`);
+      }
+      case "list_routines":
+        return ok(JSON.stringify((project.routines ?? []).map((r) => ({ id: r.id, title: r.title, everyHours: r.everyMinutes / 60, nextRun: new Date(r.nextAt).toISOString(), paused: !!r.paused, task: r.task })), null, 1) + `\nNow: ${new Date().toISOString()}`);
+      case "delete_routine": {
+        const left = (project.routines ?? []).filter((r) => r.id !== String(args.routineId));
+        if (left.length === (project.routines ?? []).length) return fail(`no routine ${args.routineId}`);
+        ctx.updateProject(project.id, { routines: left });
+        return ok("Routine deleted.");
+      }
+      case "memory_read": {
+        const mem = ctx.memoryOf(project.id);
+        if (!args.name) return ok(mem.index());
+        return ok(mem.read(String(args.name)) ?? `No memory named ${args.name}.`);
+      }
+      case "memory_write":
+        ctx.memoryOf(project.id).write(String(args.name), String(args.content));
+        return ok(`Saved ${args.name}.`);
+      case "memory_delete":
+        ctx.memoryOf(project.id).delete(String(args.name));
+        return ok(`Deleted ${args.name}.`);
+      default:
+        return fail(`unknown tool ${call.tool}`);
+    }
+  } catch (err) {
+    return fail(errMsg(err));
+  }
+}

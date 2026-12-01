@@ -1,0 +1,20 @@
+/* A message on its way */
+.msg.user.outgoing .bubble { opacity: 0.7; }
+.msg.user.outgoing.failed .bubble { opacity: 1; outline: 1px solid var(--danger, #d14343); }
+.outgoing-status { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.msg.user.outgoing.failed .outgoing-status { color: var(--danger, #d14343); }
+.outgoing-status .spinner { width: 10px; height: 10px; }
+.outgoing-bar { width: min(260px, 85%); height: 4px; accent-color: var(--accent); }
+.approval-diff { max-height: 360px; overflow: auto; margin: 4px 0; }
+.decline-row { display: flex; gap: 6px; align-items: center; }
+.decline-row .input { flex: 1; min-width: 0; border: 1px solid var(--border-strong); background: var(--bg); border-radius: var(--radius-sm); padding: 6px 10px; outline: none; }
+.decline-row .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.approval-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+.elicit-form { display: flex; flex-direction: column; gap: 10px; margin: 4px 0; }
+.elicit-field { display: flex; flex-direction: column; gap: 4px; border: 0; padding: 0; margin: 0; }
+.elicit-field .input { border: 1px solid var(--border-strong); background: var(--bg); border-radius: var(--radius-sm); padding: 6px 10px; outline: none; color: inherit; font: inherit; }
+.elicit-field .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.elicit-field.check, .elicit-field label.check { flex-direction: row; align-items: center; gap: 6px; display: flex; }
+.elicit-label { font-weight: 500; }
+.elicit-label .req { color: var(--danger, #c0392b); }
+

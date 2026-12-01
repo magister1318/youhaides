@@ -1,0 +1,58 @@
+import { useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import type { Approval, Decision, Project, Snapshot, Thread } from "../../../packages/core/src/types.ts";
+import { ApprovalCard, DecisionCard } from "./Conversation.tsx";
+import type { AdeState, PageCommand } from "./useAde.ts";
+import { StateDot } from "./ui.tsx";
+import { useNarrow } from "./panes.ts";
+
+export type Waiting = { thread: Thread } & ({ approval: Approval } | { decision: Decision });
+
+/** Approvals and decisions in a project's threads that wait for the person, oldest first. */
+export function waitingIn(s: Snapshot, projectId: string): Waiting[] {
+  const threads = new Map(s.threads.filter((t) => t.projectId === projectId).map((t) => [t.id, t]));
+  const out: Array<Waiting & { at: number }> = [];
+  for (const a of s.approvals) {
+    const thread = threads.get(a.threadId);
+    if (thread) out.push({ thread, approval: a, at: a.createdAt });
+  }
+  for (const d of s.decisions) {
+    const thread = threads.get(d.threadId);
+    if (thread && d.chosen === null && !d.answer && !d.withdrawn && !thread.archived) out.push({ thread, decision: d, at: d.createdAt });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+/**
+ * "N things need you" above the project chat: every approval and decision of the project's
+ * threads, answerable right here, including project-chat requests opened by the PWA shortcut.
+ */
+export function Inbox({ state, send, project, onSelect, openRequest = 0 }: { state: AdeState; send: (cmd: PageCommand) => void; project: Project; onSelect: (id: string) => void; openRequest?: number }) {
+  const items = waitingIn(state, project.id);
+  const narrow = useNarrow();
+  const [expanded, setExpanded] = useState<boolean | null>(null);
+  const open = expanded ?? !narrow;
+  useEffect(() => { if (openRequest) setExpanded(true); }, [openRequest]);
+  if (!items.length) return null;
+  return (
+    <div className={`inbox ${open ? "open" : ""}`}>
+      <button className="inbox-head" onClick={() => setExpanded(!open)} aria-expanded={open}>
+        <ChevronRight size={15} className="chev" />
+        <b>확인이 필요한 일 {items.length}개</b>
+        <span className="muted small">스레드가 답을 기다리는 동안 멈춰 있습니다</span>
+      </button>
+      {open && (
+        <div className="inbox-list">
+          {items.map((w) => (
+            <div key={"approval" in w ? w.approval.id : w.decision.id} className="inbox-item">
+              <button className="link inbox-thread" onClick={() => onSelect(w.thread.id)}>
+                <StateDot state={w.thread.state} /> {w.thread.title}
+              </button>
+              {"approval" in w ? <ApprovalCard a={w.approval} send={send} /> : <DecisionCard d={w.decision} send={send} />}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

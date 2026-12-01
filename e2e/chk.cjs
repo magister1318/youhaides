@@ -1,0 +1,28 @@
+const { chromium } = require('playwright');
+const S = __dirname;
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR', storageState: S + '/state.json', hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.on('pageerror', e => console.log('pageerror:', e.message.slice(0, 200)));
+  const sizes = {};
+  p.on('response', async r => { if (r.url().includes('/files/')) { const h = r.headers(); sizes[r.url().split('/').pop().slice(-40)] = r.status() + ' ' + (h['content-length'] || '?') + ' ' + (h['content-type'] || ''); } });
+  await p.goto('http://localhost:8787/'); await p.waitForSelector('.composer textarea'); await p.waitForTimeout(600);
+  await p.locator('main.center [aria-label="더 보기"]').click(); await p.waitForTimeout(300);
+  await p.locator('text=프로젝트 설정').first().click(); await p.waitForTimeout(500);
+  await p.locator('[role=dialog] button:has-text("반복 작업 추가")').click(); await p.waitForTimeout(400);
+  console.log('small:', await p.$$eval('[role=dialog] button, [role=dialog] a, [role=dialog] input[type=checkbox], [role=dialog] select', els => els.map(e => { const q = e.getBoundingClientRect(); return q.width > 0 && (q.height < 32 || q.width < 32) ? `${e.tagName}:${(e.textContent || e.getAttribute('aria-label') || e.type).trim().slice(0, 20)} ${Math.round(q.width)}x${Math.round(q.height)}` : null; }).filter(Boolean)));
+  await p.goto('http://localhost:8787/'); await p.waitForSelector('.composer textarea'); await p.waitForTimeout(600);
+  await p.locator('main.center .composer input[type=file]').setInputFiles([S + '/photo-big.jpg', S + '/tall.png']);
+  await p.waitForTimeout(1500);
+  await p.locator('main.center .composer textarea').fill('/say 미리 보기 확인');
+  await p.screenshot({ path: S + '/shots/q-composer.png' });
+  await p.locator('main.center .round-btn.send').click();
+  await p.waitForTimeout(14000);
+  console.log('imgs:', JSON.stringify(await p.$$eval('.msg-attachments img', els => els.slice(-2).map(e => ({ src: e.getAttribute('src').slice(-50), ok: e.complete && e.naturalWidth > 0, nat: e.naturalWidth + 'x' + e.naturalHeight, shown: e.clientWidth + 'x' + e.clientHeight })))));
+  console.log('responses:', JSON.stringify(sizes, null, 1));
+  await p.locator('.messages').first().evaluate(el => el.scrollTop = el.scrollHeight);
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: S + '/shots/q-thumbs.png' });
+  await b.close();
+})().catch(e => { console.error(e.message.split('\n')[0]); process.exit(1); });

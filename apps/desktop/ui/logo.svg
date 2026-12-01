@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="32 32 448 448">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14a585"/><stop offset="1" stop-color="#0b5f66"/></linearGradient>
+    <linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="r1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#bff3e3"/></linearGradient>
+    <linearGradient id="r2" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#8fe6cc"/></linearGradient>
+  </defs>
+  <rect x="32" y="32" width="448" height="448" rx="100" fill="url(#bg)"/>
+  <g fill="none" stroke-linecap="round" stroke-width="54">
+    <path d="M256 256 C 210 180, 120 170, 120 256 C 120 342, 210 332, 256 256" stroke="url(#r1)"/>
+    <path d="M256 256 C 302 332, 392 342, 392 256 C 392 170, 302 180, 256 256" stroke="url(#r2)"/>
+  </g>
+  <rect x="32" y="32" width="448" height="448" rx="100" fill="url(#gl)"/>
+</svg>

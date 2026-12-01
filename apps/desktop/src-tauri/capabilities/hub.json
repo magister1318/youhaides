@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "hub",
+  "description": "The hub's pages may show Windows notifications and the tray's waiting count, nothing else.",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "https://ade.aiytn.net/*"
+    ]
+  },
+  "permissions": [
+    "allow-notify",
+    "allow-set-waiting"
+  ]
+}

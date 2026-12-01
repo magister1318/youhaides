@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.ade/
+packages/core/src/codex/generated/
+*.log
+.DS_Store
+.dev.vars
+.wrangler/
+.npm-cache/
+.cache/
+.phase6/
+*.tsbuildinfo
+coverage/
+.phase6/

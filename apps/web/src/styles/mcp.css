@@ -1,0 +1,21 @@
+/* MCP servers. */
+.dialog-title-row { display: flex; align-items: center; gap: 8px; }
+.dialog-title-row h2 { margin: 0; }
+.spin { animation: spin 1s linear infinite; }
+.mono { font-family: var(--mono); }
+.dialog .banner.info, .banner.info { margin: 0; background: var(--accent-soft); color: var(--text-2); }
+.banner.info a { color: var(--accent); display: inline-flex; align-items: center; gap: 3px; }
+.mcp-list { display: flex; flex-direction: column; margin: 12px 0; border: 1px solid var(--border); border-radius: var(--radius); max-height: 46vh; overflow: auto; }
+.mcp-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; }
+.mcp-row + .mcp-row { border-top: 1px solid var(--border); }
+.mcp-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); flex: none; }
+.mcp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.mcp-main > div:first-child { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.mcp-pcs { display: flex; flex-wrap: wrap; gap: 6px; }
+.mcp-pc { font-size: 12px; border-radius: 99px; padding: 1px 9px; background: var(--hover); color: var(--text-2); }
+.mcp-pc.ok { background: var(--accent-soft); color: var(--accent); }
+.mcp-pc.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+.mcp-pc.bad { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.mcp-pc.off { color: var(--muted); }
+.mcp-pc .link { font-size: 12px; font-weight: 600; text-decoration: underline; }
+

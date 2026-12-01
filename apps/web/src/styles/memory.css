@@ -1,0 +1,12 @@
+/* Memory */
+.dialog.memory { width: min(860px, calc(100vw - 32px)); top: 10vh; }
+.dialog.memory p { margin: -8px 0 12px; }
+.memory-body { display: grid; grid-template-columns: 200px 1fr; gap: 12px; height: min(60vh, 520px); }
+.memory-list { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; border-right: 1px solid var(--border); padding-right: 8px; }
+.memory-item { display: flex; align-items: center; gap: 6px; border: none; background: none; text-align: left; padding: 6px 8px; border-radius: var(--radius-sm); font-size: 13px; min-width: 0; }
+.memory-item.on { background: var(--active); font-weight: 600; }
+.memory-edit { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.memory-edit input, .memory-edit textarea { border: 1px solid var(--border-strong); background: var(--bg); border-radius: var(--radius-sm); padding: 8px 10px; outline: none; }
+.memory-edit textarea { flex: 1; resize: none; font-family: var(--mono); font-size: 13px; line-height: 1.55; }
+.memory-edit input:focus, .memory-edit textarea:focus { border-color: var(--accent); }
+
