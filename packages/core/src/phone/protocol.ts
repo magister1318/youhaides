@@ -23,7 +23,10 @@ export interface Attempt {
   at: number;
   deviceId: string;
   result: Result;
-  setupMs: number;
+  setupMs?: number;
+  firstScreenMs?: number;
+  directMs?: number;
+  session?: string;
   local?: string;
   remote?: string;
   network?: string;
@@ -32,6 +35,8 @@ export interface Attempt {
 export type Frame =
   | { t: "hello"; proto: number; version: string; vapid?: string }
   | { t: "visibility"; visible: boolean }
+  | { t: "screen"; firstScreenMs: number; directMs?: number }
+  | { t: "retired" }
   | { t: "ping" | "pong"; stamp: number }
   | { t: "push"; subscription: unknown }
   | { t: "credential"; token: string }
@@ -41,12 +46,23 @@ export type Frame =
   | { t: "chunk"; id: string; data: string }
   | { t: "credit"; id: string }
   | { t: "end" | "cancel"; id: string }
-  | { t: "ws-open" | "ws-ready" | "ws-close"; id: string }
+  | { t: "ws-open"; id: string; resume?: boolean }
+  | { t: "ws-ready" | "ws-close"; id: string }
   | { t: "ws"; id: string; data: string; last: boolean };
 
-export interface Offer { sdp: string; name: string; started: number; network?: string; proto: number; session: string; forceSlow?: boolean }
-export interface Answer { sdp?: string; offerId: string; proto: number; version: string }
-export interface Batch { frames: Frame[]; session: string; ack: number; start: number; restart?: boolean }
+export interface PhoneInstall {
+  id: string;
+  platform: "iPhone" | "iPad" | "Android" | "Youhaness";
+  browser: "Safari" | "Chrome" | "Firefox" | "Edge" | "Samsung Internet" | "Browser";
+  standalone: boolean;
+}
+export interface Offer {
+  sdp: string; name: string; started: number; network?: string; proto: number; session: string; forceSlow?: boolean;
+  install?: PhoneInstall;
+  setup?: { visible: boolean; socket: string; version: string };
+}
+export interface Answer { sdp?: string; offerId: string; proto: number; version: string; parallel?: boolean }
+export interface Batch { frames: Frame[]; session: string; ack: number; start: number; restart?: boolean; retired?: boolean; budgetLimited?: boolean; more?: boolean }
 export interface Presence { visible: boolean; session: string; ack: number }
 export interface Signals { offer: Offer; answer: Answer; up: Batch; down: Batch; presence: Presence }
 export type SignalType = keyof Signals;

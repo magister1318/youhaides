@@ -295,6 +295,10 @@ function DeviceRow({ device, pending, run, onDisconnect }: { device: Device; pen
       <label className="check"><input type="checkbox" disabled={pending} checked={device.hideContent} onChange={(e) =>
         void run("device", { id: device.id, hideContent: e.target.checked })} />{t("phone.hide_content")}</label>
     </div>
+    {device.staleTab && <div className="phone-actions">
+      <span>{t(device.staleTab === "Safari" ? "phone.stale_safari" : "phone.stale_browser")}</span>
+      <button className="btn sm danger" disabled={pending} onClick={() => void run("remove", { id: device.id })}>{t("phone.remove_stale")}</button>
+    </div>}
   </div>;
 }
 
@@ -313,7 +317,10 @@ function Attempts({ status, pending, onClear }: { status: PhoneStatus; pending: 
           <td><time dateTime={new Date(record.at).toISOString()}>{humanDate(record.at)}</time></td>
           <td>{devices.find((d) => d.id === record.deviceId)?.name ?? t("phone.unknown")}</td>
           <td title={[record.local, record.remote].filter(Boolean).join(" / ") || undefined}>{t(`phone.${record.result}`)}</td>
-          <td>{t("phone.test_seconds", { seconds: (record.setupMs / 1000).toFixed(1) })}</td>
+          <td>{record.firstScreenMs !== undefined ? <>
+            {t("phone.first_screen", { seconds: (record.firstScreenMs / 1000).toFixed(1) })}{" · "}
+            {record.directMs !== undefined ? t("phone.time_to_direct", { seconds: (record.directMs / 1000).toFixed(1) }) : t("phone.no_direct_time")}
+          </> : record.setupMs !== undefined ? t("phone.test_seconds", { seconds: (record.setupMs / 1000).toFixed(1) }) : "—"}</td>
           <td>{networkName(record.network)}</td>
         </tr>)}</tbody>
       </table>

@@ -1,4 +1,4 @@
-import { Credits, sendWs, unchunk, WsReader } from "../../../../packages/core/src/phone/framing.ts";
+import { Credits, unchunk } from "../../../../packages/core/src/phone/framing.ts";
 import { CHUNK_BYTES, encode64, isTunnelPath, randomId, SLOW_LIMIT, type Frame } from "../../../../packages/core/src/phone/protocol.ts";
 import { t } from "../i18n/index.ts";
 import { activeLink, isRemote, type PhoneLink } from "./link.ts";
@@ -7,7 +7,7 @@ export interface AppSocket {
   readyState: number;
   onopen: ((event: Event) => void) | null;
   onclose: ((event: CloseEvent) => void) | null;
-  onmessage: ((event: MessageEvent<string>) => void) | null;
+  onmessage: ((event: MessageEvent<string> & { resync?: boolean }) => void) | null;
   send(text: string): void;
   close(): void;
 }
@@ -40,38 +40,26 @@ class PhoneSocket implements AppSocket {
   onopen: AppSocket["onopen"] = null;
   onclose: AppSocket["onclose"] = null;
   onmessage: AppSocket["onmessage"] = null;
-  private readonly id = randomId();
-  private readonly reader = new WsReader();
   private readonly abort = new AbortController();
   private sendQueue = Promise.resolve();
   private unsubscribe?: () => void;
   private unlisten?: () => void;
-  private mode?: "direct" | "slow";
 
   constructor(private readonly link?: PhoneLink) {
     const update = () => {
       if (this.readyState === WebSocket.CLOSED) return;
-      if (this.mode) {
-        if (this.mode !== link?.state) this.close(false);
-      } else if (link?.state === "direct" || link?.state === "slow") {
-        this.mode = link.state;
-        void link.send({ t: "ws-open", id: this.id }).catch(() => this.close(false));
+      if (this.readyState === WebSocket.OPEN) {
+        if (!link?.ready) this.close();
+      } else if (link?.ready) {
+        this.readyState = WebSocket.OPEN;
+        this.onopen?.(new Event("open"));
+        this.unlisten = link.listenApp((data, resync) => {
+          this.onmessage?.(Object.assign(new MessageEvent("message", { data }), { resync }));
+        });
       }
     };
     if (link) {
       this.unsubscribe = link.subscribe(update);
-      this.unlisten = link.listen((frame) => {
-        if (!("id" in frame) || frame.id !== this.id) return;
-        if (frame.t === "ws-ready" && this.readyState === WebSocket.CONNECTING) {
-          this.readyState = WebSocket.OPEN;
-          this.onopen?.(new Event("open"));
-        } else if (frame.t === "ws" && this.readyState === WebSocket.OPEN) {
-          try {
-            const message = this.reader.push(frame);
-            if (message !== undefined) this.onmessage?.(new MessageEvent("message", { data: message }));
-          } catch { this.close(); }
-        } else if (frame.t === "ws-close") this.close(false);
-      });
     }
     queueMicrotask(update);
   }
@@ -79,7 +67,7 @@ class PhoneSocket implements AppSocket {
   send(text: string) {
     if (!this.link || this.readyState !== WebSocket.OPEN) return;
     if (/^\{"type":"(?:noticeFocus|systemLanguage)"/.test(text)) return;
-    if (this.mode === "slow" && inlineTooLarge(text)) {
+    if (this.link.state === "slow" && inlineTooLarge(text)) {
       let clientId: string | undefined;
       try { clientId = (JSON.parse(text) as { clientId?: string }).clientId; } catch { /* invalid command */ }
       const message = t("phone.direct_only");
@@ -88,16 +76,15 @@ class PhoneSocket implements AppSocket {
       ) })));
       return;
     }
-    this.sendQueue = this.sendQueue.then(() => sendWs((frame) => this.link!.send(frame), this.id, text, this.abort.signal)).catch(() => this.close(false));
+    this.sendQueue = this.sendQueue.then(() => this.link!.sendApp(text, this.abort.signal)).catch(() => this.close());
   }
 
-  close(tellPeer = true) {
+  close() {
     if (this.readyState === WebSocket.CLOSED) return;
     this.readyState = WebSocket.CLOSED;
     this.abort.abort();
     this.unsubscribe?.();
     this.unlisten?.();
-    if (tellPeer && this.mode) void this.link?.send({ t: "ws-close", id: this.id }).catch(() => {});
     this.onclose?.(new CloseEvent("close"));
   }
 }
@@ -113,14 +100,15 @@ function inlineTooLarge(text: string): boolean {
 export function fetchPhone(link: PhoneLink, path: string, init?: RequestInit): Promise<Response> {
   if (!link.ready) return Promise.reject(new Error(t("phone.off")));
   const request = new Request(new URL(path, location.origin), init);
-  const slow = link.state === "slow";
+  const mode = link.state === "slow" ? "slow" : "direct";
+  const slow = mode === "slow";
   const id = randomId();
   const stop = new AbortController();
   const credits = new Credits();
   let output: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>;
   const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
     start(controller) { output = controller; },
-    pull() { if (!slow) void link.send({ t: "credit", id }).catch(fail); },
+    pull() { if (!slow) void link.sendOn(mode, { t: "credit", id }).catch(fail); },
     cancel() { close(true); },
   });
   let settle!: (res: Response) => void;
@@ -146,7 +134,7 @@ export function fetchPhone(link: PhoneLink, path: string, init?: RequestInit): P
     } catch (error) { fail(error); }
   });
   const unsubscribe = link.subscribe(() => {
-    if (link.state !== (slow ? "slow" : "direct")) fail(new Error(t("phone.off")));
+    if (link.state !== mode && !(slow && link.drainingSlow)) fail(new Error(t("phone.off")));
   });
   const cancelled = () => fail(request.signal.reason);
   request.signal.addEventListener("abort", cancelled, { once: true });
@@ -157,7 +145,7 @@ export function fetchPhone(link: PhoneLink, path: string, init?: RequestInit): P
     unlisten();
     unsubscribe();
     request.signal.removeEventListener("abort", cancelled);
-    if (tellPeer) void link.send({ t: "cancel", id }).catch(() => {});
+    if (tellPeer) void link.sendOn(mode, { t: "cancel", id }).catch(() => {});
   }
   function fail(error: unknown) {
     if (stop.signal.aborted) return;
@@ -167,7 +155,7 @@ export function fetchPhone(link: PhoneLink, path: string, init?: RequestInit): P
   }
   void (async () => {
     request.signal.throwIfAborted();
-    await link.send({ t: "request", id, method: request.method, path, headers: [...request.headers.entries()] });
+    await link.sendOn(mode, { t: "request", id, method: request.method, path, headers: [...request.headers.entries()] });
     if (request.body && !slow) {
       const reader = request.body.getReader();
       stop.signal.addEventListener("abort", () => { void reader.cancel().catch(() => {}); }, { once: true });
@@ -177,11 +165,11 @@ export function fetchPhone(link: PhoneLink, path: string, init?: RequestInit): P
           if (done) break;
           for (let i = 0; i < value.length; i += CHUNK_BYTES) {
             await credits.take(stop.signal);
-            await link.send({ t: "chunk", id, data: encode64(value.subarray(i, i + CHUNK_BYTES)) });
+            await link.sendOn(mode, { t: "chunk", id, data: encode64(value.subarray(i, i + CHUNK_BYTES)) });
           }
         }
       } finally { reader.releaseLock(); }
-      if (!stop.signal.aborted) await link.send({ t: "end", id });
+      if (!stop.signal.aborted) await link.sendOn(mode, { t: "end", id });
     }
   })().catch(fail);
   return promise;

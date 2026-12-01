@@ -228,6 +228,8 @@ export const ja = {
   "phone.device_missing": "このスマートフォンはすでに接続解除されています。",
   "phone.device_limit": "接続できるスマートフォンは8台までです。",
   "phone.new_phone": "新しいスマートフォン",
+  "phone.home_screen_app": "ホーム画面アプリ",
+  "phone.browser_tab": "ブラウザ",
   "phone.pc_only": "この操作はPCで行えます。",
   "phone.busy": "処理中のリクエストが多いため、少し待ってからお試しください。",
   "phone.command_failed": "リクエストを処理できませんでした。もう一度お試しください。",

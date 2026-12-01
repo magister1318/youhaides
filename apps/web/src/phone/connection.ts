@@ -1,0 +1,30 @@
+import type { Connection } from "../../../../packages/core/src/phone/protocol.ts";
+
+export class ParallelConnection {
+  mode?: Connection;
+  firstScreenMs?: number;
+  directMs?: number;
+
+  constructor(private readonly elapsed: () => number, private readonly preferSlow: boolean) {}
+
+  start<T>(setupSlow: () => Promise<T>, tryDirect: (setup: Promise<T>) => Promise<void>) {
+    const setup = setupSlow();
+    void tryDirect(setup);
+    return setup;
+  }
+
+  get waitingForSlow() {
+    return this.preferSlow && !this.mode && this.elapsed() < 10_000;
+  }
+
+  snapshot(mode: Connection) {
+    if ((mode === "direct" && this.waitingForSlow) || this.mode === "direct") return;
+    this.mode = mode;
+    this.firstScreenMs ??= this.elapsed();
+    if (mode === "direct") this.directMs ??= this.elapsed();
+  }
+}
+
+export function rememberDirect(history: Record<string, number>, network: string, worked: boolean) {
+  history[network] = worked ? 0 : Math.min(2, (history[network] ?? 0) + 1);
+}

@@ -228,6 +228,8 @@ export const ko = {
   "phone.device_missing": "이 휴대폰은 이미 연결 해제되었습니다.",
   "phone.device_limit": "휴대폰은 최대 8대까지 연결할 수 있습니다.",
   "phone.new_phone": "새 휴대폰",
+  "phone.home_screen_app": "홈 화면 앱",
+  "phone.browser_tab": "브라우저",
   "phone.pc_only": "이 기능은 PC에서 이용할 수 있습니다.",
   "phone.busy": "처리 중인 요청이 많습니다. 잠시 뒤에 다시 시도해 주세요.",
   "phone.command_failed": "요청을 처리하지 못했습니다. 다시 시도해 주세요.",

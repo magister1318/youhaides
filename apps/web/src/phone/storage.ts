@@ -1,7 +1,16 @@
-import { parsePairing, type Pairing } from "../../../../packages/core/src/phone/protocol.ts";
+import { parsePairing, randomId, validId, type Pairing } from "../../../../packages/core/src/phone/protocol.ts";
 import type { Cursors } from "../../../../packages/core/src/phone/mailbox.ts";
 
-export interface SavedPair extends Pairing { cursors: Cursors; writes: number[]; collected?: number }
+export interface SavedPair extends Pairing { cursors: Cursors; writes: number[]; collected?: number; directFailures?: Record<string, number> }
+
+export function browserInstallId() {
+  const key = "youhaness.phone.install";
+  const saved = localStorage.getItem(key);
+  if (validId(saved)) return saved;
+  const id = randomId();
+  localStorage.setItem(key, id);
+  return id;
+}
 
 let database: Promise<IDBDatabase> | undefined;
 function db() {

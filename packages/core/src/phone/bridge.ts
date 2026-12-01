@@ -30,6 +30,7 @@ type StreamRequest = {
 };
 
 export class TunnelBridge {
+  readonly viewedThreads = new Set<string>();
   private readonly abort = new AbortController();
   private readonly requests = new Map<string, StreamRequest>();
   private socket?: string;
@@ -43,6 +44,8 @@ export class TunnelBridge {
   constructor(private readonly options: {
     orch: Orchestrator; port: number; token: string; send: SendFrame; slow: boolean; version: string; vapid?: string;
     onVisible: (visible: boolean) => void; onPush: (subscription: unknown) => void;
+    onScreen?: (frame: Extract<Frame, { t: "screen" }>) => void;
+    resumeThreads?: () => ReadonlySet<string> | undefined;
   }) {}
 
   readonly receive = (frame: Frame) => {
@@ -59,6 +62,7 @@ export class TunnelBridge {
       return;
     }
     if (!this.upToDate) return;
+    if (frame.t === "screen") return this.options.onScreen?.(frame);
     if (frame.t === "ping" && !this.options.slow) { this.post({ t: "pong", stamp: frame.stamp }); return; }
     if (frame.t === "visibility") return this.options.onVisible(frame.visible === true);
     if (frame.t === "push") return this.options.onPush(frame.subscription);
@@ -70,7 +74,7 @@ export class TunnelBridge {
       this.socket = frame.id;
       this.reader.clear();
       this.post({ t: "ws-ready", id: frame.id });
-      this.snapshot();
+      this.snapshot(frame.resume === true);
       if (!this.options.slow) {
         this.options.orch.off("event", this.event);
         this.options.orch.on("event", this.event);
@@ -83,6 +87,7 @@ export class TunnelBridge {
         const text = this.reader.push(frame, this.options.slow ? 780 * 1024 : undefined);
         if (text !== undefined) {
           const cmd = JSON.parse(text) as UiCommand;
+          if (cmd?.type === "loadHistory" && this.viewedThreads.size < 32) this.viewedThreads.add(cmd.threadId);
           if (cmd?.type === "noticeFocus" || cmd?.type === "systemLanguage") return;
           if (desktopCommands.has(cmd?.type)) return this.event({ type: "error", message: t("phone.pc_only") });
           // A held turn or approval does not block a subsequent steering instruction.
@@ -100,7 +105,22 @@ export class TunnelBridge {
     }
   };
 
-  snapshot() { this.event({ type: "snapshot", snapshot: this.options.orch.snapshot() }); }
+  snapshot(resume = false) {
+    const { orch } = this.options;
+    const snapshot = orch.snapshot();
+    if (resume) {
+      const viewed = this.options.resumeThreads?.();
+      const ids = new Set(snapshot.messages.map((message) => message.id));
+      for (const thread of snapshot.threads) {
+        if (!thread.activeTurnId && !viewed?.has(thread.id)) continue;
+        for (const message of orch.history(thread.id, undefined, 50).messages) {
+          if (!ids.has(message.id)) { ids.add(message.id); snapshot.messages.push(message); }
+        }
+      }
+    }
+    this.event({ type: "snapshot", snapshot });
+  }
+  idle() { return this.wsOutput; }
   publish(event: UiEvent) { this.event(event); }
 
   close() {

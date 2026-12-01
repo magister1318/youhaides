@@ -228,6 +228,8 @@ export const en = {
   "phone.device_missing": "This phone has already been disconnected.",
   "phone.device_limit": "You can pair up to 8 phones.",
   "phone.new_phone": "New phone",
+  "phone.home_screen_app": "Home screen app",
+  "phone.browser_tab": "Browser",
   "phone.pc_only": "This action is available on the PC.",
   "phone.busy": "Several requests are in progress. Try again in a moment.",
   "phone.command_failed": "The request failed. Try again.",

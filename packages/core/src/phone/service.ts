@@ -12,15 +12,17 @@ import type { DesktopNotice, UiEvent } from "../types.ts";
 import { PhoneAuth, type Credential, type DeviceCode } from "./auth.ts";
 import { answerRtc, rtcWriter, TunnelBridge } from "./bridge.ts";
 import { SignalError, SignalGitHub, WriteBudget } from "./github.ts";
+import { installName, validInstall } from "./install.ts";
 import { Mailbox, SlowQueue, type Cursors } from "./mailbox.ts";
 import { SlowEvents } from "./slow-events.ts";
 import {
   base64url, branchFor, DEFAULT_PWA, encodeText, PHONE_PROTO, randomId, SIGNAL_REPO, STUN, validId, validRepo,
-  type Attempt, type Connection, type Offer, type Pairing, type Signal,
+  type Attempt, type Connection, type Frame, type Offer, type Pairing, type PhoneInstall, type Signal,
 } from "./protocol.ts";
 
 const PAIR_MS = 300_000;
 const PRESENT_MS = 180_000;
+const STALE_TAB_MS = 600_000;
 const REPO_URL = "https://github.com/new?name=youhaness-signal&visibility=private&description=Youhaness%20phone%20connection";
 const SIGN_IN_URL = "https://github.com/login/device";
 const VAPID_SUBJECT = "https://github.com/magister1318/youhaides";
@@ -29,25 +31,29 @@ interface Device {
   id: string; key: string; name: string; pairedAt: number; pendingUntil?: number; renamed?: boolean;
   lastSeen?: number; connection?: Connection; notifications: boolean; hideContent: boolean;
   subscription?: webPush.PushSubscription; cursors: Cursors; slowSession?: string;
+  install?: PhoneInstall;
 }
 interface State {
   pcId: string; repo?: string; repoStep?: boolean; credential?: Credential; verified?: boolean; base?: string;
   devices: Device[]; removed: string[]; attempts: Attempt[]; vapid?: webPush.VapidKeys; writes: number[]; collected?: number;
 }
+type Screen = Extract<Frame, { t: "screen" }>;
 interface Live {
   mail: Mailbox; head?: string; lastTraffic: number; visible: boolean; presence: number; connected?: Connection;
   direct?: { stop: AbortController; bridge: TunnelBridge; send: ReturnType<typeof rtcWriter> };
   candidate?: AbortController;
-  slow?: { bridge: TunnelBridge; queue: SlowQueue; lastWrite: number; changed: SlowEvents; observed: number; sentNext: number };
+  slow?: { bridge: TunnelBridge; queue: SlowQueue; lastWrite: number; changed: SlowEvents; observed: number; sentNext: number;
+    urgent: boolean; writing: boolean; timer?: ReturnType<typeof setTimeout>; due?: number; drainUntil?: number };
   offer?: Signal<"offer">;
-  deadline?: number;
+  retired?: string;
+  retiring?: boolean;
   recoverySent?: boolean;
 }
 export interface PhoneStatus {
   configured: boolean; repo?: string; repoReady: boolean; signedIn: boolean; verified: boolean; active: number;
   code?: DeviceCode; error?: string; repoUrl: string; installUrl: string; signinUrl: string; pwaUrl: string;
   devices: Array<{ id: string; name: string; pairedAt: number; lastSeen?: number; connection?: Connection;
-    notifications: boolean; hideContent: boolean; connected?: Connection; pending: boolean }>;
+    notifications: boolean; hideContent: boolean; connected?: Connection; pending: boolean; staleTab?: "Safari" | "Browser" }>;
   attempts: Attempt[];
 }
 export interface PairDisplay { deviceId: string; link: string; qr: string; expiresAt: number }
@@ -117,8 +123,9 @@ export class PhoneService {
       code: this.code, error: this.error, repoUrl: REPO_URL, signinUrl: SIGN_IN_URL,
       installUrl: `https://github.com/apps/${this.slug}/installations/new`, pwaUrl: this.pwa,
       devices: this.state.devices.filter((d) => !d.pendingUntil || d.pendingUntil > Date.now()).map((d) => ({
-        id: d.id, name: d.name, pairedAt: d.pairedAt, lastSeen: d.lastSeen, connection: d.connection,
+        id: d.id, name: this.displayName(d), pairedAt: d.pairedAt, lastSeen: d.lastSeen, connection: d.connection,
         notifications: d.notifications, hideContent: d.hideContent, pending: !!d.pendingUntil, connected: this.live.get(d.id)?.connected,
+        staleTab: this.staleTab(d),
       })),
       attempts: this.state.attempts,
     };
@@ -314,22 +321,22 @@ export class PhoneService {
       for (const device of this.state.devices) {
         const live = this.live.get(device.id);
         if (!live) continue;
+        if (this.replacedByStandalone(device)) {
+          await this.retire(device, live);
+          continue;
+        }
         if (!live.offer && !live.recoverySent && device.connection === "slow" && validId(device.slowSession)
           && now - (device.lastSeen ?? 0) < PRESENT_MS) {
           await live.mail.write("down", { frames: [], session: device.slowSession, start: 1, ack: 0, restart: true });
           live.recoverySent = true;
         }
-        if (live.deadline && now >= live.deadline) {
-          this.attempt(device, live.offer!.value, live.connected === "slow" ? "slow" : "failed");
-          live.deadline = undefined;
-        }
         if (live.connected === "slow" && now - live.presence > PRESENT_MS) {
           live.connected = undefined;
         }
-        if (live.slow && live.visible && now - live.presence <= PRESENT_MS) await this.flush(device, live);
+        if (live.slow?.drainUntil && now >= live.slow.drainUntil) this.closeSlow(live);
+        if (live.slow && (live.slow.drainUntil || this.present(live))) this.scheduleFlush(device, live);
       }
-      if (this.state.devices.some((d) => d.pendingUntil || now - (d.lastSeen ?? 0) < 600_000)) next = 3000;
-      else next = 15_000;
+      if (!this.state.devices.length) next = 15_000;
       if (now - (this.state.collected ?? 0) > 3_600_000 && !this.state.devices.some((d) => d.pendingUntil)) {
         this.state.collected = now;
         this.persist();
@@ -360,67 +367,97 @@ export class PhoneService {
     ]);
     if (!this.state.devices.includes(device)) return;
     if (offer && validId(offer.value.session) && typeof offer.value.sdp === "string" && offer.value.sdp.length < 100_000) {
-      await this.offer(device, live, offer);
+      this.offer(device, live, offer);
       live.mail.accept(offer);
       this.persist();
     }
+    if (this.replacedByStandalone(device)) {
+      await this.retire(device, live);
+      return;
+    }
     if (presence && presence.ts >= Date.now() - PRESENT_MS && presence.value.session === live.offer?.value.session) {
-      live.visible = presence.value.visible === true;
-      if (live.visible) live.presence = Date.now();
-      device.lastSeen = Date.now();
-      live.slow?.queue.acknowledge(presence.value.ack);
+      if (live.connected !== "direct") this.visibility(device, live, presence.value.visible === true);
+      if (live.slow) {
+        const { queue, sentNext } = live.slow;
+        const more = queue.next > sentNext && presence.value.ack === sentNext - 1;
+        queue.acknowledge(presence.value.ack);
+        if (more) this.scheduleFlush(device, live, true);
+      }
       live.mail.accept(presence);
       this.persist();
     }
-    if (!up || up.ts <= Date.now() - PRESENT_MS || up.value.session !== live.offer?.value.session || live.connected === "direct") return;
+    if (!up || up.ts <= Date.now() - PRESENT_MS || up.value.session !== live.offer?.value.session ||
+      (live.connected === "direct" && !live.slow?.drainUntil)) return;
     if (!live.slow) this.createSlow(device, live, up.value.session);
     const slow = live.slow!;
     if (slow.queue.receive(up.value, slow.bridge.receive)) {
       live.mail.accept(up);
-      device.slowSession = up.value.session;
-      this.seen(device, live, "slow");
+      if (live.connected !== "direct") this.seen(device, live, "slow");
+      this.scheduleFlush(device, live);
       this.persist();
     }
   }
 
-  private async offer(device: Device, live: Live, offer: Signal<"offer">) {
+  private offer(device: Device, live: Live, offer: Signal<"offer">) {
     const value = offer.value;
-    if (live.candidate !== live.direct?.stop) live.candidate?.abort();
-    if (live.offer?.value.session !== value.session) {
+    const fresh = live.offer?.value.session !== value.session;
+    if (fresh) {
       this.close(live);
-      live.presence = Date.now();
-      live.visible = true;
+      live.retired = undefined;
     }
     live.offer = offer;
-    device.lastSeen = Date.now();
+    if (validInstall(value.install)) device.install = value.install;
     if (!device.renamed && typeof value.name === "string" && value.name.trim()) device.name = value.name.trim().slice(0, 100);
+    if (this.replacedByStandalone(device)) return;
+    device.lastSeen = Date.now();
+    const setup = value.setup && validId(value.setup.socket) && typeof value.setup.version === "string" && value.setup.version.length < 32
+      ? value.setup : undefined;
+    if (fresh) {
+      this.visibility(device, live, setup?.visible ?? true);
+      if (setup) {
+        this.createSlow(device, live, value.session);
+        const slow = live.slow!;
+        slow.bridge.receive({ t: "hello", proto: value.proto, version: setup.version });
+        slow.bridge.receive({ t: "ws-open", id: setup.socket });
+        this.scheduleFlush(device, live, true);
+      }
+    }
+    if (setup && !value.sdp) return;
+    if (live.connected === "direct") return;
+    live.candidate?.abort();
     const stop = new AbortController();
     live.candidate = stop;
-    let sdp: string | undefined;
-    if (value.sdp && !value.forceSlow) {
-      try { sdp = await answerRtc(value.sdp, (channel, peer) => this.direct(device, live, channel, peer, stop, value), stop.signal, this.options.testRtc); }
-      catch { stop.abort(); }
-    }
-    if (!this.state.devices.includes(device)) { stop.abort(); return; }
-    live.deadline = Date.now() + 24_000;
-    try { await live.mail.write("answer", { offerId: offer.id, sdp, proto: PHONE_PROTO, version: this.options.version }); }
-    catch (error) { stop.abort(); throw error; }
-    setTimeout(() => {
-      if (live.candidate === stop && live.direct?.stop !== stop) stop.abort();
-    }, 18_000).unref();
+    void this.answer(device, live, offer, stop, !!setup);
   }
 
-  private bridge(device: Device, live: Live, send: ReturnType<typeof rtcWriter>, slow: boolean) {
+  private async answer(device: Device, live: Live, offer: Signal<"offer">, stop: AbortController, parallel: boolean) {
+    const value = offer.value;
+    const timeout = setTimeout(() => {
+      if (live.direct?.stop !== stop || (parallel && live.connected !== "direct")) stop.abort();
+    }, 24_000).unref();
+    stop.signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
+    let sdp: string | undefined;
+    if (value.sdp && !value.forceSlow) {
+      try {
+        sdp = await answerRtc(value.sdp, (channel, peer) => this.direct(device, live, channel, peer, stop, value, parallel),
+          stop.signal, this.options.testRtc);
+      } catch { /* unavailable direct path */ }
+    }
+    if (stop.signal.aborted || live.offer !== offer || !this.state.devices.includes(device)) return;
+    try {
+      await live.mail.write("answer", { offerId: offer.id, sdp, proto: PHONE_PROTO, version: this.options.version, parallel });
+    } catch { stop.abort(); }
+    if (!sdp) stop.abort();
+  }
+
+  private bridge(device: Device, live: Live, send: ReturnType<typeof rtcWriter>, slow: boolean, onScreen: (screen: Screen) => void) {
     return new TunnelBridge({ orch: this.options.orch, port: this.port, token: this.options.token, send,
-      slow, version: this.options.version, vapid: this.state.vapid?.publicKey,
+      slow, version: this.options.version, vapid: this.state.vapid?.publicKey, onScreen,
+      resumeThreads: () => live.slow?.bridge.viewedThreads,
       onVisible: (visible) => {
-        live.visible = visible;
-        live.lastTraffic = Date.now();
-        if (visible) live.presence = Date.now();
-        if (live.lastTraffic - (device.lastSeen ?? 0) > 60_000) {
-          device.lastSeen = live.lastTraffic;
-          this.persist();
-        }
+        if ((slow && live.connected === "direct") || (!slow && live.connected !== "direct")) return;
+        this.visibility(device, live, visible);
+        if (slow && visible) this.scheduleFlush(device, live);
       },
       onPush: (subscription) => {
         if (subscription === null) { delete device.subscription; this.persist(); return; }
@@ -430,24 +467,37 @@ export class PhoneService {
     });
   }
 
-  private direct(device: Device, live: Live, channel: DataChannel, peer: PeerConnection, stop: AbortController, offer: Offer) {
+  private direct(device: Device, live: Live, channel: DataChannel, peer: PeerConnection, stop: AbortController, offer: Offer, parallel: boolean) {
     let bridge: TunnelBridge;
+    let visible = live.visible;
     const send = rtcWriter(channel, stop, (frame) => {
-      live.lastTraffic = Date.now();
+      if (frame.t === "visibility") visible = frame.visible === true;
+      if (live.connected === "direct") live.lastTraffic = Date.now();
       bridge.receive(frame);
     });
-    bridge = this.bridge(device, live, send, false);
-    const start = () => {
-      if (stop.signal.aborted || !this.state.devices.includes(device) || live.direct?.stop === stop) return;
-      live.direct?.stop.abort();
-      live.direct = { stop, bridge, send };
-      live.slow?.bridge.close();
-      live.slow = undefined;
+    const promote = (screen?: Screen) => {
+      if (stop.signal.aborted || live.direct?.stop !== stop || !this.state.devices.includes(device)) return;
+      if (this.replacedByStandalone(device)) { void this.retire(device, live).catch(() => {}); return; }
+      if (live.slow) {
+        if (parallel) {
+          live.slow.drainUntil = Date.now() + 12_000;
+          live.slow.changed.drain();
+          this.scheduleFlush(device, live);
+        } else this.closeSlow(live);
+      }
+      this.visibility(device, live, visible);
       this.seen(device, live, "direct");
       const pair = peer.getSelectedCandidatePair();
       const result = pair?.local.address.includes(":") || pair?.remote.address.includes(":") ? "direct-ipv6"
         : pair?.local.type === "host" && pair?.remote.type === "host" ? "direct-host" : "direct-srflx";
-      this.attempt(device, offer, result, pair?.local.type, pair?.remote.type);
+      this.attempt(device, offer, result, screen, pair?.local.type, pair?.remote.type);
+    };
+    bridge = this.bridge(device, live, send, false, promote);
+    const start = () => {
+      if (stop.signal.aborted || !this.state.devices.includes(device) || live.direct?.stop === stop) return;
+      live.direct?.stop.abort();
+      live.direct = { stop, bridge, send };
+      if (!parallel) promote();
     };
     stop.signal.addEventListener("abort", () => {
       bridge.close();
@@ -462,72 +512,182 @@ export class PhoneService {
 
   private createSlow(device: Device, live: Live, session: string) {
     const queue = new SlowQueue(session);
-    const bridge = this.bridge(device, live, async (frame) => { queue.push(frame); }, true);
-    live.slow = { queue, bridge, lastWrite: 0, changed: new SlowEvents(), observed: 0, sentNext: 0 };
-    live.deadline = undefined;
-    this.attempt(device, live.offer!.value, "slow");
+    const initial = live.offer!.value;
+    const bridge = this.bridge(device, live, async (frame) => {
+      if (live.slow?.queue !== queue) return;
+      queue.push(frame);
+      this.scheduleFlush(device, live);
+    }, true, (screen) => this.attempt(device, initial, "slow", screen));
+    live.slow = { queue, bridge, lastWrite: 0, changed: new SlowEvents(this.options.orch.store.threads),
+      observed: 0, sentNext: 1, urgent: true, writing: false };
+    device.slowSession = session;
+    if (!initial.setup) this.attempt(device, initial, "slow");
   }
 
-  private async flush(device: Device, live: Live) {
-    const s = live.slow!;
+  private scheduleFlush(device: Device, live: Live, urgent = false) {
+    const s = live.slow;
+    if (!s || (!s.drainUntil && !this.present(live))) return;
+    s.urgent ||= urgent;
+    if (s.writing) return;
     const now = Date.now();
-    if (s.lastWrite && now - s.lastWrite < this.budget.batching(now)) return;
-    if (this.budget.delay(now) || !this.state.devices.includes(device)) return;
-    const dirty = s.changed.pending > 0;
-    for (const event of s.changed.drain()) s.bridge.publish(event);
-    if (dirty) await Promise.resolve();
-    if (!dirty && s.queue.next === s.sentNext && s.observed === s.queue.received && now - s.lastWrite < 60_000) return;
-    const batch = s.queue.batch();
-    await live.mail.write("down", batch);
-    s.lastWrite = Date.now();
-    s.observed = batch.ack;
-    s.sentNext = batch.start + batch.frames.length;
+    if (!s.urgent && !s.changed.pending && s.queue.next === s.sentNext && s.observed === s.queue.received && now - s.lastWrite < 60_000) return;
+    const interval = s.urgent ? 0 : this.budget.slowBatching(s.changed.streaming, now);
+    const delay = Math.max(0, this.budget.delay(now), (this.api?.retryAt ?? 0) - now, s.lastWrite + interval - now);
+    const due = now + delay;
+    if (s.timer && s.due! <= due) return;
+    clearTimeout(s.timer);
+    s.due = due;
+    s.timer = setTimeout(() => {
+      s.timer = undefined;
+      void this.flush(device, live, s);
+    }, delay).unref();
+  }
+
+  private async flush(device: Device, live: Live, s: NonNullable<Live["slow"]>) {
+    if (live.slow !== s || !this.state.devices.includes(device) || (!s.drainUntil && !this.present(live))) return;
+    const now = Date.now();
+    if (this.budget.delay(now) || (this.api?.retryAt ?? 0) > now ||
+      (!s.urgent && now - s.lastWrite < this.budget.slowBatching(s.changed.streaming, now))) {
+      this.scheduleFlush(device, live);
+      return;
+    }
+    s.writing = true;
+    s.urgent = false;
+    try {
+      for (const event of s.changed.drain()) s.bridge.publish(event);
+      await s.bridge.idle();
+      if (live.slow !== s) return;
+      const batch = s.queue.batch();
+      batch.budgetLimited = this.budget.slowBatching(true) === 10_000;
+      await live.mail.write("down", batch);
+      s.lastWrite = Date.now();
+      s.observed = batch.ack;
+      s.sentNext = batch.start + batch.frames.length;
+    } catch {
+      s.lastWrite = Date.now();
+    } finally {
+      s.writing = false;
+      this.scheduleFlush(device, live);
+    }
   }
 
   private readonly onEvent = (event: UiEvent) => {
     if (event.type === "desktopNotice") return;
-    for (const live of this.live.values()) {
-      const s = live.slow;
-      if (!s) continue;
-      s.changed.push(event);
+    for (const device of this.state.devices) {
+      const live = this.live.get(device.id);
+      const s = live?.slow;
+      if (!live || !s || s.drainUntil) continue;
+      const urgent = s.changed.push(event);
       if (s.changed.pending > 2000) {
         s.changed.drain();
         s.changed.push({ type: "snapshot", snapshot: this.options.orch.snapshot() });
       }
+      this.scheduleFlush(device, live, urgent);
     }
   };
 
+  private visibility(device: Device, live: Live, visible: boolean) {
+    live.visible = visible;
+    live.lastTraffic = Date.now();
+    if (visible) live.presence = live.lastTraffic;
+    if (live.lastTraffic - (device.lastSeen ?? 0) > 60_000) {
+      device.lastSeen = live.lastTraffic;
+      this.persist();
+    }
+  }
+
   private seen(device: Device, live: Live, connection: Connection) {
-    const now = Date.now();
-    if (connection === "direct") live.visible = true;
-    live.lastTraffic = now;
+    live.lastTraffic = Date.now();
     live.connected = connection;
-    if (connection === "direct") live.deadline = undefined;
     device.connection = connection;
-    device.lastSeen = now;
+    device.lastSeen = live.lastTraffic;
     delete device.pendingUntil;
+    this.persist();
+    if (!device.install?.standalone || !this.present(live)) return;
+    for (const other of this.state.devices) {
+      const browser = this.live.get(other.id);
+      if (browser?.offer && this.replacedByStandalone(other)) void this.retire(other, browser).catch(() => {});
+    }
+  }
+
+  private attempt(device: Device, offer: Offer, result: Attempt["result"], screen?: Screen, local?: string, remote?: string) {
+    const previous = this.state.attempts.find((entry) => entry.session === offer.session && entry.deviceId === device.id);
+    if (previous?.result.startsWith("direct-") && result === "slow") return;
+    if (screen && !Number.isSafeInteger(screen.firstScreenMs)) return;
+    const now = Date.now();
+    const started = Number(offer.started);
+    const network = previous?.network ?? (typeof offer.network === "string" && /^[\w-]{1,24}$/.test(offer.network) ? offer.network : "unknown");
+    const row: Attempt = { at: previous?.at ?? now, deviceId: device.id, session: offer.session, result, local, remote, network };
+    if (screen) {
+      row.firstScreenMs = previous?.firstScreenMs ?? Math.max(0, screen.firstScreenMs);
+      if (result.startsWith("direct-")) row.directMs = Number.isSafeInteger(screen.directMs) ? Math.max(row.firstScreenMs, screen.directMs!) : row.firstScreenMs;
+    } else if (Number.isFinite(started)) row.setupMs = Math.max(0, Math.min(120_000, now - started));
+    this.state.attempts = [row, ...this.state.attempts.filter((entry) => entry !== previous)].slice(0, 120);
     this.persist();
   }
 
-  private attempt(device: Device, offer: Offer, result: Attempt["result"], local?: string, remote?: string) {
-    const now = Date.now();
-    const started = Number(offer.started);
-    const network = typeof offer.network === "string" && /^[\w-]{1,24}$/.test(offer.network) ? offer.network : undefined;
-    this.state.attempts = [{ at: now, deviceId: device.id, result, setupMs: Number.isFinite(started) ? Math.max(0, Math.min(120_000, now - started)) : 0,
-      local, remote, network }, ...this.state.attempts].slice(0, 120);
-    this.persist();
+  private displayName(device: Device) {
+    return device.install && !device.renamed
+      ? installName(device.install, t("phone.home_screen_app"), t("phone.browser_tab")) : device.name;
   }
+
+  private standaloneFor(device: Device) {
+    if (!device.install || device.install.standalone || device.install.platform === "Youhaness") return;
+    return this.state.devices.find((other) => {
+      const live = this.live.get(other.id);
+      return other.install?.standalone && other.install.platform === device.install?.platform &&
+        !other.pendingUntil && !!live?.connected && this.present(live);
+    });
+  }
+
+  private replacedByStandalone(device: Device) {
+    const standalone = this.standaloneFor(device);
+    if (!standalone || !device.install) return false;
+    if (standalone.install?.id === device.install.id) return true;
+    // Safari and an iOS home-screen app can have separate storage and install IDs.
+    if (device.install.browser !== "Safari" || !["iPhone", "iPad"].includes(device.install.platform)) return false;
+    const olderSafari = this.state.devices.filter((other) => other.install?.browser === "Safari" &&
+      other.install.platform === device.install?.platform && !other.install.standalone && other.pairedAt <= standalone.pairedAt)
+      .sort((a, b) => b.pairedAt - a.pairedAt)[0];
+    return device === olderSafari;
+  }
+
+  private staleTab(device: Device): "Safari" | "Browser" | undefined {
+    if (device.lastSeen && Date.now() - device.lastSeen >= STALE_TAB_MS && this.standaloneFor(device)) {
+      return device.install?.browser === "Safari" ? "Safari" : "Browser";
+    }
+  }
+
+  private async retire(device: Device, live: Live) {
+    const session = live.offer?.value.session;
+    if (!session || live.retired === session || live.retiring) return;
+    live.retiring = true;
+    try {
+      if (live.direct) await live.direct.send({ t: "retired" }).catch(() => {});
+      if (live.offer?.value.session !== session) return;
+      this.close(live);
+      if (!this.state.devices.includes(device)) return;
+      await live.mail.write("down", { frames: [], session, ack: 0, start: 1, retired: true });
+      live.retired = session;
+    } finally { live.retiring = false; }
+  }
+
   private present(live: Live) {
     return live.visible && (live.connected === "direct" ? Date.now() - live.lastTraffic < 45_000 : Date.now() - live.presence < PRESENT_MS);
+  }
+
+  private closeSlow(live: Live) {
+    const s = live.slow;
+    clearTimeout(s?.timer);
+    s?.bridge.close();
+    live.slow = undefined;
   }
 
   private close(live: Live) {
     live.candidate?.abort();
     live.direct?.stop.abort();
-    live.slow?.bridge.close();
-    live.slow = undefined;
+    this.closeSlow(live);
     live.connected = undefined;
-    live.deadline = undefined;
     live.visible = false;
   }
 

@@ -5,7 +5,7 @@ import { ios } from "./push.ts";
 
 const appIcon = `${import.meta.env.BASE_URL}apple-touch-icon.png`;
 
-export function InstallGuide({ onClose }: { onClose: () => void }) {
+export function InstallGuide({ onClose, paired = false }: { onClose: () => void; paired?: boolean }) {
   const [apple, setApple] = useState(ios);
   return <main className="phone-page"><section className="phone-card phone-guide">
     <h1>{t("phone.add_home")}</h1>
@@ -19,7 +19,7 @@ export function InstallGuide({ onClose }: { onClose: () => void }) {
       <li><span className="phone-guide-number" aria-hidden="true">2</span>
         <InstallIllustration apple={apple} /><p>{t(apple ? "phone.ios_second" : "phone.android_second")}</p></li>
       <li><span className="phone-guide-number" aria-hidden="true">3</span>
-        <HomeIllustration /><p>{t("phone.install_open")}</p></li>
+        <HomeIllustration /><p>{t(apple && paired ? "phone.ios_pair_again" : "phone.install_open")}</p></li>
     </ol>
     <button className="btn" onClick={onClose}><ChevronLeft size={16} />{t("phone.back")}</button>
   </section></main>;

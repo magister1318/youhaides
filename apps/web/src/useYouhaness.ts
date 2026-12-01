@@ -111,6 +111,7 @@ function upsert<T extends { id: string }>(list: T[], item: T): T[] {
 
 type Action =
   | UiEvent
+  | { type: "transportSnapshot"; snapshot: Snapshot }
   | { type: "connected"; value: boolean }
   | { type: "clearError" }
   | { type: "clearNotice"; message: string }
@@ -205,6 +206,23 @@ export function reduceState(s: YouhanessState, e: Action): YouhanessState {
       return { ...s, picked: { runnerId: e.runnerId, path: e.path, at: Date.now() } };
     case "snapshot":
       return e.snapshot ? { ...s, ...e.snapshot, savedPrompts: e.snapshot.savedPrompts ?? [], fileHistory: {}, outbox: withoutArrived(s.outbox, clientIds(e.snapshot.messages)) } : s;
+    case "transportSnapshot": {
+      const snapshot = e.snapshot;
+      const threads = new Set(snapshot.threads.map((thread) => thread.id));
+      const earliest = new Map<string, number>();
+      const current = new Map<string, Snapshot["messages"][number]>();
+      for (const message of s.messages) {
+        if (!threads.has(message.threadId)) continue;
+        current.set(message.id, message);
+        earliest.set(message.threadId, Math.min(earliest.get(message.threadId) ?? Infinity, message.ts));
+      }
+      for (const message of snapshot.messages) {
+        // History paging owns the rows above the current window and preserves its scroll anchor.
+        if (message.ts >= (earliest.get(message.threadId) ?? -Infinity)) current.set(message.id, message);
+      }
+      const olderMessages = (snapshot.olderMessages ?? []).filter((id) => (s.olderMessages ?? []).includes(id) || !s.historyReceived[id]);
+      return { ...s, ...snapshot, messages: [...current.values()], olderMessages, outbox: withoutArrived(s.outbox, clientIds(snapshot.messages)) };
+    }
     case "runner":
       return { ...s, runners: upsert(s.runners, { ...e.runner }) };
     case "runnerRemoved":
@@ -331,7 +349,10 @@ export function useYouhaness() {
         for (const cmd of held.current.splice(0)) sock.send(JSON.stringify(cmd));
         for (const o of latest.current.outbox) if (o.status === "waiting" || o.status === "sending") advance(o);
       };
-      sock.onmessage = (m) => dispatch(JSON.parse(m.data, isRemote ? (key, value) => key === "url" && typeof value === "string" ? tunnelUrl(value) : value : undefined) as UiEvent);
+      sock.onmessage = (m) => {
+        const event = JSON.parse(m.data, isRemote ? (key, value) => key === "url" && typeof value === "string" ? tunnelUrl(value) : value : undefined) as UiEvent;
+        dispatch(m.resync && event.type === "snapshot" ? { type: "transportSnapshot", snapshot: event.snapshot } : event);
+      };
       sock.onclose = () => {
         dispatch({ type: "connected", value: false });
         for (const o of latest.current.outbox) if (o.status === "sending") dispatch({ type: "outboxPut", item: { ...o, status: "waiting" } });

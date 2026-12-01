@@ -28,6 +28,12 @@ export class WriteBudget {
     this.prune(now);
     return this.writes.length >= this.hourly * 0.85 ? 60_000 : this.writes.length >= this.hourly * 0.65 ? 24_000 : 8_000;
   }
+  slowBatching(streaming: boolean, now = Date.now()): number {
+    this.prune(now);
+    const minute = this.writes.filter((ts) => ts > now - 60_000).length;
+    if (this.writes.length >= this.hourly * 0.65 || minute >= this.minutely * 0.65) return 10_000;
+    return streaming ? 6000 : 8000;
+  }
 }
 
 export class SignalError extends Error {

@@ -10,12 +10,14 @@ import { PhoneAuth } from "../src/phone/auth.ts";
 import { allowedRequest, TunnelBridge } from "../src/phone/bridge.ts";
 import { FrameWriter, sendWs, WsReader } from "../src/phone/framing.ts";
 import { SignalError, SignalGitHub, WriteBudget } from "../src/phone/github.ts";
+import { installName, phoneInstall, validInstall } from "../src/phone/install.ts";
 import { Mailbox, SlowQueue } from "../src/phone/mailbox.ts";
 import {
   base64url, branchFor, Cipher, decode64, freshSignal, makeSignal, MAX_SIGNAL_AGE, parsePairing, randomId, SLOW_LIMIT, wait, type Frame,
 } from "../src/phone/protocol.ts";
 import { PhoneService, validatedPush } from "../src/phone/service.ts";
 import { SlowEvents } from "../src/phone/slow-events.ts";
+import type { Thread } from "../src/types.ts";
 import { mockAccount, mockGhToken, startMockGitHub } from "./mock-github.ts";
 
 const key = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -68,6 +70,45 @@ test("PC and phone write budgets use rolling limits and survive reloading", () =
   assert.equal(phone.take(now + 180_000), false);
   assert.equal(phone.batching(now + 180_000), 60_000);
   assert.equal(phone.take(now + 3_600_000), true);
+});
+
+test("slow-mode batches use six seconds while streaming and ten seconds near the write limit", () => {
+  const now = 4_000_000;
+  assert.equal(new WriteBudget(400, 60).slowBatching(true, now), 6000);
+  assert.equal(new WriteBudget(400, 60, Array(260).fill(now - 61_000)).slowBatching(true, now), 10_000);
+  assert.equal(new WriteBudget(400, 60, Array(39).fill(now - 1000)).slowBatching(true, now), 10_000);
+});
+
+test("a first turn batch, approvals, decisions, and turn completion bypass the slow batch timer", () => {
+  const events = new SlowEvents();
+  const thread = { id: "thread", activeTurnId: "turn" } as Thread;
+  assert.equal(events.push({ type: "thread", thread }), true);
+  assert.equal(events.streaming, true);
+  assert.equal(events.push({ type: "thread", thread }), false);
+  assert.equal(events.push({ type: "message", message: { id: "m", threadId: thread.id, author: "agent", ts: 1, text: "delta" } }), false);
+  assert.equal(events.push({ type: "approval", approval: { id: "a", threadId: thread.id, kind: "command",
+    summary: "Confirm command", reason: null, createdAt: 2 } }), true);
+  assert.equal(events.push({ type: "decision", decision: { id: "d", threadId: thread.id, question: "Continue?",
+    options: ["Yes", "No"], recommended: null, chosen: null, createdAt: 3 } }), true);
+  thread.activeTurnId = null;
+  assert.equal(events.push({ type: "thread", thread }), true);
+  assert.equal(events.streaming, false);
+  assert.equal(events.push({ type: "thread", thread }), false);
+});
+
+test("a browser install identifies platform and distinguishes Safari, Android Chrome and home-screen apps", () => {
+  const id = randomId();
+  const ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile/15E148 Safari/604.1";
+  const safari = phoneInstall(id, ios, 5, false);
+  const home = phoneInstall(id, ios, 5, true);
+  const chrome = phoneInstall(randomId(), "Mozilla/5.0 (Linux; Android 15) Chrome/141 Mobile Safari/537.36", 5, false);
+  const label = (install: typeof safari) => installName(install, "홈 화면 앱", "브라우저");
+  assert.equal(validInstall(safari), true);
+  assert.equal(validInstall({ ...safari, id: "invalid" }), false);
+  assert.equal(safari.id, home.id);
+  assert.equal(label(safari), "iPhone · Safari");
+  assert.equal(label(home), "iPhone · 홈 화면 앱");
+  assert.equal(label(chrome), "Android · Chrome");
 });
 
 test("mock GitHub implements conditional refs and backs off on 429", async (test) => {

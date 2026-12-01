@@ -53,6 +53,7 @@ export class SlowQueue {
 
   get pending() { return this.frames.length > 0; }
   get next() { return this.start + this.frames.length; }
+  get acknowledged() { return this.start - 1; }
 
   push(frame: Frame) {
     const size = encodeText(JSON.stringify(frame)).length;
@@ -75,7 +76,7 @@ export class SlowQueue {
       if (bytes > MAX_BATCH) break;
       frames.push(entry.frame);
     }
-    return { frames, session: this.session, start: this.start, ack: this.received };
+    return { frames, session: this.session, start: this.start, ack: this.received, more: frames.length < this.frames.length || undefined };
   }
 
   receive(batch: Batch, frame: (frame: Frame) => void): boolean {
