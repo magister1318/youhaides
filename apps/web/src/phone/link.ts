@@ -3,7 +3,7 @@ import { FrameWriter, parseFrame, sendWs, WsReader, type SendFrame } from "../..
 import { phoneInstall } from "../../../../packages/core/src/phone/install.ts";
 import { Mailbox, SlowQueue } from "../../../../packages/core/src/phone/mailbox.ts";
 import { branchFor, combineSignals, PHONE_PROTO, randomId, STUN, validToken, wait, type Answer, type Connection, type Frame, type Offer } from "../../../../packages/core/src/phone/protocol.ts";
-import { ParallelConnection, rememberDirect } from "./connection.ts";
+import { ParallelConnection, rememberDirect, selectedRemoteCandidate } from "./connection.ts";
 import { installed } from "./push.ts";
 import { browserInstallId, savePhone, type SavedPair } from "./storage.ts";
 
@@ -11,7 +11,8 @@ export type LinkState = "looking" | "connecting" | "direct" | "slow" | "off" | "
 type Listener = (frame: Frame) => void;
 type AppListener = (data: string, resync: boolean) => void;
 type NetworkInformation = EventTarget & { effectiveType?: string; type?: string };
-type Candidate = { pc: RTCPeerConnection; send: SendFrame; stop: AbortController; reader: WsReader; hello: boolean; network: string };
+type Candidate = { pc: RTCPeerConnection; send: SendFrame; stop: AbortController; reader: WsReader; hello: boolean; network: string;
+  routerCandidate?: boolean };
 const DIRECT_MS = 20_000;
 const RETRY_MS = 120_000;
 const slowReplyTypes = new Set(["history", "fileHistory", "projectCreated", "moveInfo", "review", "library", "diagnostics", "searchResults", "memory",
@@ -336,6 +337,7 @@ export class PhoneLink {
       const answer = answering?.found;
       if (!answer?.sdp || answer.sdp.length >= 100_000 || !keepTrying()) return;
       if (answer.proto !== PHONE_PROTO) return;
+      candidate.routerCandidate = /^a=candidate:youhaness 1 UDP /im.test(answer.sdp);
       await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
       while (channel.readyState !== "open" && keepTrying()) await wait(50, signal);
       if (!keepTrying()) return;
@@ -436,7 +438,11 @@ export class PhoneLink {
     this.status("direct");
     this.deliver(snapshot, upgrading);
     const { firstScreenMs, directMs } = this.race;
-    if (firstScreenMs !== undefined) void candidate.send({ t: "screen", firstScreenMs, directMs }).catch(() => {});
+    if (firstScreenMs === undefined) return;
+    const remote = candidate.routerCandidate
+      ? Promise.race([selectedRemoteCandidate(candidate.pc), wait(300, candidate.stop.signal).then(() => undefined)])
+      : Promise.resolve(undefined);
+    void remote.then((selected) => candidate.send({ t: "screen", firstScreenMs, directMs, remote: selected })).catch(() => {});
   }
 
   private acceptVersion(info: Pick<Answer, "proto" | "version">) {

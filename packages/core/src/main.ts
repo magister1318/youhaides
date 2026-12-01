@@ -12,6 +12,7 @@ import { LOCAL_RUNNER } from "./orchestrator.ts";
 import { createLocalOrchestrator } from "./local.ts";
 import { startUiServer } from "./server.ts";
 import { TESTED_CODEX_VERSION } from "./types.ts";
+import { mapIgd } from "./phone/router-igd.ts";
 import { PhoneService } from "./phone/service.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -90,7 +91,7 @@ function ensureCodex(): Promise<void> {
       codex = await startCodex();
       codex.on("exit", ({ code }: { code: number | null }) => {
         console.error(`codex app-server exited (${code})`);
-        process.exit(1);
+        void stop(1);
       });
       await orch.connectRunner(LOCAL_RUNNER, { codex, host, fresh: true, name: t("local.this_pc"), appVersion: process.env.YOUHANESS_APP_VERSION });
       orch.setCodexStatus({ state: "ready", version: codex.version ?? undefined });
@@ -107,13 +108,16 @@ function ensureCodex(): Promise<void> {
 }
 orch.checkCodex = ensureCodex;
 
-const stop = () => {
-  phone.stop();
+let stopping = false;
+const stop = async (code = 0) => {
+  if (stopping) return;
+  stopping = true;
+  await phone.stop();
   orch.store.flush();
   codex?.stop();
-  process.exit(0);
+  process.exit(code);
 };
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, stop);
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => void stop());
 if (desktop) {
   // The desktop process owns this pipe. EOF also arrives when it exits unexpectedly.
   process.stdin.once("end", stop);
@@ -155,7 +159,13 @@ function manageUpdates(codex: CodexAppServer): void {
 const backup = new Backups(orch, host, !mock);
 const mockGitHub = mock && process.env.YOUHANESS_MOCK_GITHUB_URL;
 const mockOrigin = mockGitHub && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(mockGitHub) ? mockGitHub : undefined;
+const mockIgd = mock && process.env.YOUHANESS_MOCK_IGD_URL;
+const mockIgdUrl = mockIgd && /^http:\/\/127\.0\.0\.1:\d{1,5}\/igd\.xml$/.test(mockIgd) ? new URL(mockIgd) : undefined;
 const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "0.3.0", testRtc: mock,
+  ...(mockIgdUrl ? { testRouter: {
+    route: async () => ({ gateway: "127.0.0.1", address: "127.0.0.1", publicNetwork: true }),
+    map: (route, port, signal) => mapIgd(route, port, [mockIgdUrl], signal),
+  } } : {}),
   ...(mock ? {
     clientId: mockOrigin ? undefined : "",
     fetcher: ((input, init) => {

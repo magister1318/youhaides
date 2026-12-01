@@ -18,7 +18,7 @@ export interface Pairing {
 }
 
 export type Connection = "direct" | "slow";
-export type Result = "direct-host" | "direct-srflx" | "direct-ipv6" | "slow" | "failed";
+export type Result = "direct-host" | "direct-srflx" | "direct-ipv6" | "direct-mapped" | "slow" | "failed";
 export interface Attempt {
   at: number;
   deviceId: string;
@@ -35,7 +35,7 @@ export interface Attempt {
 export type Frame =
   | { t: "hello"; proto: number; version: string; vapid?: string }
   | { t: "visibility"; visible: boolean }
-  | { t: "screen"; firstScreenMs: number; directMs?: number }
+  | { t: "screen"; firstScreenMs: number; directMs?: number; remote?: { address: string; port: number } }
   | { t: "retired" }
   | { t: "ping" | "pong"; stamp: number }
   | { t: "push"; subscription: unknown }

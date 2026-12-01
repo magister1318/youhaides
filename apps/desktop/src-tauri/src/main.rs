@@ -316,7 +316,8 @@ fn stop_core(app: &AppHandle) {
     core.port.store(0, Ordering::SeqCst);
     if let Some(mut child) = slot.take() {
         drop(child.stdin.take());
-        for _ in 0..20 {
+        // Give the core time to finish an in-flight router request and delete its UDP lease.
+        for _ in 0..65 {
             if matches!(child.try_wait(), Ok(Some(_))) { return; }
             std::thread::sleep(Duration::from_millis(100));
         }

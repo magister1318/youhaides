@@ -313,7 +313,7 @@ test("disconnect removes the key from PC state and deletes the phone branch", as
   const service = new PhoneService({ dataDir, orch, token: key(), version: "0.2.0", clientId: user, slug: "phone-fixture",
     fetcher: github.fetcher, cli: async () => mockGhToken, testRtc: true });
   test.after(async () => {
-    service.stop();
+    await service.stop();
     await github.stop();
     if (resolve(dataDir).startsWith(temp + sep)) rmSync(dataDir, { recursive: true, force: true });
   });

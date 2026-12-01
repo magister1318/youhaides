@@ -38,7 +38,7 @@ Youhaness is a "project chat + task threads" workspace that runs on **your own C
 
 - **You need**: a Windows 10 or 11 PC and a ChatGPT plan that includes Codex. Phone connection and backup require a GitHub account.
 - **Cost**: Youhaness is free (Apache-2.0). AI usage comes out of your own ChatGPT plan.
-- **Your data**: Your PC stores chats, files and sign-ins. **Youha Labs receives nothing.** Optional backups go to a private repository in your GitHub account. When you connect a phone, your PC and phone exchange encrypted data.
+- **Your data**: Your PC stores chats, files and sign-ins. **Youha Labs receives nothing.** Optional backups go to a private repository in your GitHub account. The phone feature exchanges encrypted data and can temporarily open one WebRTC UDP port on your router.
 
 ### Install
 

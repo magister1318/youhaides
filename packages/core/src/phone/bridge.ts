@@ -1,4 +1,3 @@
-import { createRequire } from "node:module";
 import { request, type ClientRequest, type IncomingMessage } from "node:http";
 import { once } from "node:events";
 import type { DataChannel, PeerConnection } from "node-datachannel";
@@ -7,6 +6,7 @@ import { handleCommand } from "../commands.ts";
 import { t } from "../i18n.ts";
 import type { UiCommand, UiEvent } from "../types.ts";
 import { Credits, FrameWriter, parseFrame, sendWs, unchunk, WsReader, type SendFrame } from "./framing.ts";
+import { rtcNative } from "./ice-port.ts";
 import { CHUNK_BYTES, encode64, PHONE_PROTO, SLOW_LIMIT, STUN, validId, wait, type Frame } from "./protocol.ts";
 
 const desktopCommands = new Set(["pickFolder", "diagnose", "login", "finishLogin", "mcpLogin", "noticeFocus", "testNotification", "systemLanguage"]);
@@ -222,12 +222,14 @@ export class TunnelBridge {
   }
 }
 
-const require = createRequire(import.meta.url);
-export async function answerRtc(sdp: string, onChannel: (channel: DataChannel, peer: PeerConnection) => void, signal: AbortSignal, localTest = false) {
-  const native = import.meta.url.endsWith("/core.mjs")
-    ? require("./phone-native/node_datachannel.node") as typeof import("node-datachannel")
-    : await import("node-datachannel");
-  const peer = new native.PeerConnection("Youhaness", { iceServers: localTest ? [] : [...STUN], maxMessageSize: 64 * 1024 });
+export async function answerRtc(sdp: string, onChannel: (channel: DataChannel, peer: PeerConnection) => void, signal: AbortSignal,
+  options: { localTest?: boolean; port?: number } = {}) {
+  const native = await rtcNative();
+  signal.throwIfAborted();
+  const peer = new native.PeerConnection("Youhaness", {
+    iceServers: options.localTest ? [] : [...STUN], maxMessageSize: 64 * 1024,
+    ...(options.port ? { portRangeBegin: options.port, portRangeEnd: options.port, enableIceUdpMux: true } : {}),
+  });
   const close = () => { try { peer.close(); } catch {} };
   signal.addEventListener("abort", close, { once: true });
   try {

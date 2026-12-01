@@ -12,11 +12,15 @@ import type { DesktopNotice, UiEvent } from "../types.ts";
 import { PhoneAuth, type Credential, type DeviceCode } from "./auth.ts";
 import { answerRtc, rtcWriter, TunnelBridge } from "./bridge.ts";
 import { SignalError, SignalGitHub, WriteBudget } from "./github.ts";
+import { IcePort } from "./ice-port.ts";
 import { installName, validInstall } from "./install.ts";
 import { Mailbox, SlowQueue, type Cursors } from "./mailbox.ts";
+import { injectMappedCandidate, sameEndpoint } from "./mapped-candidate.ts";
+import type { RouterAddress } from "./router-igd.ts";
+import { RouterMapping, type RouterNetwork, type RouterStatus } from "./router-mapping.ts";
 import { SlowEvents } from "./slow-events.ts";
 import {
-  base64url, branchFor, DEFAULT_PWA, encodeText, PHONE_PROTO, randomId, SIGNAL_REPO, STUN, validId, validRepo,
+  base64url, branchFor, DEFAULT_PWA, encodeText, PHONE_PROTO, randomId, SIGNAL_REPO, STUN, validId, validRepo, wait,
   type Attempt, type Connection, type Frame, type Offer, type Pairing, type PhoneInstall, type Signal,
 } from "./protocol.ts";
 
@@ -36,6 +40,7 @@ interface Device {
 interface State {
   pcId: string; repo?: string; repoStep?: boolean; credential?: Credential; verified?: boolean; base?: string;
   devices: Device[]; removed: string[]; attempts: Attempt[]; vapid?: webPush.VapidKeys; writes: number[]; collected?: number;
+  icePort?: number; autoMap?: boolean;
 }
 type Screen = Extract<Frame, { t: "screen" }>;
 interface Live {
@@ -55,6 +60,7 @@ export interface PhoneStatus {
   devices: Array<{ id: string; name: string; pairedAt: number; lastSeen?: number; connection?: Connection;
     notifications: boolean; hideContent: boolean; connected?: Connection; pending: boolean; staleTab?: "Safari" | "Browser" }>;
   attempts: Attempt[];
+  router: RouterStatus & { enabled: boolean };
 }
 export interface PairDisplay { deviceId: string; link: string; qr: string; expiresAt: number }
 
@@ -66,6 +72,8 @@ export class PhoneService {
   private readonly slug: string;
   private readonly auth: PhoneAuth;
   private readonly budget: WriteBudget;
+  private readonly ice: IcePort;
+  private readonly router: RouterMapping;
   private readonly live = new Map<string, Live>();
   private api?: SignalGitHub;
   private etag?: string;
@@ -84,7 +92,7 @@ export class PhoneService {
   constructor(private readonly options: {
     dataDir: string; orch: Orchestrator; token: string; version: string;
     clientId?: string; slug?: string; pwa?: string; fetcher?: typeof fetch;
-    cli?: () => Promise<string | undefined>; testRtc?: boolean; sendPush?: typeof webPush.sendNotification;
+    cli?: () => Promise<string | undefined>; testRtc?: boolean; testRouter?: RouterNetwork; sendPush?: typeof webPush.sendNotification;
   }) {
     this.file = join(options.dataDir, "secrets", "phone.json");
     this.protected = existsSync(this.file) && lstatSync(dirname(this.file)).isDirectory() && lstatSync(this.file).isFile();
@@ -97,6 +105,8 @@ export class PhoneService {
     this.pwa = checkedPwa(options.pwa ?? phonePwaUrl ?? DEFAULT_PWA);
     this.budget = new WriteBudget(400, 60, this.state.writes, (writes) => { this.state.writes = writes; this.persist(); });
     this.auth = new PhoneAuth(clientId, this.budget, options.fetcher ?? fetch, options.cli);
+    this.ice = new IcePort(this.state.icePort, (port) => { this.state.icePort = port; this.persist(); });
+    this.router = new RouterMapping(() => this.ice.open(this.port), options.testRouter);
   }
 
   start(port: number) {
@@ -107,13 +117,15 @@ export class PhoneService {
     this.activate();
   }
 
-  stop() {
+  async stop() {
     this.running = false;
     clearTimeout(this.timer);
     this.login?.abort();
     this.options.orch.off("event", this.onEvent);
     this.options.orch.off("phoneNotice", this.onNotice);
     for (const live of this.live.values()) this.close(live);
+    await this.router.setActive(false);
+    await this.ice.close();
   }
 
   status(): PhoneStatus {
@@ -128,6 +140,7 @@ export class PhoneService {
         staleTab: this.staleTab(d),
       })),
       attempts: this.state.attempts,
+      router: { ...this.router.status(), enabled: this.state.autoMap !== false },
     };
   }
 
@@ -140,6 +153,15 @@ export class PhoneService {
   private async apply(action: string, body: Record<string, unknown>) {
     if (!this.configured) throw new Error(t("phone.unconfigured"));
     this.error = undefined;
+    if (action === "router" && typeof body.enabled === "boolean") {
+      const previous = this.state.autoMap;
+      this.state.autoMap = body.enabled;
+      try { await this.save(); }
+      catch (error) { this.state.autoMap = previous; throw error; }
+      const update = this.updateRouter();
+      if (!body.enabled) await update;
+      return this.status();
+    }
     if (action === "repository") {
       const repo = await this.auth.bootstrap();
       if (!repo && body.created !== true) return this.status();
@@ -165,6 +187,7 @@ export class PhoneService {
         this.state.repo = repo;
         this.state.credential = credential;
         this.state.verified = false;
+        void this.updateRouter();
         this.api = undefined;
         this.refreshAt = 0;
         await this.save();
@@ -238,6 +261,7 @@ export class PhoneService {
     const qr = await qrcode.toDataURL(link, { errorCorrectionLevel: "L", margin: 4, width: 320 });
     this.state.devices.push(device);
     this.persist();
+    void this.updateRouter();
     this.schedule(0);
     return { deviceId: device.id, link, qr, expiresAt: device.pendingUntil! };
   }
@@ -262,7 +286,14 @@ export class PhoneService {
     if (this.api) this.api.token = credential.token;
     else this.api = this.auth.api(credential.token, repo);
     this.etag = undefined;
+    void this.updateRouter();
     this.schedule(0);
+  }
+
+  private updateRouter() {
+    const paired = this.state.devices.some((device) => !device.pendingUntil || device.pendingUntil > Date.now());
+    return this.router.setActive(this.running && this.configured && !!this.state.verified && paired &&
+      this.state.autoMap !== false && (!this.options.testRtc || !!this.options.testRouter));
   }
 
   private schedule(ms: number) {
@@ -294,6 +325,7 @@ export class PhoneService {
           if (error instanceof SignalError && (error.retryAt || error.status >= 500)) throw error;
           this.error = safeError(error, error instanceof SignalError && error.status === 401 ? "phone.signin_again" : "phone.install_again");
           this.state.verified = false;
+          void this.updateRouter();
           this.persist();
           this.api = undefined;
           for (const live of this.live.values()) this.close(live);
@@ -439,8 +471,19 @@ export class PhoneService {
     let sdp: string | undefined;
     if (value.sdp && !value.forceSlow) {
       try {
-        sdp = await answerRtc(value.sdp, (channel, peer) => this.direct(device, live, channel, peer, stop, value, parallel),
-          stop.signal, this.options.testRtc);
+        const port = await this.ice.open(this.port);
+        let advertised: RouterAddress | undefined;
+        sdp = await answerRtc(value.sdp, (channel, peer) => this.direct(device, live, channel, peer, stop, value, parallel, advertised),
+          stop.signal, { localTest: this.options.testRtc, port });
+        if (port && this.router.status().state === "checking") {
+          await Promise.race([this.updateRouter(), wait(1500, stop.signal)]);
+        }
+        const candidate = this.router.candidate;
+        if (candidate && port) {
+          const mapped = injectMappedCandidate(sdp, candidate, port);
+          if (mapped !== sdp) advertised = candidate;
+          sdp = mapped;
+        }
       } catch { /* unavailable direct path */ }
     }
     if (stop.signal.aborted || live.offer !== offer || !this.state.devices.includes(device)) return;
@@ -467,7 +510,8 @@ export class PhoneService {
     });
   }
 
-  private direct(device: Device, live: Live, channel: DataChannel, peer: PeerConnection, stop: AbortController, offer: Offer, parallel: boolean) {
+  private direct(device: Device, live: Live, channel: DataChannel, peer: PeerConnection, stop: AbortController, offer: Offer,
+    parallel: boolean, advertised?: RouterAddress) {
     let bridge: TunnelBridge;
     let visible = live.visible;
     const send = rtcWriter(channel, stop, (frame) => {
@@ -488,7 +532,8 @@ export class PhoneService {
       this.visibility(device, live, visible);
       this.seen(device, live, "direct");
       const pair = peer.getSelectedCandidatePair();
-      const result = pair?.local.address.includes(":") || pair?.remote.address.includes(":") ? "direct-ipv6"
+      const result = sameEndpoint(advertised, screen?.remote) || sameEndpoint(advertised, pair?.local) ? "direct-mapped"
+        : pair?.local.address.includes(":") || pair?.remote.address.includes(":") ? "direct-ipv6"
         : pair?.local.type === "host" && pair?.remote.type === "host" ? "direct-host" : "direct-srflx";
       this.attempt(device, offer, result, screen, pair?.local.type, pair?.remote.type);
     };
@@ -698,6 +743,7 @@ export class PhoneService {
     this.state.devices = this.state.devices.filter((d) => d !== device);
     this.state.removed.push(device.id);
     this.persist();
+    await this.updateRouter();
     await this.deleteBranch(device.id).catch(() => {});
   }
 

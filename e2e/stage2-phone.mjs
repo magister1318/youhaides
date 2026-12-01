@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { createReadStream, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
@@ -11,6 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 import { WebSocket } from "ws";
 import { startMockGitHub } from "../packages/core/test/mock-github.ts";
+import { fixtureExternal, startMockIgd } from "../packages/core/test/mock-igd.ts";
 
 const shots = process.env.YOUHANESS_S2_SHOTS;
 const root = resolve("apps/web/dist-remote");
@@ -32,13 +33,14 @@ fixturePage.listen(0, "127.0.0.1");
 await once(fixturePage, "listening");
 const pwa = `http://127.0.0.1:${fixturePage.address().port}${base}`;
 const github = await startMockGitHub();
+const igd = await startMockIgd();
 const temp = resolve(tmpdir());
 const dataDir = mkdtempSync(join(temp, "youhaness-s2-"));
 const access = randomBytes(32).toString("base64url");
 const core = spawn(process.execPath, ["--import", "tsx", "packages/core/src/main.ts", "--desktop", "--mock"], {
   env: { ...process.env, YOUHANESS_TOKEN: access, YOUHANESS_DATA_DIR: dataDir, YOUHANESS_PORT: "0", YOUHANESS_SYSTEM_LOCALE: "ko",
     YOUHANESS_GITHUB_APP_CLIENT_ID: "fixture_device_app", YOUHANESS_GITHUB_APP_SLUG: "youhaness-fixture",
-    YOUHANESS_MOCK_GITHUB_URL: github.origin, YOUHANESS_PWA_URL: pwa },
+    YOUHANESS_MOCK_GITHUB_URL: github.origin, YOUHANESS_MOCK_IGD_URL: igd.url.href, YOUHANESS_PWA_URL: pwa },
   stdio: ["pipe", "pipe", "inherit"], windowsHide: true,
 });
 const exited = new Promise((done) => { core.once("exit", done); core.once("error", done); });
@@ -162,6 +164,11 @@ try {
       if (typeof Notification !== "undefined") Object.defineProperty(Notification, "permission", { get: () => "default" });
       if (!("PushManager" in window)) Object.defineProperty(window, "PushManager", { value: class {} });
       Object.defineProperty(navigator, "connection", { value: Object.assign(new EventTarget(), { effectiveType: "4g" }) });
+      const setRemote = RTCPeerConnection.prototype.setRemoteDescription;
+      RTCPeerConnection.prototype.setRemoteDescription = function (description) {
+        window.sawRouterCandidate ||= /^a=candidate:youhaness 1 UDP /im.test(description?.sdp ?? "");
+        return setRemote.call(this, description);
+      };
     });
     await context.route("https://api.github.com/**", async (route) => {
       const url = new URL(route.request().url());
@@ -190,6 +197,33 @@ try {
   await picture(phone, "phone-390x844-02-add-to-home");
   await phone.getByRole("button", { name: "뒤로", exact: true }).click();
   await phoneSettings.getByRole("button", { name: "QR 표시" }).click();
+  const router = phoneSettings.getByRole("checkbox", { name: "공유기 자동 포트 열기" });
+  const mappedStatus = phoneSettings.getByText(/공유기 자동 연결: 켜짐 \(외부 포트 \d+\)/);
+  await mappedStatus.waitFor();
+  assert.equal(await router.isChecked(), true);
+  assert.equal(igd.entries.size, 1);
+  const [icePort] = igd.entries.keys();
+  assert.ok(icePort >= 40000 && icePort <= 60000 && icePort !== port);
+  const stateFile = join(dataDir, "secrets", "phone.json");
+  assert.equal(JSON.parse(readFileSync(stateFile, "utf8")).icePort, icePort);
+  await phoneSettings.getByText(/Windows에서 이 네트워크가 공용/).waitFor();
+  await router.click();
+  await phoneSettings.getByText("공유기 자동 연결: 꺼짐").waitFor();
+  assert.equal(await router.isChecked(), false);
+  assert.equal(JSON.parse(readFileSync(stateFile, "utf8")).autoMap, false);
+  assert.equal(igd.entries.size, 0);
+  igd.setExternal("100.70.1.2");
+  await router.click();
+  await phoneSettings.getByText("공유기가 다른 공유기 뒤에 있어요(이중 NAT)").waitFor();
+  assert.equal(await router.isChecked(), true);
+  assert.equal(igd.entries.size, 0);
+  await router.click();
+  await phoneSettings.getByText("공유기 자동 연결: 꺼짐").waitFor();
+  igd.setExternal(fixtureExternal);
+  await router.click();
+  await mappedStatus.waitFor();
+  assert.deepEqual([...igd.entries.keys()], [icePort]);
+  pass("Router status shows the mapped UDP port, Windows Public hint and double NAT, and the toggle removes the lease");
   const pairing = phoneSettings.locator(".phone-qr");
   const qr = pairing.locator("img");
   await qr.waitFor();
@@ -279,6 +313,7 @@ try {
   await picture(desktop, "desktop-1280x800-06-test-results");
   const state = await api("status");
   assert.ok(state.attempts.some((a) => a.result === "direct-host" || a.result === "direct-ipv6"));
+  assert.equal(await phone.evaluate(() => window.sawRouterCandidate === true), true);
   assert.ok(state.attempts.some((a) => a.directMs > 0 && a.firstScreenMs === a.directMs));
   assert.ok(!JSON.stringify(state).includes(github.token()));
   pass("Real WebRTC data channel paired on Chromium and recorded the selected ICE candidate types");
@@ -521,16 +556,21 @@ try {
     await ios.close();
   }
   pass("English and Japanese pairing and iPhone guides honor all four simulated safe-area insets");
+  assert.equal(igd.entries.size, 1);
+  core.stdin.end();
+  await until("app exit to delete the router lease", () => igd.entries.size === 0, 6500);
+  pass("App exit deletes the router mapping");
   console.log(`Stage 2 passed ${count} checks`);
 } finally {
   socket?.close();
   await browser?.close().catch(() => {});
-  core.stdin.end();
+  if (!core.stdin.writableEnded) core.stdin.end();
   if (await Promise.race([exited.then(() => false), delay(4000, true, { ref: false })])) {
     core.kill();
     await exited;
   }
   lines.close();
+  await igd.stop();
   await github.stop();
   await new Promise((done) => { fixturePage.closeAllConnections(); fixturePage.close(done); });
   if (resolve(dataDir).startsWith(temp + sep)) rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });

@@ -142,6 +142,7 @@ export function PhoneSettings() {
       </div>}
     </>}
     {wizard}
+    {status?.configured && <RouterSettings router={status.router} pending={pending} run={run} />}
     {status?.verified && <Attempts status={status} pending={pending} onClear={() => void run("clear-attempts")} />}
     {disconnect && <ConfirmDialog open onOpenChange={(open) => { if (!open) setDisconnect(undefined); }}
       title={t("phone.disconnect_title", { name: disconnect.name })} confirm={t("phone.disconnect")}
@@ -149,6 +150,20 @@ export function PhoneSettings() {
       <p>{t("phone.disconnect_explain")}</p>
     </ConfirmDialog>}
   </section>;
+}
+
+function RouterSettings({ router, pending, run }: { router: PhoneStatus["router"]; pending: boolean; run: Action }) {
+  const state = router.enabled ? router.state : "off";
+  return <div className="phone-router">
+    <label className="check">
+      <input type="checkbox" checked={router.enabled} disabled={pending} aria-describedby="phone-router-help"
+        onChange={(event) => void run("router", { enabled: event.target.checked })} />
+      {t("phone.router_toggle")}
+    </label>
+    <p id="phone-router-help">{t("phone.router_explain")}</p>
+    <p role="status">{t(`phone.router_${state}`, { port: router.externalPort ?? "" })}</p>
+    {router.enabled && router.publicNetwork && <p>{t("phone.router_public_network")}</p>}
+  </div>;
 }
 
 function Wizard({ status, pending, run }: { status: PhoneStatus; pending: boolean; run: Action }) {

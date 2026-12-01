@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ParallelConnection, rememberDirect } from "../src/phone/connection.ts";
+import { ParallelConnection, rememberDirect, selectedRemoteCandidate } from "../src/phone/connection.ts";
+
+test("screen reporting reads the remote UDP address from the selected ICE pair", async () => {
+  const stats = new Map([
+    ["transport", { type: "transport", selectedCandidatePairId: "selected" }],
+    ["selected", { type: "candidate-pair", remoteCandidateId: "remote" }],
+    ["remote", { type: "remote-candidate", protocol: "udp", address: "203.0.113.15", port: 52345 }],
+    ["other", { type: "remote-candidate", protocol: "udp", address: "192.168.0.2", port: 51234 }],
+  ]);
+  const pc = { getStats: async () => stats } as unknown as RTCPeerConnection;
+  assert.deepEqual(await selectedRemoteCandidate(pc), { address: "203.0.113.15", port: 52345 });
+  stats.delete("selected");
+  assert.equal(await selectedRemoteCandidate(pc), undefined);
+});
 
 test("slow and direct setup start together, and a late direct snapshot upgrades the same attempt", async () => {
   let now = 0;
