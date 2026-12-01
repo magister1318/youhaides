@@ -13,9 +13,9 @@
 ### 설치
 
 1. [Releases](https://github.com/magister1318/youhaides/releases/latest)에서 `Youhaness-setup-<버전>.exe`를 받아 실행합니다.
-2. 코드 서명을 하지 않아 Windows가 **"Windows의 PC 보호"** 창을 띄울 수 있습니다. **추가 정보**를 누른 뒤 **실행**을 누르세요. 받은 파일이 맞는지는 Releases에 함께 올린 SHA-256 값으로 확인할 수 있습니다.
+2. 코드 서명을 하지 않아 Windows가 **"Windows의 PC 보호"** 창을 띄울 수 있습니다. **추가 정보**를 누른 뒤 **실행**을 누르세요. 받은 파일이 맞는지는 Releases에 함께 올린 `.sha256` 파일로 확인할 수 있습니다.
 
-   ![SmartScreen 경고 넘기기](docs/images/smartscreen-ko.png)
+   ![SmartScreen 경고 넘기기: ① 추가 정보 → ② 실행](docs/images/smartscreen.png)
 3. 처음 안내가 Codex 설치와 ChatGPT 로그인을 확인하고, 첫 프로젝트를 만들도록 도와줍니다.
 
 ### 백업과 다른 PC로 옮기기
@@ -39,9 +39,11 @@ Youhaness is a "project chat + task threads" workspace that runs on **your own C
 ### Install
 
 1. Download `Youhaness-setup-<version>.exe` from [Releases](https://github.com/magister1318/youhaides/releases/latest) and run it.
-2. The installer is not code-signed, so Windows may show **"Windows protected your PC"**. Click **More info**, then **Run anyway**. You can check the file against the SHA-256 published with each release.
+2. The installer is not code-signed, so Windows may show **"Windows protected your PC"**. Click **More info**, then **Run anyway**. You can check the file against the `.sha256` file published with each release.
 
-   ![Getting past SmartScreen](docs/images/smartscreen-en.png)
+   ![Getting past SmartScreen: 1 More info, 2 Run anyway](docs/images/smartscreen.png)
+
+   The window appears in your Windows language. This picture is from Korean Windows: ① is **More info**, ② is **Run anyway**.
 3. The first-run guide checks Codex and your ChatGPT sign-in, then helps you create your first project.
 
 ### Backup and moving to another PC
@@ -65,9 +67,11 @@ The project-and-thread behaviour Youhaness follows is written down in plain word
 ### インストール
 
 1. [Releases](https://github.com/magister1318/youhaides/releases/latest) から `Youhaness-setup-<バージョン>.exe` をダウンロードして実行します。
-2. コード署名をしていないため、**「Windows によって PC が保護されました」** と表示されることがあります。**詳細情報** を押してから **実行** を押してください。ファイルが正しいかは、各リリースに載せている SHA-256 で確認できます。
+2. コード署名をしていないため、**「Windows によって PC が保護されました」** と表示されることがあります。**詳細情報** を押してから **実行** を押してください。ファイルが正しいかは、各リリースに載せている `.sha256` ファイルで確認できます。
 
-   ![SmartScreen の警告を進める](docs/images/smartscreen-ja.png)
+   ![SmartScreen の警告を進める: ① 詳細情報 → ② 実行](docs/images/smartscreen.png)
+
+   画面は Windows の言語で表示されます。この画像は韓国語版 Windows のものです。① が **詳細情報**、② が **実行** です。
 3. 初回ガイドが Codex と ChatGPT へのログインを確認し、最初のプロジェクト作成を手伝います。
 
 ### バックアップと別の PC への移行

@@ -3,6 +3,7 @@ import { createContext, memo, useContext, useRef, useState } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkCjkFriendly from "remark-cjk-friendly";
+import remarkCjkAutolink from "./cjk-autolink.ts";
 import rehypeHighlight from "rehype-highlight";
 import { Check, Copy } from "lucide-react";
 import { RetryImage } from "./RetryImage.tsx";
@@ -82,7 +83,7 @@ export const Markdown = memo(function Markdown({ text, openLink, resolveImage, o
     <div className="md">
       <LinkOpener.Provider value={openLink}>
         <ImageLinks.Provider value={{ resolve: resolveImage, open: openImage }}>
-        <ReactMarkdown remarkPlugins={[remarkGfm, remarkCjkFriendly]} rehypePlugins={[[rehypeHighlight, { detect: false }]]} components={components} urlTransform={keepLocalPaths}>
+        <ReactMarkdown remarkPlugins={[remarkGfm, remarkCjkAutolink, remarkCjkFriendly]} rehypePlugins={[[rehypeHighlight, { detect: false }]]} components={components} urlTransform={keepLocalPaths}>
           {text}
         </ReactMarkdown>
         </ImageLinks.Provider>

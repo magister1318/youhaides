@@ -47,5 +47,6 @@ mkdir -p "$out"
 asset="Youhaness-setup-${version}.exe"
 cp "$exe" "$out/$asset"
 sha=$(sha256sum "$out/$asset" | cut -d' ' -f1)
+printf '%s  %s\n' "$sha" "$asset" > "$out/$asset.sha256"
 printf '{"version":"%s","url":"https://github.com/magister1318/youhaides/releases/download/v%s/%s","sha256":"%s"}\n' "$version" "$version" "$asset" "$sha" > "$out/latest.json"
 echo "Release files: $out"
