@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { useSyncExternalStore } from "react";
 import { Check, Download, X } from "lucide-react";
 import { formatBytes, KEEP_LIMIT, loadFile, probe } from "./fileCache.ts";
@@ -103,9 +104,9 @@ export function percent(d: Pick<DownloadItem, "loaded" | "total">): number | nul
 }
 
 export function progressText(d: DownloadItem): string {
-  if (d.state === "checking") return "준비 중…";
-  if (d.state === "error") return d.error ?? "실패했습니다.";
-  if (d.state === "done") return d.fromCache ? `저장함 · ${formatBytes(d.loaded)} (이 PC에 있던 사본)` : `저장함 · ${formatBytes(d.loaded)}`;
+  if (d.state === "checking") return translate("backup.preparing");
+  if (d.state === "error") return d.error ?? translate("downloads.failed");
+  if (d.state === "done") return d.fromCache ? translate("downloads.saved_cached_on_this_pc", { value: formatBytes(d.loaded) }) : translate("downloads.saved", { value: formatBytes(d.loaded) });
   const p = percent(d);
   return d.total ? `${p}% · ${formatBytes(d.loaded)} / ${formatBytes(d.total)}` : formatBytes(d.loaded);
 }
@@ -128,7 +129,7 @@ export function Downloads() {
               </div>
               <div className="muted small ellipsis">{progressText(d)}</div>
             </div>
-            <button className="icon-btn" onClick={() => cancelDownload(d.url)} aria-label={d.state === "running" || d.state === "checking" ? "내려받기 취소" : "닫기"} title={d.state === "running" || d.state === "checking" ? "취소" : "닫기"}>
+            <button className="icon-btn" onClick={() => cancelDownload(d.url)} aria-label={d.state === "running" || d.state === "checking" ? translate("downloads.cancel_download") : translate("appSettings.close")} title={d.state === "running" || d.state === "checking" ? translate("backup.cancel") : translate("appSettings.close")}>
               <X size={15} />
             </button>
           </div>

@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 export const SHARE_CACHE = "youhaness-shares-v1";
 export const SHARE_PREFIX = "/__youhaness_share__/";
 
@@ -27,7 +28,7 @@ export async function loadShare(id?: string | null): Promise<SharedDraft | null>
   const meta = await response.json() as SharedMeta;
   const files = await Promise.all(meta.files.map(async (file, i) => {
     const stored = await cache.match(`${SHARE_PREFIX}${encodeURIComponent(meta.id)}/${i}`);
-    if (!stored) throw new Error("공유한 파일을 찾을 수 없습니다. 다시 공유해 주세요.");
+    if (!stored) throw new Error(translate("share.shared_files_were_not_found_share_them"));
     return new File([await stored.blob()], file.name, { type: file.type, lastModified: file.lastModified });
   }));
   return { id: meta.id, title: meta.title, text: meta.text, files };

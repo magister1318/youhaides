@@ -1,3 +1,4 @@
+import { t as translate } from "../i18n.ts";
 import { base64Size, checkUploadSizes, thumbnailOf, UPLOAD_CHUNK } from "../files.ts";
 import { uploadName } from "../host.ts";
 import type { Attachment, Thread, Upload } from "../types.ts";
@@ -32,7 +33,7 @@ export function saveUploads(ctx: Context, thread: Thread, uploads: Upload[]): Pr
 }
 
 export async function writeUploads(ctx: Context, thread: Thread, uploads: Upload[]): Promise<Attachment[]> {
-  if (new Set(uploads.flatMap((u) => u.uploadId ? [u.uploadId] : [])).size !== uploads.filter((u) => u.uploadId).length) throw new Error("같은 첨부 파일을 두 번 보낼 수 없습니다.");
+  if (new Set(uploads.flatMap((u) => u.uploadId ? [u.uploadId] : [])).size !== uploads.filter((u) => u.uploadId).length) throw new Error(translate("uploads.the_same_attachment_cant_be_sent_twice"));
   checkUploadSizes(uploads.map((u) => u.uploadId ? ctx.completedUpload(u.uploadId, thread).size : base64Size(u.data)));
   const inline = uploads.filter((u) => !u.uploadId);
   // Thumbnails live in FileStore only; runners need just the originals for Codex.
@@ -64,7 +65,7 @@ export function uploadRunner(ctx: Context, thread: Thread): Runner {
     const alt = ctx.pickRunner(ctx.coordinatorRunnerId(thread));
     if (alt) ctx.moveThread(thread, (runner = alt));
   }
-  if (!runner?.host) throw new OfflineError("켜져 있는 PC가 없어 파일을 보낼 수 없습니다.");
+  if (!runner?.host) throw new OfflineError(translate("uploads.no_pc_is_online_to_receive_the"));
   return runner;
 }
 
@@ -73,7 +74,7 @@ export function uploadRunner(ctx: Context, thread: Thread): Runner {
    * for a thread or project chat. Only one chunk is buffered at a time.
    */
 export async function beginUpload(ctx: Context, to: { threadId: string } | { projectId: string }, name: string, mime: string, size: number, thumb?: Upload["thumb"]): Promise<{ id: string; chunk: number }> {
-  if (!(size > 0)) throw new Error("빈 파일은 보낼 수 없습니다.");
+  if (!(size > 0)) throw new Error(translate("uploads.empty_files_cant_be_sent"));
   checkUploadSizes([size]);
   const thread = ctx.mustThread("threadId" in to ? to.threadId : (ctx.store.project(to.projectId)?.coordinatorThreadId ?? ""));
   // Upload metadata is written immediately; its project must survive the same sleep.
@@ -94,11 +95,11 @@ export function uploadPart(ctx: Context, uploadId: string, offset: number, bytes
 export async function writeUploadPart(ctx: Context, uploadId: string, offset: number, bytes: Uint8Array): Promise<{ received: number; done: boolean }> {
   ctx.store.uploads.expire(Date.now());
   const u = ctx.store.uploads.get(uploadId);
-  if (!u) throw new UploadGoneError("올리던 파일을 찾을 수 없습니다. 처음부터 다시 올립니다.");
-  if (!ctx.store.project(u.projectId)) throw new UploadGoneError("프로젝트가 지워져 업로드를 중단했습니다.");
+  if (!u) throw new UploadGoneError(translate("uploads.the_upload_wasnt_found_starting_over"));
+  if (!ctx.store.project(u.projectId)) throw new UploadGoneError(translate("uploads.the_project_was_deleted_and_the_upload"));
   if (ctx.uploadsBusy.has(uploadId) || offset !== u.received || u.attachment) return { received: u.received, done: !!u.attachment };
   const end = offset + bytes.length;
-  if (!Number.isSafeInteger(offset) || offset < 0 || !bytes.length || bytes.length > UPLOAD_CHUNK || end > u.size || (bytes.length !== UPLOAD_CHUNK && end !== u.size)) throw new Error("파일 조각의 크기가 맞지 않습니다.");
+  if (!Number.isSafeInteger(offset) || offset < 0 || !bytes.length || bytes.length > UPLOAD_CHUNK || end > u.size || (bytes.length !== UPLOAD_CHUNK && end !== u.size)) throw new Error(translate("uploads.the_upload_chunk_size_is_incorrect"));
   ctx.uploadsBusy.add(uploadId);
   try {
     const last = end === u.size;
@@ -106,7 +107,7 @@ export async function writeUploadPart(ctx: Context, uploadId: string, offset: nu
     const path = await host.writeUpload(u.projectId, u.file, offset, toBase64(bytes), last);
     if (!ctx.store.project(u.projectId)) {
       ctx.store.uploads.delete(uploadId);
-      throw new UploadGoneError("프로젝트가 지워져 업로드를 중단했습니다.");
+      throw new UploadGoneError(translate("uploads.the_project_was_deleted_and_the_upload"));
     }
     u.received = end;
     u.at = Date.now();
@@ -131,7 +132,7 @@ export function takeUpload(ctx: Context, uploadId: string, thread: Thread): Atta
 export function completedUpload(ctx: Context, uploadId: string, thread: Thread) {
   ctx.store.uploads.expire(Date.now());
   const u = ctx.store.uploads.get(uploadId);
-  if (!u?.attachment || u.projectId !== thread.projectId) throw new UploadGoneError("파일을 끝까지 올리지 못했습니다. 다시 보내 주세요.");
+  if (!u?.attachment || u.projectId !== thread.projectId) throw new UploadGoneError(translate("uploads.the_file_upload_didnt_finish_send_it"));
   return u;
 }
 

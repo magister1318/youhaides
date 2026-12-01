@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n.ts";
 import type { McpServerStatus } from "./codex/protocol.ts";
 import type { McpServer, McpServerView, McpStatus } from "./types.ts";
 
@@ -7,11 +8,11 @@ const NAME = /^[A-Za-z0-9_-]{1,40}$/;
 /** Checks a server the person entered and returns it cleaned up. */
 export function checkMcpServer(s: McpServer): McpServer {
   const name = s.name?.trim() ?? "";
-  if (!NAME.test(name)) throw new Error("MCP 서버 이름은 영문, 숫자, -, _ 로 40자까지 적어 주세요.");
+  if (!NAME.test(name)) throw new Error(translate("mcp.use_up_to_40_letters_numbers_hyphens"));
   const url = s.url?.trim();
   const command = s.command?.trim();
-  if (!!url === !!command) throw new Error("MCP 서버는 URL이나 실행 명령 중 하나를 적어 주세요.");
-  if (url && !/^https?:\/\/\S+$/.test(url)) throw new Error("MCP 서버 URL은 https://로 시작해야 합니다.");
+  if (!!url === !!command) throw new Error(translate("mcp.enter_either_a_url_or_a_command"));
+  if (url && !/^https?:\/\/\S+$/.test(url)) throw new Error(translate("mcp.the_mcp_server_url_must_start_with"));
   if (url) return { name, url, ...(s.bearerToken?.trim() ? { bearerToken: s.bearerToken.trim() } : {}) };
   const env = Object.fromEntries(Object.entries(s.env ?? {}).filter(([k]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k)));
   return { name, command, args: (s.args ?? []).filter(Boolean), ...(Object.keys(env).length ? { env } : {}) };

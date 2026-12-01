@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 import JSZip from "jszip";
 import { DOMParser } from "@xmldom/xmldom";
-import { officeHtml, officeKind, UNSUPPORTED_SHEET } from "../src/office.ts";
+import { officeHtml, officeKind, unsupportedSheet } from "../src/office.ts";
 import { readSpreadsheet } from "../src/spreadsheet.ts";
 
 // The production parser is the browser's DOMParser. Use the XML parser already pulled
@@ -62,7 +62,7 @@ test("legacy XLS and ODS offer a short Korean download message; XLSX/XLSM remain
   assert.equal(officeKind("ods"), "unsupported-sheet");
   assert.equal(officeKind("xlsx"), "xlsx");
   assert.equal(officeKind("xlsm"), "xlsx");
-  await assert.rejects(() => officeHtml("unsupported-sheet", new ArrayBuffer(0)), { message: UNSUPPORTED_SHEET });
+  await assert.rejects(() => officeHtml("unsupported-sheet", new ArrayBuffer(0)), { message: unsupportedSheet() });
 });
 
 test("DOCX browser conversion still renders a generated Word paragraph", async () => {

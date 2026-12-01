@@ -1,0 +1,61 @@
+/* Public-release polish: rules for classes that lost their styles when the hub UI was removed,
+   and small layout fixes found by screenshot review (PC and phone, light and dark). */
+
+/* Korean and Japanese wrap between words, not inside them ("진행합니/다"). */
+:lang(ko) body, :lang(ja) body { word-break: keep-all; overflow-wrap: anywhere; }
+
+/* Sidebar: this PC + the signed-in ChatGPT account on one tidy block. */
+.account { gap: 6px; padding: 10px 8px 4px; }
+.runner-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.account-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.account-row .account-text { flex: 1; min-width: 0; line-height: 1.35; }
+.account-row .account-text .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account > .link.small { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.account > .link.small:hover { color: var(--text); }
+
+/* Settings: section titles read as titles, buttons keep their own width, check rows are compact. */
+.dialog .settings-section { gap: 10px; padding-top: 16px; margin: 0 0 4px; border-top: 1px solid var(--border); }
+.dialog .settings-section:first-of-type { border-top: 0; padding-top: 0; }
+.settings-section > .field-label:first-child { font-size: 14px; font-weight: 700; color: var(--text); }
+.settings-section > .btn { align-self: flex-start; }
+.settings-section > label.check { min-height: 32px; }
+@media (pointer: coarse) { .settings-section > label.check { min-height: 40px; } }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* Dialog close buttons: a focus ring that hugs the button instead of a large box. */
+.dialog .icon-btn:focus-visible { outline-offset: 0; border-radius: var(--radius-sm); }
+
+/* Share sheet (from the phone share target). */
+.dialog.share-sheet { width: min(440px, calc(100vw - 24px)); }
+
+/* Things waiting for the person: keep the chat visible under them. */
+.inbox { max-height: 40%; }
+.inbox-list { padding-top: 4px; max-height: none; min-height: 0; }
+
+/* First-run guide */
+.onboarding-note { display: flex; align-items: flex-start; gap: 8px; }
+.onboarding-note > svg { flex: none; margin-top: 2px; color: var(--accent); }
+.onboarding-checks { display: grid; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.onboarding-check { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; }
+.onboarding-check + .onboarding-check { border-top: 1px solid var(--border); }
+.onboarding-check-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.onboarding-check-body .account { padding: 0; margin: 0; border: 0; gap: 6px; }
+.onboarding-check-body .account-row .account-text { font-size: 13px; }
+.onboarding-check > .btn { flex: none; }
+.check-icon { flex: none; margin-top: 1px; }
+.check-icon.ok { color: var(--done, #16a34a); }
+.check-icon.bad { color: var(--warn); }
+.check-icon.wait { color: var(--muted); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.onboarding-actions { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); align-items: center; }
+.onboarding-actions > .link { color: var(--muted); }
+.onboarding-actions > .link:hover { color: var(--text); }
+.onboarding-content .field label { font-size: 13px; font-weight: 600; }
+/* Headings focused by code (step changes) should not show a keyboard focus box. */
+h2[tabindex="-1"]:focus, h2[tabindex="-1"]:focus-visible { outline: none; }
+.dialog .settings-section > label.check, .dialog .settings-section > label:has(> input[type="checkbox"]) { min-height: 30px; }
+@media (pointer: coarse) { .dialog .settings-section > label.check, .dialog .settings-section > label:has(> input[type="checkbox"]) { min-height: 40px; } }
+/* Touch screens have no hover: show pin and delete only on the open project, not on every row. */
+@media (pointer: coarse) {
+  .project-item:not(.active) .hover-btn { visibility: hidden; }
+}

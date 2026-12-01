@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { ChevronRight, Pin, X } from "lucide-react";
 import { useState } from "react";
 import type { Thread } from "../../../packages/core/src/types.ts";
@@ -23,7 +24,7 @@ export function ThreadList({ replies, workers, archived, onSelect, onClose, send
         <div className="lt-top">
           <StateDot state={t.state} />
           {t.pinnedAt && <Pin size={12} />}<span className="lt-title">{t.title}</span>
-          {unread && <span className="unread-dot" title="읽지 않은 답장" />}
+          {unread && <span className="unread-dot" title={translate("threadList.unread_reply")} />}
           <span className="muted small"><Ago ts={t.updatedAt} /></span>
         </div>
         <div className="lt-sub">
@@ -36,25 +37,25 @@ export function ThreadList({ replies, workers, archived, onSelect, onClose, send
   return (
     <aside className="pane">
       <header className="pane-head">
-        <h2>스레드</h2>
-        <span className="muted small">{workers.length}개</span>
+        <h2>{translate("threadList.title")}</h2>
+        <span className="muted small">{translate("threadList.count", { count: workers.length })}</span>
         <div className="spacer" />
-        <IconButton label="오른쪽 창 닫기" shortcut="Ctrl J" onClick={onClose}><X size={16} /></IconButton>
+        <IconButton label={translate("appHeader.close_right_pane")} shortcut="Ctrl J" onClick={onClose}><X size={16} /></IconButton>
       </header>
       <div className="pane-body">
-        {workers.length === 0 && <div className="muted small pad">아직 스레드가 없습니다. 프로젝트 채팅에서 일을 맡기면 여기에 생깁니다.</div>}
-        {pinned.length > 0 && <div className="side-label">고정</div>}
+        {workers.length === 0 && <div className="muted small pad">{translate("threadList.no_threads_yet_assign_a_task_in")}</div>}
+        {pinned.length > 0 && <div className="side-label">{translate("threadContext.pin")}</div>}
         {pinned.map(row)}
-        {active.length > 0 && <div className="side-label">진행 중</div>}
+        {active.length > 0 && <div className="side-label">{translate("conversation.in_progress")}</div>}
         {active.map(row)}
-        {review.length > 0 && <div className="side-label">검토 대기</div>}
+        {review.length > 0 && <div className="side-label">{translate("threadList.in_review")}</div>}
         {review.map(row)}
-        {done.length > 0 && <div className="side-label">완료</div>}
+        {done.length > 0 && <div className="side-label">{translate("conversation.done")}</div>}
         {done.map(row)}
         {archived.length > 0 && (
           <>
             <button className={`side-label toggle ${showArchived ? "open" : ""}`} onClick={() => setShowArchived(!showArchived)}>
-              <ChevronRight size={12} /> 보관함 {archived.length}
+              <ChevronRight size={12} />{translate("threadList.archive")}{" "}{archived.length}
             </button>
             {showArchived && archived.map(row)}
           </>

@@ -1,7 +1,9 @@
+import { t as translate } from "./i18n/index.ts";
 import { createContext, memo, useContext, useRef, useState } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkCjkFriendly from "remark-cjk-friendly";
+import remarkCjkAutolink from "./cjk-autolink.ts";
 import rehypeHighlight from "rehype-highlight";
 import { Check, Copy } from "lucide-react";
 import { RetryImage } from "./RetryImage.tsx";
@@ -19,8 +21,8 @@ function CodeBlock({ children, ...props }: React.HTMLAttributes<HTMLPreElement>)
     <div className="codeblock">
       <div className="codeblock-bar">
         <span>{lang ?? "code"}</span>
-        <button onClick={copy} aria-label="복사">
-          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "복사됨" : "복사"}
+        <button onClick={copy} aria-label={translate("conversation.copy")}>
+          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? translate("markdown.copied") : translate("conversation.copy")}
         </button>
       </div>
       <pre ref={ref} {...props}>{children}</pre>
@@ -66,7 +68,7 @@ const components: Components = {
     const links = useContext(ImageLinks);
     const src = props.src ?? "";
     const image = <RetryImage {...props} src={links.resolve?.(src) ?? src} loading="lazy" />;
-    return links.open ? <button className="md-image" aria-label={`${props.alt || "이미지"} 열기`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); links.open?.(src); }}>{image}</button> : image;
+    return links.open ? <button className="md-image" aria-label={translate("markdown.open", { value: props.alt || translate("outputs.image") })} onClick={(e) => { e.preventDefault(); e.stopPropagation(); links.open?.(src); }}>{image}</button> : image;
   },
   table: ({ node: _n, ...props }) => (
     <div className="table-wrap">
@@ -81,7 +83,7 @@ export const Markdown = memo(function Markdown({ text, openLink, resolveImage, o
     <div className="md">
       <LinkOpener.Provider value={openLink}>
         <ImageLinks.Provider value={{ resolve: resolveImage, open: openImage }}>
-        <ReactMarkdown remarkPlugins={[remarkGfm, remarkCjkFriendly]} rehypePlugins={[[rehypeHighlight, { detect: false }]]} components={components} urlTransform={keepLocalPaths}>
+        <ReactMarkdown remarkPlugins={[remarkGfm, remarkCjkAutolink, remarkCjkFriendly]} rehypePlugins={[[rehypeHighlight, { detect: false }]]} components={components} urlTransform={keepLocalPaths}>
           {text}
         </ReactMarkdown>
         </ImageLinks.Provider>

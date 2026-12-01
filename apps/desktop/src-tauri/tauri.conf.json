@@ -1,7 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Youhaness",
-  "version": "0.1.0",
+  "mainBinaryName": "Youhaness",
+  "version": "0.2.0",
   "identifier": "com.youhalabs.youhaness",
   "build": {
     "frontendDist": "../ui"
@@ -47,8 +48,19 @@
         "installMode": "currentUser",
         "languages": [
           "Korean",
-          "English"
-        ]
+          "English",
+          "Japanese"
+        ],
+        "displayLanguageSelector": false,
+        "template": "installer/installer.nsi",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
+        "customLanguageFiles": {
+          "Korean": "installer/Korean.nsh",
+          "English": "installer/English.nsh",
+          "Japanese": "installer/Japanese.nsh"
+        }
       }
     }
   }

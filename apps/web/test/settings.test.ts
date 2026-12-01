@@ -22,6 +22,6 @@ test("settings navigation tolerates an unavailable section", () => {
 test("backup exposes a focusable settings destination without opening the export dialog", () => {
   const html = renderToStaticMarkup(createElement(BackupSection));
   assert.match(html, /<section id="backup" tabindex="-1"/);
-  assert.match(html, /백업은 이후 버전에 제공될 예정입니다/);
+  assert.match(html, /파일로 저장/);
   assert.doesNotMatch(html, /role="dialog"/);
 });

@@ -1,3 +1,5 @@
+import { setLocale, t as translate } from "./i18n.ts";
+import { defaultPreferences, isLanguage, type AppPreferences, type Locale, type NotificationKind } from "./preferences.ts";
 import { EventEmitter } from "node:events";
 import type { CodexClient } from "./codex/client.ts";
 import type { RateLimitSnapshot } from "./codex/protocol.ts";
@@ -12,7 +14,7 @@ import * as integrations from './orchestrator/integrations.ts';
 import * as notifications from './orchestrator/notifications.ts';
 import * as recovery from './orchestrator/recovery.ts';
 import * as runners from './orchestrator/runners.ts';
-import { id, OrchestratorOptions, PendingApproval, Runner, SCHEDULE_MS } from './orchestrator/shared.ts';
+import { id, LOCAL_RUNNER, OrchestratorOptions, PendingApproval, Runner, SCHEDULE_MS } from './orchestrator/shared.ts';
 import * as stateModule from './orchestrator/state.ts';
 import * as threads from './orchestrator/threads.ts';
 import * as tools from './orchestrator/tools.ts';
@@ -295,7 +297,7 @@ export class Orchestrator extends EventEmitter {
     
     // The local app runs Codex itself, so its turns end with it. Say so and offer to pick the work
     // up again. A surviving Codex process can reconcile its turns on reconnect.
-    if (!opts.preserveRunningTurns) this.markInterrupted(() => true, "앱이 다시 시작되어 진행 중이던 작업이 멈췄습니다.");
+    if (!opts.preserveRunningTurns) this.markInterrupted(() => true, translate("orchestrator.the_app_restarted_and_interrupted_the_work"));
     for (const t of this.store.threads) if (t.activeTurnId) {
       const open = this.store.messagesOf(t.id).filter((m) => ["command", "tool"].includes(m.activity?.kind ?? "") && ["running", "inProgress"].includes(m.activity?.status ?? "")).map((m) => m.id.replace(/^msg_/, ""));
       if (open.length) this.turnActivity.set(t.id, { turnId: t.activeTurnId, at: Date.now(), open: new Set(open) });
@@ -342,7 +344,69 @@ export class Orchestrator extends EventEmitter {
   private backgroundFor(threadId: string): boolean { return threads.backgroundFor(this.context, threadId); }
   cancelThreadMove(threadId: string): void { return threads.cancelThreadMove(this.context, threadId); }
   private applyThreadMove(t: Thread): void { return threads.applyThreadMove(this.context, t); }
-  snapshot(): Snapshot { return stateModule.snapshot(this.context); }
+  private systemLanguage: Locale = "ko";
+
+  get preferences(): AppPreferences {
+    const language = this.settings.get("language");
+    return {
+      language: isLanguage(language) ? language : defaultPreferences.language,
+      onboardingDone: this.settings.get("onboardingDone") ?? false,
+      notifications: { ...defaultPreferences.notifications, ...this.settings.get<AppPreferences["notifications"]>("notifications") },
+    };
+  }
+
+  setSystemLanguage(system: Locale): void {
+    if (system !== "ko" && system !== "en" && system !== "ja") return;
+    this.systemLanguage = system;
+    this.applyLanguage();
+  }
+
+  setLanguage(language: unknown, system: Locale): void {
+    if (!isLanguage(language)) return;
+    this.settings.set("language", language);
+    this.setSystemLanguage(system);
+    this.emitUi({ type: "preferences", preferences: this.preferences });
+  }
+
+  private applyLanguage(): void {
+    const language = this.preferences.language;
+    const locale = language === "system" ? this.systemLanguage : language;
+    setLocale(locale);
+    this.emit("locale", locale);
+    const local = this.runners.get(LOCAL_RUNNER);
+    if (local && local.info.name !== translate("local.this_pc")) {
+      local.info.name = translate("local.this_pc");
+      this.emitUi({ type: "runner", runner: local.info });
+    }
+  }
+
+  finishOnboarding(): void {
+    this.settings.set("onboardingDone", true);
+    this.emitUi({ type: "preferences", preferences: this.preferences });
+  }
+
+  setNotifications(kind: NotificationKind, enabled: boolean): void {
+    if (!Object.hasOwn(defaultPreferences.notifications, kind) || typeof enabled !== "boolean") return;
+    this.settings.set("notifications", { ...this.preferences.notifications, [kind]: enabled });
+    this.emitUi({ type: "preferences", preferences: this.preferences });
+  }
+
+  get backupSettings(): Settings { return this.settings; }
+
+  publishRestore(): void {
+    this.applyLanguage();
+    this.emitUi({ type: "snapshot", snapshot: this.snapshot() });
+  }
+
+  codexStatus?: import("./types.ts").CodexStatus;
+  checkCodex?: () => Promise<void>;
+
+  setCodexStatus(status: import("./types.ts").CodexStatus): void {
+    this.codexStatus = status;
+    this.emitUi({ type: "codexStatus", status });
+  }
+
+  snapshot(): Snapshot { return { ...stateModule.snapshot(this.context), preferences: this.preferences, codexStatus: this.codexStatus }; }
   history(threadId: string, beforeId?: string, limit: number | undefined = undefined): { messages: Message[]; hasMore: boolean } { return stateModule.history(this.context, threadId, beforeId, limit); }
   fileHistory(threadId: string, beforeId?: string, limit: number | undefined = undefined) { return stateModule.fileHistory(this.context, threadId, beforeId, limit); }
   savePrompt(input: { id?: string; title: string; body: string; projectId?: string }): void { return stateModule.savePrompt(this.context, input); }
@@ -441,7 +505,7 @@ export class Orchestrator extends EventEmitter {
     title: string,
     task: string,
     parent: Thread,
-    opts: { from: "user" | "coordinator"; via?: Thread; code?: boolean; model?: string | null; effort?: string | null; images?: string[]; attachments?: Attachment[]; userText?: string },
+    opts: { from: "user" | "coordinator"; via?: Thread; code?: boolean; routineRun?: boolean; model?: string | null; effort?: string | null; images?: string[]; attachments?: Attachment[]; userText?: string },
   ): Promise<Thread> { return threads.spawnWorker(this.context, project, title, task, parent, opts); }
   private outputsOf(thread: Thread, text: string, attached: string[]): Promise<{ outputs: OutputFile[]; outside: string[] }> { return filesModule.outputsOf(this.context, thread, text, attached); }
   private attachTurnOutputs(thread: Thread): Promise<void> { return filesModule.attachTurnOutputs(this.context, thread); }

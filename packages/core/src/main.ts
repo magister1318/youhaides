@@ -1,3 +1,6 @@
+import { Backups } from "./backup/service.ts";
+import { randomBytes } from "node:crypto";
+import { getLocale, t } from "./i18n.ts";
 import { once } from "node:events";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -5,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { CodexAppServer } from "./codex/appServer.ts";
 import { CodexUpdater, compareVersions } from "./codexUpdate.ts";
 import { forwardDesktopEvents } from "./desktop-events.ts";
+import { LOCAL_RUNNER } from "./orchestrator.ts";
 import { createLocalOrchestrator } from "./local.ts";
 import { startUiServer } from "./server.ts";
 import { TESTED_CODEX_VERSION } from "./types.ts";
@@ -13,6 +17,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = resolve(process.env.YOUHANESS_DATA_DIR ?? join(homedir(), ".youhaness"));
 const port = Number(process.env.YOUHANESS_PORT ?? 4517);
 const desktop = process.argv.includes("--desktop");
+const throughVite = process.argv.includes("--vite");
+const suppliedToken = process.env.YOUHANESS_TOKEN;
+delete process.env.YOUHANESS_TOKEN; // The launch token must never reach Codex or its tools.
+if (desktop && !suppliedToken) throw new Error("Missing desktop access token");
+const token = suppliedToken ?? randomBytes(32).toString("base64url");
 const bundled = import.meta.url.endsWith("/core.mjs");
 const mock = !bundled && (process.argv.includes("--mock") || process.env.YOUHANESS_CODEX_MOCK === "1");
 const override = process.env.YOUHANESS_CODEX_BIN;
@@ -49,31 +58,57 @@ async function startCodex(): Promise<CodexAppServer> {
     try {
       return await launch([installed.bin, "app-server"]);
     } catch {
-      console.error(`Codex ${installed.version}을(를) 시작하지 못했습니다.`);
+      console.error(t("core.codex_start_failed", { version: installed.version }));
     }
   }
   try {
     return await launch(["codex", "app-server"]);
   } catch {
-    console.log(`Codex ${TESTED_CODEX_VERSION}을(를) 설치합니다.`);
+    console.log(t("core.codex_installing", { version: TESTED_CODEX_VERSION }));
+    orch.setCodexStatus({ state: "installing", version: TESTED_CODEX_VERSION });
     const pinned = await updater.install(TESTED_CODEX_VERSION);
     return launch([pinned.bin, "app-server"]);
   }
 }
 
-const codex = await startCodex();
-codex.on("exit", ({ code }: { code: number | null }) => {
-  console.error(`codex app-server exited (${code})`);
-  process.exit(1);
-});
-const { orch, host } = await createLocalOrchestrator(codex, { dataDir, model: process.env.YOUHANESS_MODEL });
-if (!mock && codex.version && compareVersions(codex.version, TESTED_CODEX_VERSION) < 0) {
-  console.warn(`Codex ${codex.version} is installed; Youhaness was tested with ${TESTED_CODEX_VERSION}.`);
+const { orch, host } = await createLocalOrchestrator(null, { dataDir, model: process.env.YOUHANESS_MODEL });
+let codex: CodexAppServer | undefined;
+let starting: Promise<void> | undefined;
+orch.setCodexStatus({ state: "starting" });
+
+function ensureCodex(): Promise<void> {
+  if (starting) return starting;
+  starting = (async () => {
+    try {
+      if (codex) {
+        await orch.refreshAccount(LOCAL_RUNNER);
+        if (host.codexUpdate) await host.codexUpdate();
+        return;
+      }
+      orch.setCodexStatus({ state: "starting" });
+      codex = await startCodex();
+      codex.on("exit", ({ code }: { code: number | null }) => {
+        console.error(`codex app-server exited (${code})`);
+        process.exit(1);
+      });
+      await orch.connectRunner(LOCAL_RUNNER, { codex, host, fresh: true, name: t("local.this_pc"), appVersion: process.env.YOUHANESS_APP_VERSION });
+      orch.setCodexStatus({ state: "ready", version: codex.version ?? undefined });
+      if (managed) manageUpdates(codex);
+    } catch (error) {
+      if (!codex) orch.setCodexStatus({ state: "failed" });
+      console.error("Could not initialize or refresh Codex:", error instanceof Error ? error.message : String(error));
+      throw new Error(t("core.check_codex_failed"));
+    } finally {
+      starting = undefined;
+    }
+  })();
+  return starting;
 }
+orch.checkCodex = ensureCodex;
 
 const stop = () => {
   orch.store.flush();
-  codex.stop();
+  codex?.stop();
   process.exit(0);
 };
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, stop);
@@ -84,20 +119,21 @@ if (desktop) {
 }
 setInterval(() => orch.refreshUsage().catch(() => {}), 5 * 60_000).unref();
 
-if (managed) {
+function manageUpdates(codex: CodexAppServer): void {
   updater.cleanup(runningBin);
   let lastActivity = Date.now();
   codex.on("notification", ({ method }: { method: string }) => {
     if (method.startsWith("turn/") || method.startsWith("item/")) lastActivity = Date.now();
   });
   let pendingSwitch: NodeJS.Timeout | undefined;
-  const reportUpdateError = (error: unknown) => console.error("Codex 업데이트 실패:", error);
+  const reportUpdateError = (error: unknown) => console.error(t("core.check_codex_failed"), error);
   const check = async () => {
     const latest = await updater.latestVersion();
+    orch.setCodexStatus({ state: "ready", version: codex.version ?? undefined, latest });
     if (!codex.version || compareVersions(latest, codex.version) > 0) {
       void updater.update(codex.version, latest).then((installed) => {
         if (!installed || pendingSwitch || (codex.version && compareVersions(installed.version, codex.version) <= 0)) return;
-        console.log(`Codex ${installed.version} 설치 완료. 작업이 끝나면 적용합니다.`);
+        console.log(t("core.codex_applies_when_idle", { version: installed.version }));
         pendingSwitch = setInterval(() => {
           if (Date.now() - lastActivity < 60_000) return;
           const { threads, approvals } = orch.snapshot();
@@ -114,7 +150,8 @@ if (managed) {
   setInterval(quietCheck, 6 * 3600_000).unref();
 }
 
-const server = startUiServer(orch, { port, host, staticDir: bundled ? join(here, "web") : join(here, "../../../apps/web/dist") });
+const backup = new Backups(orch, host, !mock);
+const server = startUiServer(orch, { port, host, token, backup, staticDir: bundled ? join(here, "web") : join(here, "../../../apps/web/dist") });
 try {
   await once(server, "listening");
 } catch (error) {
@@ -124,8 +161,15 @@ try {
 }
 const address = server.address();
 if (!address || typeof address === "string") throw new Error("Local server did not bind a port");
-console.log(`Youhaness core on http://127.0.0.1:${address.port}${mock ? " (mock Codex)" : ""}`);
 if (desktop) {
+  const announceLocale = (locale: string) => console.log(`@@youhaness-locale ${locale}`);
+  orch.on("locale", announceLocale);
+  announceLocale(getLocale());
   console.log(`@@youhaness-ready ${address.port}`);
-  forwardDesktopEvents(orch);
+} else if (!suppliedToken) {
+  console.log(`http://127.0.0.1:${throughVite ? 5173 : address.port}/?token=${token}`);
 }
+
+forwardDesktopEvents(orch, desktop ? console.log : undefined);
+backup.startSchedule();
+void ensureCodex().catch(() => {});

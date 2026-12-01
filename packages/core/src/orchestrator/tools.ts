@@ -1,3 +1,4 @@
+import { t as translate } from "../i18n.ts";
 import { type DynamicToolCallParams, type DynamicToolCallResponse } from "../codex/protocol.ts";
 import { wrapMessage } from "../prompts.ts";
 import type { Author, Decision, ThreadState } from "../types.ts";
@@ -93,8 +94,8 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
         const code = args.kind ? args.kind !== "research" : isCloud(project) ? !!thread.code : !!thread.worktree;
         const task = [
           String(args.task),
-          `스레드 "${thread.title}"에서 이어지는 작업입니다. 그 대화는 read_thread ${thread.id}로 볼 수 있습니다.`,
-          request ? `그 스레드에서 받은 요청:\n> ${request.text.split("\n").join("\n> ")}` : "",
+          translate("tools.continuing_work_from_thread_use_read_thread", { title: thread.title, id: thread.id }),
+          request ? translate("tools.request_from_that_thread", { value: request.text.split("\n").join("\n> ") }) : "",
         ].filter(Boolean).join("\n\n");
         const t = await ctx.spawnWorker(project, String(args.title), task, coord, {
           from: "coordinator",

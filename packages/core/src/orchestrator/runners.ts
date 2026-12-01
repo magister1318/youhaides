@@ -1,3 +1,4 @@
+import { t as translate } from "../i18n.ts";
 import type { CodexClient } from "../codex/client.ts";
 import type { IncomingNotification, IncomingRequest } from "../codex/rpc.ts";
 import { type Host } from "../host.ts";
@@ -66,7 +67,7 @@ export function addRunner(ctx: Context, runnerId: string, name: string): RunnerI
 }
 
 export function removeRunner(ctx: Context, runnerId: string): void {
-  if (ctx.store.projects.some((p) => ctx.runnerIdOf(p) === runnerId)) throw new Error("이 PC를 쓰는 프로젝트가 있어 지울 수 없습니다.");
+  if (ctx.store.projects.some((p) => ctx.runnerIdOf(p) === runnerId)) throw new Error(translate("runners.a_project_still_uses_this_pc_it"));
   ctx.disconnectRunner(runnerId);
   ctx.runners.delete(runnerId);
   ctx.emitUi({ type: "runnerRemoved", id: runnerId });
@@ -117,14 +118,14 @@ export async function connectNow(ctx: Context, runnerId: string, link: { codex: 
     voided = true;
     const thread = ctx.store.thread(a.threadId);
     if (thread) {
-      ctx.addMessage(a.threadId, "system", "PC의 Codex가 다시 시작되어 이전 승인 요청이 무효가 되었습니다.");
+      ctx.addMessage(a.threadId, "system", translate("runners.codex_restarted_on_the_pc_and_the"));
       if (thread.state === "blocked") ctx.setState(thread, a.stateBefore);
     }
     ctx.emitUi({ type: "approvalResolved", id: aid });
   }
   if (link.fresh) {
     r.loaded.clear();
-    ctx.markInterrupted((t) => ctx.runnerIdOfThread(t) === runnerId, `${r.info.name}의 Codex가 다시 시작되어 진행 중이던 작업이 멈췄습니다.`);
+    ctx.markInterrupted((t) => ctx.runnerIdOfThread(t) === runnerId, translate("runners.codex_restarted_on_interrupting_work_in_progress", { name: r.info.name }));
   } else {
     // Codex kept going while detached from the orchestrator.
     r.ready = ctx.reconcileTurns(r, link.codex).catch(() => {});
@@ -224,7 +225,7 @@ export async function reconcileTurns(ctx: Context, r: Runner, codex: CodexClient
     for (const m of ctx.store.messagesOf(t.id)) if (m.partial) ctx.updateMessage(m, { partial: false });
     if (status === "notLoaded") {
       Object.assign(t, { activeTurnId: null, state: "idle", interrupted: true });
-      ctx.addMessage(t.id, "system", `${r.info.name}에서 이 작업이 이어지지 않았습니다. 이어서 진행을 눌러 다시 시작하세요.`);
+      ctx.addMessage(t.id, "system", translate("runners.this_task_didnt_resume_on_select_resume", { name: r.info.name }));
       ctx.touchThread(t);
     } else {
       t.activeTurnId = null;
@@ -248,7 +249,7 @@ export function runnerIdOf(ctx: Context, project: Project | undefined): string {
 
 export function runner(ctx: Context, runnerId: string | undefined): Runner {
   const r = ctx.runners.get(runnerId ?? ctx.runners.keys().next().value ?? LOCAL_RUNNER);
-  if (!r) throw new OfflineError("연결된 PC가 없습니다.");
+  if (!r) throw new OfflineError(translate("runners.no_pc_is_connected"));
   return r;
 }
 
@@ -259,17 +260,17 @@ export function runnerIdOfThread(ctx: Context, t: Thread): string {
 
 export function runnerOfThread(ctx: Context, t: Thread): Runner {
   const r = ctx.runners.get(ctx.runnerIdOfThread(t));
-  if (!r) throw new OfflineError(isCloud(ctx.store.project(t.projectId)) ? "이 스레드는 아직 PC에서 시작하지 않았습니다." : "이 프로젝트의 PC가 등록되어 있지 않습니다.");
+  if (!r) throw new OfflineError(isCloud(ctx.store.project(t.projectId)) ? translate("runners.this_thread_hasnt_started_on_a_pc") : translate("runners.this_projects_pc_isnt_registered"));
   return r;
 }
 
 export function codexOf(ctx: Context, r: Runner): CodexClient {
-  if (!r.codex) throw new OfflineError(`${r.info.name}이(가) 연결되어 있지 않습니다.`);
+  if (!r.codex) throw new OfflineError(translate("runners.is_disconnected", { name: r.info.name }));
   return r.codex;
 }
 
 export function hostOf(ctx: Context, r: Runner): Host {
-  if (!r.host) throw new OfflineError(`${r.info.name}이(가) 연결되어 있지 않습니다. PC를 켜고 유하네스를 실행하세요.`);
+  if (!r.host) throw new OfflineError(translate("runners.is_disconnected_turn_on_the_pc_and", { name: r.info.name }));
   return r.host;
 }
 
@@ -294,7 +295,7 @@ export function moveThread(ctx: Context, t: Thread, to: Runner): void {
   const from = t.runnerId && ctx.runners.get(t.runnerId);
   if (from && t.codexThreadId) from.loaded.delete(t.codexThreadId);
   Object.assign(t, { runnerId: to.info.id, codexThreadId: null, activeTurnId: null, cwd: "" });
-  if (from && t.kind === "coordinator") ctx.addMessage(t.id, "system", `${from.info.name}이(가) 꺼져 있어 ${to.info.name}에서 이어서 합니다.`);
+  if (from && t.kind === "coordinator") ctx.addMessage(t.id, "system", translate("runners.is_offline_continuing_on", { name: from.info.name, name2: to.info.name }));
   ctx.touchThread(t);
 }
 
@@ -336,13 +337,22 @@ export async function refreshCodexDefaults(ctx: Context, runnerId?: string): Pro
 
 export async function refreshAccount(ctx: Context, runnerId?: string): Promise<AccountState> {
   const r = ctx.runner(runnerId);
-  const res = await ctx.codexOf(r).readAccount();
+  let res: Awaited<ReturnType<ReturnType<Context["codexOf"]>["readAccount"]>>;
+  try {
+    res = await ctx.codexOf(r).readAccount();
+  } catch (error) {
+    // Unknown is still an answer: offer the sign-in rather than "checking" forever.
+    r.info.account = { ...r.info.account, checked: true };
+    ctx.emitUi({ type: "runner", runner: r.info });
+    throw error;
+  }
   const acct = res.account;
   const account = (r.info.account = {
     ...r.info.account,
     loggedIn: acct?.type === "chatgpt",
     email: acct && "email" in acct ? (acct.email ?? null) : null,
     plan: acct && "planType" in acct ? (acct.planType ?? null) : null,
+    checked: true,
   });
   if (account.loggedIn) account.pendingLogin = null;
   ctx.emitUi({ type: "runner", runner: r.info });

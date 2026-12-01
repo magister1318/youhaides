@@ -1,3 +1,5 @@
+import { t as translate } from "./i18n.ts";
+import { systemLocale } from "./preferences.ts";
 import { join } from "node:path";
 import type { CodexClient } from "./codex/client.ts";
 import { LocalHost } from "./host-local.ts";
@@ -10,7 +12,7 @@ import { DiskFiles } from "./files-node.ts";
 
 /** The local app: one PC (this one), data in `dataDir`. */
 export async function createLocalOrchestrator(
-  codex: CodexClient,
+  codex: CodexClient | null,
   opts: { dataDir: string; ephemeral?: boolean; model?: string; stallMs?: number; timers?: boolean },
 ): Promise<{ orch: Orchestrator; host: LocalHost }> {
   const orch = new Orchestrator({
@@ -23,6 +25,7 @@ export async function createLocalOrchestrator(
     settings: opts.ephemeral ? undefined : new FileSettings(join(opts.dataDir, "settings.json")),
   });
   const host = new LocalHost(opts.dataDir);
-  await orch.connectRunner(LOCAL_RUNNER, { codex, host, fresh: true, name: "이 PC", appVersion: process.env.YOUHANESS_APP_VERSION });
+  orch.setSystemLanguage(systemLocale(process.env.YOUHANESS_SYSTEM_LOCALE ?? Intl.DateTimeFormat().resolvedOptions().locale));
+  if (codex) await orch.connectRunner(LOCAL_RUNNER, { codex, host, fresh: true, name: translate("local.this_pc"), appVersion: process.env.YOUHANESS_APP_VERSION });
   return { orch, host };
 }

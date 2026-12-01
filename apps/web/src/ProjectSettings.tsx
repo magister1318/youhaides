@@ -1,3 +1,4 @@
+import { t as translate, effortLabel } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import type { ModelChoice, ModelOption, Project } from "../../../packages/core/src/types.ts";
 import * as Dialog from "./Dialog.tsx";
@@ -13,12 +14,12 @@ function ModelSelect({ label, models, value, onChange }: { label: string; models
     <div className="field-row">
       <span>{label}</span>
       <select value={value?.model ?? ""} onChange={(e) => onChange({ model: e.target.value || null, effort: value?.effort ?? null })}>
-        <option value="">Codex 설정 따르기</option>
+        <option value="">{translate("projectSettings.follow_codex_settings")}</option>
         {models.map((m) => <option key={m.id} value={m.id}>{m.displayName}</option>)}
       </select>
       <select value={value?.effort ?? ""} onChange={(e) => onChange({ model: value?.model ?? null, effort: e.target.value || null })}>
-        <option value="">기본 강도</option>
-        {efforts.map((e) => <option key={e} value={e}>{e}</option>)}
+        <option value="">{translate("projectSettings.default_effort")}</option>
+        {efforts.map((e) => <option key={e} value={e}>{effortLabel(e)}</option>)}
       </select>
     </div>
   );
@@ -53,7 +54,7 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content title="프로젝트 설정" className="dialog wide" aria-describedby={undefined}>
+        <Dialog.Content title={translate("appHeader.project_settings")} className="dialog wide" aria-describedby={undefined}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -61,42 +62,38 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
               onOpenChange(false);
             }}
           >
-            <label>
-              이름
-              <input value={name} onChange={(e) => setName(e.target.value)} />
+            <label>{translate("mcp.name")}{" "}<input value={name} onChange={(e) => setName(e.target.value)} />
             </label>
-            <label>
-              프로젝트 지침
-              <textarea rows={5} value={instructions} placeholder="모든 스레드와 코디네이터가 따를 규칙. 예: 답은 한국어로, main에 직접 push하지 않기" onChange={(e) => setInstructions(e.target.value)} />
-              <span className="muted small">다음 메시지부터 코디네이터와 모든 스레드에 적용됩니다.</span>
+            <label>{translate("projectSettings.project_instructions")}{" "}<textarea rows={5} value={instructions} placeholder={translate("projectSettings.rules_for_all_threads_and_the_coordinator")} onChange={(e) => setInstructions(e.target.value)} />
+              <span className="muted small">{translate("projectSettings.applies_to_the_coordinator_and_all_threads")}</span>
             </label>
             <div className="field">
-              <div className="field-label">기본 모델</div>
-              <ModelSelect label="코디네이터" models={models} value={defaults.coordinator} onChange={(v) => setDefaults({ ...defaults, coordinator: v })} />
-              <ModelSelect label="새 스레드" models={models} value={defaults.thread} onChange={(v) => setDefaults({ ...defaults, thread: v })} />
-              <span className="muted small">스레드에서 직접 고른 모델이 있으면 그것이 우선합니다.</span>
+              <div className="field-label">{translate("composer.default_model")}</div>
+              <ModelSelect label={translate("appDialogs.coordinator")} models={models} value={defaults.coordinator} onChange={(v) => setDefaults({ ...defaults, coordinator: v })} />
+              <ModelSelect label={translate("projectSettings.new_thread")} models={models} value={defaults.thread} onChange={(v) => setDefaults({ ...defaults, thread: v })} />
+              <span className="muted small">{translate("projectSettings.a_model_selected_in_a_thread_takes")}</span>
             </div>
             <div className="field">
-              <div className="field-label">묻지 않고 허용</div>
+              <div className="field-label">{translate("projectSettings.allow_without_asking")}</div>
               {allow.length === 0 ? (
-                <span className="muted small">없습니다. 승인 카드에서 "프로젝트에서 항상 허용"을 고르면 여기에 생깁니다.</span>
+                <span className="muted small">{translate("projectSettings.no_permissions_yet_choose_always_allow_in")}</span>
               ) : (
                 <ul className="allow-list">
                   {allow.map((r) => (
                     <li key={r.key}>
                       <span>{r.label}</span>
-                      <button type="button" className="link small" onClick={() => setAllow(allow.filter((x) => x.key !== r.key))}>지우기</button>
+                      <button type="button" className="link small" onClick={() => setAllow(allow.filter((x) => x.key !== r.key))}>{translate("conversation.remove")}</button>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
             <div className="field">
-              <div className="field-label">이 프로젝트에서 쓰는 MCP 서버</div>
+              <div className="field-label">{translate("projectSettings.mcp_servers_used_by_this_project")}</div>
               {!mcp ? (
-                <span className="muted small">불러오는 중…</span>
+                <span className="muted small">{translate("library.loading")}</span>
               ) : mcp.length === 0 ? (
-                <span className="muted small">유하네스에 추가한 MCP 서버가 없습니다.</span>
+                <span className="muted small">{translate("projectSettings.no_mcp_servers_have_been_added_to")}</span>
               ) : (
                 <div className="mcp-toggles">
                   {mcp.map((n) => (
@@ -105,12 +102,12 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
                       {n}
                     </label>
                   ))}
-                  <span className="muted small">새로 시작하는 스레드부터 적용됩니다. PC에만 있는 서버는 그 PC 설정을 따릅니다.</span>
+                  <span className="muted small">{translate("projectSettings.applies_to_new_threads_pc_only_servers")}</span>
                 </div>
               )}
             </div>
             <div className="field">
-              <div className="field-label">반복 작업</div>
+              <div className="field-label">{translate("projectSettings.routines")}</div>
               <RoutineList
                 routines={routines}
                 onChange={setRoutines}
@@ -121,9 +118,9 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
             <LocationField project={project} location={location} send={send} />
             <div className="dialog-actions">
               <Dialog.Close asChild>
-                <button type="button" className="btn ghost">취소</button>
+                <button type="button" className="btn ghost">{translate("backup.cancel")}</button>
               </Dialog.Close>
-              <button type="submit" className="btn primary">저장</button>
+              <button type="submit" className="btn primary">{translate("mcp.save")}</button>
             </div>
           </form>
         </Dialog.Content>
@@ -134,26 +131,25 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
 
 /** Where the project works: its repository (cloud) or its folder on its PC, which can be changed. */
 function LocationField({ project, location, send }: { project: Project; location: string; send: Send }) {
-  const cloud = !project.repoPath;
+  const cloud = !project.repoPath && !project.folderNeedsReconnect;
   const now = (cloud ? project.repoUrl : project.repoPath) ?? "";
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(now);
   useEffect(() => setValue(now), [now]);
   if (!editing) {
     return (
-      <div className="muted small">
-        위치: <code>{location}</code> <button type="button" className="link small" onClick={() => setEditing(true)}>바꾸기</button>
+      <div className="muted small">{project.folderNeedsReconnect && <p className="warn-text">{translate("backup.folder_reconnect")}</p>}{translate("projectSettings.location")}{" "}<code>{location}</code> <button type="button" className="link small" onClick={() => setEditing(true)}>{translate("projectSettings.change")}</button>
       </div>
     );
   }
   return (
     <div className="field">
-      <div className="field-label">{cloud ? "저장소 주소" : "폴더 경로"}</div>
-      <input value={value} placeholder={cloud ? "https://github.com/… (비우면 저장소 없이)" : "그 PC의 폴더 경로"} onChange={(e) => setValue(e.target.value)} />
-      <span className="muted small">코디네이터는 새 위치에서 다시 시작합니다(대화는 그대로). 이미 있던 스레드는 원래 위치에서 계속합니다.{cloud ? "" : " 클라우드와 PC 폴더 사이를 바꾸려면 새 프로젝트를 만드세요."}</span>
+      <div className="field-label">{cloud ? translate("projectSettings.repository_url") : translate("projectSettings.folder_path")}</div>
+      <input value={value} placeholder={cloud ? translate("projectSettings.https_github_com_leave_blank_for_no") : translate("projectSettings.path_to_the_folder_on_that_pc")} onChange={(e) => setValue(e.target.value)} />
+      <span className="muted small">{translate("projectSettings.the_coordinator_restarts_at_the_new_location")}{cloud ? "" : translate("projectSettings.create_a_new_project_to_switch_between")}</span>
       <div className="row-actions">
-        <button type="button" className="btn ghost sm" onClick={() => (setEditing(false), setValue(now))}>취소</button>
-        <button type="button" className="btn sm" disabled={value.trim() === now || (!cloud && !value.trim())} onClick={() => (send({ type: "moveProject", projectId: project.id, ...(cloud ? { repoUrl: value } : { repoPath: value }) }), setEditing(false))}>위치 바꾸기</button>
+        <button type="button" className="btn ghost sm" onClick={() => (setEditing(false), setValue(now))}>{translate("backup.cancel")}</button>
+        <button type="button" className="btn sm" disabled={value.trim() === now || (!cloud && !value.trim())} onClick={() => (send({ type: "moveProject", projectId: project.id, ...(cloud ? { repoUrl: value } : { repoPath: value }) }), setEditing(false))}>{translate("projectSettings.change_location")}</button>
       </div>
     </div>
   );

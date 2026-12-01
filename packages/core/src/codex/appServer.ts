@@ -1,3 +1,4 @@
+import { t as translate } from "../i18n.ts";
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { CodexClient } from "./client.ts";
@@ -46,7 +47,7 @@ export class CodexAppServer extends CodexClient {
 
     const conn = new JsonRpcConnection(child.stdout!, child.stdin!);
     const init = await conn.request("initialize", {
-      clientInfo: { name: "youhaness", title: "Youhaness", version: this.opts.clientVersion ?? "0.1.0" },
+      clientInfo: { name: "youhaness", title: "Youhaness", version: this.opts.clientVersion ?? "0.2.0" },
       // dynamicTools on thread/start is an experimental field.
       capabilities: { experimentalApi: true, requestAttestation: false },
     });
@@ -57,7 +58,7 @@ export class CodexAppServer extends CodexClient {
 
   override async startTurn(params: TurnStartParams) {
     if (this.opts.chatgptOnly && (await this.readAccount()).account?.type !== "chatgpt") {
-      throw new Error("Codex로 작업하려면 ChatGPT에 로그인해 주세요.");
+      throw new Error(translate("appServer.sign_in_to_chatgpt_to_work_with"));
     }
     return super.startTurn(params);
   }

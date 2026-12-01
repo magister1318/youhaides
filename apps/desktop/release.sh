@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+binary=$(node -p "require('./src-tauri/tauri.conf.json').mainBinaryName")
 # Pinned, maintained Node 22 LTS; SHA-256 from the official release SHASUMS256.txt.
 node_version=$(node -p "require('./node-runtime.json').version")
 node_sha=$(node -p "require('./node-runtime.json').winX64Sha256")
@@ -39,11 +40,13 @@ if [[ "$(uname -s)" == Linux ]]; then
 else
   npx tauri build --target "$target_triple" --bundles nsis
 fi
+test -f "src-tauri/target/$target_triple/release/$binary.exe"
 exe="src-tauri/target/$target_triple/release/bundle/nsis/Youhaness_${version}_x64-setup.exe"
 out="${1:-dist/release}"
 mkdir -p "$out"
 asset="Youhaness-setup-${version}.exe"
 cp "$exe" "$out/$asset"
 sha=$(sha256sum "$out/$asset" | cut -d' ' -f1)
+printf '%s  %s\n' "$sha" "$asset" > "$out/$asset.sha256"
 printf '{"version":"%s","url":"https://github.com/magister1318/youhaides/releases/download/v%s/%s","sha256":"%s"}\n' "$version" "$version" "$asset" "$sha" > "$out/latest.json"
 echo "Release files: $out"

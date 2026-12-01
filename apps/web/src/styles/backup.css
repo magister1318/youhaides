@@ -1,0 +1,11 @@
+.backup-settings { display: grid; gap: 10px; }
+.backup-settings p, .backup-restore p { margin: 0; }
+.backup-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; }
+.backup-fields input { width: 100%; }
+.backup-connection, .backup-summary, .backup-result { display: grid; justify-items: start; gap: 8px; }
+.backup-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.backup-restore .sheet-body { display: grid; gap: 14px; }
+.backup-summary, .backup-result, .backup-device { border: 1px solid var(--border); padding: 10px; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.backup-summary ul { margin: 0; padding-inline-start: 20px; }
+.backup-device { display: grid; gap: 6px; }
+.backup-restore .dialog-actions { flex-wrap: wrap; }

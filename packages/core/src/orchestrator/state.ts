@@ -1,3 +1,4 @@
+import { t as translate } from "../i18n.ts";
 import type { RateLimitSnapshot, RateLimitWindow } from "../codex/protocol.ts";
 import { type DynamicToolCallResponse } from "../codex/protocol.ts";
 import type { Author, Message, ModelChoice, SearchHit, Snapshot, Thread, ThreadState, UiEvent, UsageWindow } from "../types.ts";
@@ -72,12 +73,12 @@ export function fileHistory(ctx: Context, threadId: string, beforeId?: string, l
 }
 
 export function savePrompt(ctx: Context, input: { id?: string; title: string; body: string; projectId?: string }): void {
-  if (typeof input.title !== "string" || !input.title.trim() || input.title.length > 200) throw new Error("제목은 1~200자로 적어 주세요.");
-  if (typeof input.body !== "string" || !input.body.trim() || input.body.length > 20_000) throw new Error("내용은 1~20,000자로 적어 주세요.");
-  if (input.projectId && !ctx.store.project(input.projectId)) throw new Error("프로젝트를 찾을 수 없습니다.");
+  if (typeof input.title !== "string" || !input.title.trim() || input.title.length > 200) throw new Error(translate("state.use_1_200_characters_for_the_title"));
+  if (typeof input.body !== "string" || !input.body.trim() || input.body.length > 20_000) throw new Error(translate("state.use_1_20_000_characters_for_the"));
+  if (input.projectId && !ctx.store.project(input.projectId)) throw new Error(translate("state.project_not_found"));
   const old = input.id ? ctx.store.prompts.find((p) => p.id === input.id) : undefined;
-  if (input.id && !old) throw new Error("저장한 프롬프트를 찾을 수 없습니다.");
-  if (!old && ctx.store.prompts.length >= 200) throw new Error("프롬프트는 200개까지 저장할 수 있습니다.");
+  if (input.id && !old) throw new Error(translate("state.saved_prompt_not_found"));
+  if (!old && ctx.store.prompts.length >= 200) throw new Error(translate("state.you_can_save_up_to_200_prompts"));
   ctx.store.savePrompt({ id: old?.id ?? id("prompt"), title: input.title.trim(), body: input.body, projectId: input.projectId || undefined, order: old?.order ?? Math.max(-1, ...ctx.store.prompts.map((p) => p.order ?? 0)) + 1 });
   ctx.promptsChanged();
 }
@@ -85,7 +86,7 @@ export function savePrompt(ctx: Context, input: { id?: string; title: string; bo
 export function deletePrompt(ctx: Context, promptId: string): void { ctx.store.removePrompt(promptId); ctx.promptsChanged(); }
 
 export function reorderPrompts(ctx: Context, ids: string[]): void {
-  if (!Array.isArray(ids) || ids.length !== ctx.store.prompts.length || new Set(ids).size !== ids.length || ids.some((v) => !ctx.store.prompts.some((p) => p.id === v))) throw new Error("목록이 바뀌었습니다. 다시 정렬해 주세요.");
+  if (!Array.isArray(ids) || ids.length !== ctx.store.prompts.length || new Set(ids).size !== ids.length || ids.some((v) => !ctx.store.prompts.some((p) => p.id === v))) throw new Error(translate("state.the_list_changed_reorder_it_again"));
   ids.forEach((v, order) => { const p = ctx.store.prompts.find((p) => p.id === v)!; if (p.order !== order) ctx.store.savePrompt({ ...p, order }); });
   ctx.promptsChanged();
 }
@@ -163,7 +164,7 @@ export function applyUsage(ctx: Context, runner: Runner, snap: RateLimitSnapshot
 
 export function mustThread(ctx: Context, threadId: string): Thread {
   const t = ctx.store.thread(threadId);
-  if (!t) throw new Error(`스레드를 찾을 수 없습니다 (${threadId}). 지워졌을 수 있습니다.`);
+  if (!t) throw new Error(translate("state.thread_not_found_it_may_have_been", { threadId }));
   return t;
 }
 
@@ -198,7 +199,7 @@ export function noteCompaction(ctx: Context, thread: Thread): void {
   if (thread.context?.compactedAt && now - thread.context.compactedAt < 10_000) return;
   thread.context = { used: 0, window: null, ...thread.context, compactions: (thread.context?.compactions ?? 0) + 1, compactedAt: now };
   ctx.touchThread(thread);
-  if (thread.kind === "worker") ctx.addMessage(thread.id, "system", "대화가 길어져 Codex가 앞부분을 요약했습니다. 오래전에 말한 세부 사항은 다시 알려 주는 것이 좋습니다.");
+  if (thread.kind === "worker") ctx.addMessage(thread.id, "system", translate("state.the_conversation_got_long_so_codex_summarized"));
 }
 
 export function touchThread(ctx: Context, thread: Thread): void {

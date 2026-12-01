@@ -1,5 +1,8 @@
+import { backupRoute } from "./backup/http.ts";
+import type { Backups } from "./backup/service.ts";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server } from "node:http";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { handleCommand } from "./commands.ts";
@@ -11,20 +14,60 @@ import { uploadRoute } from "./uploads-http.ts";
 
 const loopback = /^(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i;
 const localHost = (host: string | undefined) => !!host && loopback.test(host);
-const localOrigin = (origin: string | undefined) => !origin || (/^https?:\/\//.test(origin) && localHost(origin.replace(/^https?:\/\//, "")));
+const localOrigin = (origin: string | undefined, host: string | undefined) => {
+  if (!origin) return true;
+  const source = /^https?:\/\/(.+)$/.exec(origin)?.[1];
+  return localHost(source) && source!.toLowerCase() === host?.toLowerCase();
+};
+const cookieName = "youhaness_session";
+const protectedPath = /^\/(?:api|files|thread-files|shared-files)(?:\/|$)/i;
+const digest = (value: string) => createHash("sha256").update(value).digest();
 
 /**
  * Local UI server: serves the built web app (if any) and a WebSocket at /ws.
  * Binds to 127.0.0.1 only; Youhaness is a single-user local app.
  */
-export function startUiServer(orch: Orchestrator, opts: { port: number; host: LocalHost; staticDir?: string }): Server {
+export function startUiServer(orch: Orchestrator, opts: { port: number; host: LocalHost; token: string; backup?: Backups; staticDir?: string }): Server {
+  if (!/^[\w-]{43}$/.test(opts.token)) throw new Error("Invalid local access token configuration");
+  const expected = digest(opts.token);
+  const matches = (value: string | null | undefined) => !!value && timingSafeEqual(digest(value), expected);
+  const authorized = (req: IncomingMessage) => matches(/^Bearer ([\w-]+)$/i.exec(req.headers.authorization ?? "")?.[1])
+    || (req.headers.cookie ?? "").split(";").some((part) => {
+      const cookie = part.trim();
+      return cookie.startsWith(cookieName + "=") && matches(cookie.slice(cookieName.length + 1));
+    });
   const http = createServer((req, res) => {
-    if (!localHost(req.headers.host) || !localOrigin(req.headers.origin)) {
+    if (!localHost(req.headers.host) || !localOrigin(req.headers.origin, req.headers.host)) {
       res.writeHead(403).end();
       return;
     }
-    if (req.method === "GET" && req.url === "/health") {
+    const [path, query] = (req.url ?? "/").split("?", 2);
+    if (req.method === "GET" && path === "/") {
+      const bootstrap = new URLSearchParams(query).get("token");
+      if (bootstrap !== null) {
+        if (!matches(bootstrap)) {
+          res.writeHead(401, { "cache-control": "no-store", "referrer-policy": "no-referrer" }).end();
+          return;
+        }
+        res.writeHead(303, {
+          "set-cookie": `${cookieName}=${opts.token}; HttpOnly; SameSite=Strict; Path=/`,
+          "location": "/",
+          "cache-control": "no-store",
+          "referrer-policy": "no-referrer",
+        }).end();
+        return;
+      }
+    }
+    if ((protectedPath.test(path!) || req.url === "/health?ready") && !authorized(req)) {
+      res.writeHead(401, { "cache-control": "no-store" }).end();
+      return;
+    }
+    if (req.method === "GET" && (req.url === "/health" || req.url === "/health?ready")) {
       res.writeHead(204, { "cache-control": "no-store" }).end();
+      return;
+    }
+    if (req.url?.startsWith("/api/backup/") && opts.backup) {
+      void backupRoute(opts.backup, orch, req, res);
       return;
     }
     if (req.url?.startsWith("/api/uploads")) {
@@ -56,8 +99,13 @@ export function startUiServer(orch: Orchestrator, opts: { port: number; host: Lo
       let file: string | null = null;
       try {
         if (files) file = opts.host.filePath({ kind: "upload", projectId: files[1]!, file: decodeURIComponent(files[2]!) });
-        const root = tf && orch.threadRoot(tf[1]!);
-        if (root) file = opts.host.filePath({ kind: "thread", root, path: tf![2]!.split("/").map(decodeURIComponent).join("/") });
+        if (tf) {
+          const thread = orch.store.thread(tf[1]!);
+          const root = thread && orch.threadRoot(thread.id);
+          const path = tf[2]!.split("/").map(decodeURIComponent).join("/");
+          if (root) file = opts.host.filePath({ kind: "thread", root, path });
+          if (!file && thread) file = opts.host.filePath({ kind: "thread", root: opts.host.restoredOutputRoot(thread.projectId, thread.id), path });
+        }
         if (sf) file = opts.host.filePath({ kind: "shared", projectId: sf[1]!, path: sf[2]!.split("/").map(decodeURIComponent).join("/") });
       } catch {
         file = null;
@@ -89,6 +137,10 @@ export function startUiServer(orch: Orchestrator, opts: { port: number; host: Lo
       else createReadStream(file, { start, end }).pipe(res);
       return;
     }
+    if (protectedPath.test(path!)) {
+      res.writeHead(404, { "cache-control": "no-store" }).end();
+      return;
+    }
     const dir = opts.staticDir;
     if (!dir || !existsSync(dir)) {
       res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
@@ -111,12 +163,16 @@ export function startUiServer(orch: Orchestrator, opts: { port: number; host: Lo
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 200 * 1024 * 1024 });
   http.on("upgrade", (req, socket, head) => {
-    if (!localHost(req.headers.host) || !localOrigin(req.headers.origin)) {
+    if (!localHost(req.headers.host) || !localOrigin(req.headers.origin, req.headers.host)) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       return;
     }
     if (req.url !== "/ws") {
       socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    if (!authorized(req)) {
+      socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws));
@@ -130,11 +186,18 @@ export function startUiServer(orch: Orchestrator, opts: { port: number; host: Lo
 
   wss.on("connection", (ws) => {
     clients.add(ws);
-    ws.on("close", () => clients.delete(ws));
+    ws.on("close", () => {
+      clients.delete(ws);
+      orch.emit("noticeFocus", ws, null);
+    });
     send(ws, { type: "snapshot", snapshot: orch.snapshot() });
     ws.on("message", async (raw) => {
       try {
         const cmd = JSON.parse(String(raw)) as UiCommand;
+        if (cmd.type === "noticeFocus") {
+          orch.emit("noticeFocus", ws, typeof cmd.threadId === "string" ? cmd.threadId : null);
+          return;
+        }
         await handleCommand(orch, cmd, (e) => send(ws, e));
       } catch (err) {
         send(ws, { type: "error", message: err instanceof Error ? err.message : String(err) });

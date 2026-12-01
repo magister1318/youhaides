@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -50,7 +51,7 @@ export async function probe(url: string): Promise<Probe> {
 
 export class HttpError extends Error {
   constructor(readonly status: number, body: string) {
-    super(status === 404 ? "파일을 찾을 수 없습니다. 지워졌거나 스레드 폴더 밖에 있습니다." : body || `HTTP ${status}`);
+    super(status === 404 ? translate("fileCache.file_not_found_it_may_have_been") : body || `HTTP ${status}`);
   }
 }
 
@@ -144,7 +145,7 @@ export async function readWithProgress(res: Response, onProgress: (loaded: numbe
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (signal?.aborted) throw new DOMException("취소했습니다.", "AbortError");
+      if (signal?.aborted) throw new DOMException(translate("backup.canceled"), "AbortError");
       if (done) break;
       parts.push(value as Uint8Array<ArrayBuffer>);
       loaded += value.length;
@@ -153,7 +154,7 @@ export async function readWithProgress(res: Response, onProgress: (loaded: numbe
   } finally {
     signal?.removeEventListener("abort", onAbort);
   }
-  if (total !== null && loaded < total) throw new Error("연결이 끊겨 파일을 끝까지 받지 못했습니다.");
+  if (total !== null && loaded < total) throw new Error(translate("fileCache.the_connection_dropped_before_the_download_finished"));
   return new Blob(parts, { type });
 }
 

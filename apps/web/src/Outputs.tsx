@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Check, ChevronLeft, ChevronRight, Copy, Download, File, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText, FileVideo, MessageSquare, Play, X, ZoomIn, ZoomOut } from "lucide-react";
 import type { OutputFile, Thread } from "../../../packages/core/src/types.ts";
@@ -5,13 +6,13 @@ import { linkPath, outputPath } from "../../../packages/core/src/outputs.ts";
 import { Markdown } from "./Markdown.tsx";
 import { RetryImage } from "./RetryImage.tsx";
 import { HttpError, KEEP_LIMIT, formatBytes, loadFile, probe } from "./fileCache.ts";
-import { officeHtml, officeKind, UNSUPPORTED_SHEET } from "./office.ts";
+import { officeHtml, officeKind, unsupportedSheet } from "./office.ts";
 import { cancelDownload, percent, startDownload, throttled, useDownloads } from "./Downloads.tsx";
 import { useBackClose } from "./useBackClose.ts";
 import { useNarrow } from "./panes.ts";
 import { middleTruncate, relativeThreadFile, threadFileUrl } from "./filePaths.ts";
 import { clampPan, containScale, createImageGeometry, fitPosition, imageGeometry, initialFit, pinchPair, pinchPosition, type FitMode, type ImagePosition, type Point } from "./imageGeometry.ts";
-import { HEIC_NOTE, isHeic } from "./uploadImage.ts";
+import { heicNote, isHeic } from "./uploadImage.ts";
 import { galleryImages, imageGalleryFile, isGalleryImage, swipeStep } from "./gallery.ts";
 import type { YouhanessState, PageCommand } from "./useYouhaness.ts";
 import { MarkupEditor } from "./MarkupEditor.tsx";
@@ -108,7 +109,7 @@ function kindOf(name: string): Kind {
 }
 
 const LABEL: Record<Kind, string> = {
-  markdown: "문서", html: "웹 페이지", image: "이미지", audio: "오디오", video: "동영상", pdf: "PDF", table: "표", office: "오피스 문서", code: "코드", text: "텍스트", other: "파일",
+  get markdown() { return translate("outputs.document"); }, get html() { return translate("outputs.web_page"); }, get image() { return translate("outputs.image"); }, get audio() { return translate("outputs.audio"); }, get video() { return translate("outputs.video"); }, pdf: "PDF", get table() { return translate("outputs.table"); }, get office() { return translate("outputs.office_document"); }, get code() { return translate("outputs.code"); }, get text() { return translate("outputs.text"); }, get other() { return translate("conversation.files"); },
 };
 
 function FileIcon({ name, size = 18 }: { name: string; size?: number }) {
@@ -201,7 +202,7 @@ export function FilePopup({ file: initial, side, reloadKey, state, send }: { fil
       <div className={`viewer ${side ? "with-side" : ""} ${conversation ? "conversation-open" : ""}`} role="dialog" aria-modal="true" aria-label={file.name}>
         <FileViewer key={file.galleryKey ?? file.url} file={file} reloadKey={reloadKey} onConversation={side && narrow ? () => setConversation(true) : undefined} />
         {side && (!narrow || conversation) && <aside className="viewer-side">
-          {narrow && <header className="viewer-conversation-head"><b>파일 대화</b><button className="icon-btn" aria-label="닫기" onClick={() => setConversation(false)}><X size={18} /></button></header>}
+          {narrow && <header className="viewer-conversation-head"><b>{translate("appDialogs.file_chat")}</b><button className="icon-btn" aria-label={translate("appSettings.close")} onClick={() => setConversation(false)}><X size={18} /></button></header>}
           {side}
         </aside>}
       </div>
@@ -245,8 +246,8 @@ function FileViewer({ file, reloadKey, onConversation }: { file: ViewFile; reloa
   const imageFailed = async () => {
     try {
       const res = await fetch(file.url, { headers: { range: "bytes=0-0" } });
-      setImageError(res.ok ? "이 브라우저에서 사진을 표시할 수 없습니다. 원본을 내려받아 열어 주세요." : await res.text());
-    } catch { setImageError("파일을 불러오지 못했습니다. PC 연결을 확인해 주세요."); }
+      setImageError(res.ok ? translate("conversation.this_browser_cannot_display_the_photo_download") : await res.text());
+    } catch { setImageError(translate("conversation.could_not_load_the_file_check_the")); }
   };
 
   useEffect(() => {
@@ -258,7 +259,7 @@ function FileViewer({ file, reloadKey, onConversation }: { file: ViewFile; reloa
     setLoaded({ state: "loading" });
     (async () => {
       if (officeKind(ext(file.name)) === "unsupported-sheet") {
-        setLoaded({ state: "error", message: UNSUPPORTED_SHEET });
+        setLoaded({ state: "error", message: unsupportedSheet() });
         return;
       }
       // A file of unknown kind: look at its start before loading all of it; it may be large.
@@ -268,7 +269,7 @@ function FileViewer({ file, reloadKey, onConversation }: { file: ViewFile; reloa
         const head = new Uint8Array(await res.arrayBuffer());
         const size = Number(/\/(\d+)$/.exec(res.headers.get("content-range") ?? "")?.[1] ?? head.length);
         if (head.includes(0) || size > PREVIEW_LIMIT) {
-          if (!cancelled()) setLoaded({ state: "error", message: "이 형식은 미리 볼 수 없습니다. 내려받아 여세요." });
+          if (!cancelled()) setLoaded({ state: "error", message: translate("outputs.this_format_cant_be_previewed_download_the") });
           return;
         }
       }
@@ -314,23 +315,23 @@ function FileViewer({ file, reloadKey, onConversation }: { file: ViewFile; reloa
           {file.where && <div className="muted small ellipsis">{file.where}</div>}
         </div>
         {text !== null && (
-          <button className="btn ghost sm" onClick={copy}>{copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "복사됨" : "복사"}</button>
+          <button className="btn ghost sm" onClick={copy}>{copied ? <Check size={14} /> : <Copy size={14} />} {copied ? translate("markdown.copied") : translate("conversation.copy")}</button>
         )}
         <DownloadButton file={file} kind={kind} ghost />
-        {kind === "image" && markupThreadId && !imageError && !isHeic({ name: file.name, type: file.mime }) && <button className="btn ghost sm" onClick={() => setMarkup(true)}>표시하기</button>}
-        {onConversation && <button className="btn ghost sm" onClick={onConversation}><MessageSquare size={15} /> 대화</button>}
+        {kind === "image" && markupThreadId && !imageError && !isHeic({ name: file.name, type: file.mime }) && <button className="btn ghost sm" onClick={() => setMarkup(true)}>{translate("markupEditor.mark_up")}</button>}
+        {onConversation && <button className="btn ghost sm" onClick={onConversation}><MessageSquare size={15} />{translate("outputs.chat")}</button>}
         {file.siblings && (file.siblings.length > 1 || kind === "image") && (
           <span className="viewer-steps">
-            <button className="icon-btn" onClick={() => openFile(step(file, -1))} aria-label="이전 파일" title="이전 파일 (←)"><ChevronLeft size={17} /></button>
+            <button className="icon-btn" onClick={() => openFile(step(file, -1))} aria-label={translate("outputs.previous_file")} title={translate("outputs.previous_file_2")}><ChevronLeft size={17} /></button>
             <span className="muted small" aria-live="polite">{file.siblings.findIndex((f) => file.galleryKey ? f.galleryKey === file.galleryKey : f.url === file.url) + 1} / {file.siblings.length}</span>
-            <button className="icon-btn" onClick={() => openFile(step(file, 1))} aria-label="다음 파일" title="다음 파일 (→)"><ChevronRight size={17} /></button>
+            <button className="icon-btn" onClick={() => openFile(step(file, 1))} aria-label={translate("outputs.next_file")} title={translate("outputs.next_file_2")}><ChevronRight size={17} /></button>
           </span>
         )}
-        <button className="icon-btn viewer-close" onClick={() => openFile(null)} aria-label="닫기"><X size={17} /></button>
+        <button className="icon-btn viewer-close" onClick={() => openFile(null)} aria-label={translate("appSettings.close")}><X size={17} /></button>
       </header>
       <div className={`viewer-body ${kind}`}>
         {isHeic({ name: file.name, type: file.mime }) || imageError ? (
-          <div className="viewer-empty"><div>{imageError || HEIC_NOTE}</div><DownloadButton file={file} kind={kind} /></div>
+          <div className="viewer-empty"><div>{imageError || heicNote()}</div><DownloadButton file={file} kind={kind} /></div>
         ) : kind === "image" ? (
           <ImageView initialMode={file.galleryFit} src={`${file.url}${reloadKey ? `?v=${encodeURIComponent(reloadKey)}` : ""}`} alt={file.name} onStep={(by) => { const next = step(file, by); if (next) openFile(next); }} onError={() => void imageFailed()} />
         ) : kind === "audio" ? (
@@ -482,14 +483,14 @@ function ImageView({ src, alt, onError, onStep, initialMode }: { src: string; al
       </div>
       <div className="image-tools">
         <div className="image-modes">
-          <button className={`btn ghost sm ${mode === "contain" ? "on" : ""}`} aria-pressed={mode === "contain"} onClick={() => fit("contain")}>전체 맞춤</button>
-          <button className={`btn ghost sm ${mode === "width" ? "on" : ""}`} aria-pressed={mode === "width"} onClick={() => fit("width")}>폭 맞춤</button>
-          <button className={`btn ghost sm ${mode === "original" ? "on" : ""}`} aria-pressed={mode === "original"} onClick={() => fit("original")}>원본 크기</button>
+          <button className={`btn ghost sm ${mode === "contain" ? "on" : ""}`} aria-pressed={mode === "contain"} onClick={() => fit("contain")}>{translate("outputs.fit_to_view")}</button>
+          <button className={`btn ghost sm ${mode === "width" ? "on" : ""}`} aria-pressed={mode === "width"} onClick={() => fit("width")}>{translate("outputs.fit_width")}</button>
+          <button className={`btn ghost sm ${mode === "original" ? "on" : ""}`} aria-pressed={mode === "original"} onClick={() => fit("original")}>{translate("outputs.actual_size")}</button>
         </div>
         <div className="image-zoom">
-          <button className="icon-btn" onClick={() => zoom(1 / 1.5)} disabled={!image || z.scale <= Math.min(1, containScale(image, view))} aria-label="축소"><ZoomOut size={15} /></button>
-          <span className="small" aria-live="polite">{image && view.width && view.height ? `${Math.round(z.scale * 100)}%` : "…"}{mode === "height" && <span className="image-height-label"> · 높이 맞춤</span>}</span>
-          <button className="icon-btn" onClick={() => zoom(1.5)} disabled={!image || z.scale >= 16} aria-label="확대"><ZoomIn size={15} /></button>
+          <button className="icon-btn" onClick={() => zoom(1 / 1.5)} disabled={!image || z.scale <= Math.min(1, containScale(image, view))} aria-label={translate("markupEditor.zoom_out")}><ZoomOut size={15} /></button>
+          <span className="small" aria-live="polite">{image && view.width && view.height ? `${Math.round(z.scale * 100)}%` : "…"}{mode === "height" && <span className="image-height-label">{translate("outputs.fit_height")}</span>}</span>
+          <button className="icon-btn" onClick={() => zoom(1.5)} disabled={!image || z.scale >= 16} aria-label={translate("markupEditor.zoom_in")}><ZoomIn size={15} /></button>
         </div>
       </div>
     </div>
@@ -503,16 +504,15 @@ function DownloadButton({ file, kind, ghost }: { file: ViewFile; kind: Kind; gho
   if (busy) {
     const p = percent(d);
     return (
-      <button className={`btn sm downloading ${ghost ? "ghost" : ""}`} onClick={() => cancelDownload(file.url)} title="눌러서 취소">
-        <span className="spinner" /> {p !== null ? `${p}%` : "받는 중"}
+      <button className={`btn sm downloading ${ghost ? "ghost" : ""}`} onClick={() => cancelDownload(file.url)} title={translate("outputs.click_to_cancel")}>
+        <span className="spinner" /> {p !== null ? `${p}%` : translate("outputs.downloading")}
         <span className="btn-bar" style={{ width: `${p ?? 0}%` }} />
       </button>
     );
   }
   return (
     <button className={`btn sm ${ghost ? "ghost" : ""}`} onClick={() => void startDownload(file, KEPT_KINDS.has(kind))}>
-      <Download size={14} /> 내려받기
-    </button>
+      <Download size={14} />{translate("outputs.download")}{" "}</button>
   );
 }
 
@@ -521,15 +521,15 @@ function LoadingFile({ loaded, total, onStream }: { loaded?: number; total?: num
   const p = loaded !== undefined && total ? Math.min(100, Math.floor((loaded / total) * 100)) : null;
   return (
     <div className="viewer-loading">
-      <div className="muted small"><span className="spinner" /> {loaded === undefined ? "확인하는 중…" : "불러오는 중…"}</div>
+      <div className="muted small"><span className="spinner" /> {loaded === undefined ? translate("appSettings.checking") : translate("library.loading")}</div>
       {loaded !== undefined && (
         <>
           <div className="load-bar"><span className={p === null ? "indeterminate" : ""} style={{ width: p !== null ? `${p}%` : undefined }} /></div>
           <div className="muted small">{total ? `${p}% · ${formatBytes(loaded)} / ${formatBytes(total)}` : formatBytes(loaded)}</div>
         </>
       )}
-      {onStream && <button className="btn sm" onClick={onStream}><Play size={14} /> 기다리지 않고 바로 재생</button>}
-      {onStream && <div className="muted small">다 받으면 이 PC에 저장해 두어 다음부터는 바로 열립니다.</div>}
+      {onStream && <button className="btn sm" onClick={onStream}><Play size={14} />{translate("outputs.play_now")}</button>}
+      {onStream && <div className="muted small">{translate("outputs.after_downloading_the_file_stays_on_this")}</div>}
     </div>
   );
 }
@@ -572,7 +572,7 @@ function Media({ file, video }: { file: ViewFile; video: boolean }) {
       });
       if (done()) return;
       url = URL.createObjectURL(blob);
-      setM({ state: "ready", src: url, note: stale ? "파일을 만든 PC에 닿지 않아 이 PC에 저장해 둔 사본을 재생합니다." : undefined });
+      setM({ state: "ready", src: url, note: stale ? translate("outputs.the_pc_that_created_this_file_is") : undefined });
     })().catch((err) => {
       if (done()) return;
       setM(err instanceof HttpError ? { state: "error", message: err.message } : { state: "stream" });
@@ -591,7 +591,7 @@ function Media({ file, video }: { file: ViewFile; video: boolean }) {
   if (m.state === "error") {
     return (
       <div className="viewer-empty">
-        <div>{m.message ?? "이 파일을 여기서 재생하지 못했습니다. 이 형식을 앱이 지원하지 않거나, 파일을 만든 PC가 꺼져 있을 수 있어요."}</div>
+        <div>{m.message ?? translate("outputs.could_not_play_the_file_the_format")}</div>
         <DownloadButton file={file} kind={video ? "video" : "audio"} />
       </div>
     );
@@ -614,7 +614,7 @@ function TextView({ kind, file, text }: { kind: Kind; file: ViewFile; text: stri
   const name = file.name;
   const cut = text.length > PREVIEW_LIMIT;
   const shown = cut ? text.slice(0, PREVIEW_LIMIT) : text;
-  const note = cut ? <div className="muted small pad">파일이 커서 앞부분만 보여 줍니다.</div> : null;
+  const note = cut ? <div className="muted small pad">{translate("outputs.this_file_is_large_only_the_beginning")}</div> : null;
   const resolve = (href: string) => file.threadId && file.path ? relativeThreadFile(href, file.threadId, file.path) : null;
   if (kind === "markdown") return <div className="viewer-doc"><Markdown text={shown} resolveImage={(src) => resolve(src)?.url ?? src} openLink={(href) => {
     const target = resolve(href);
@@ -622,7 +622,7 @@ function TextView({ kind, file, text }: { kind: Kind; file: ViewFile; text: stri
     return !!target;
   }} openImage={(src) => {
     const target = resolve(src);
-    openFile(target ?? { name: src.split("/").at(-1)?.split("?")[0] || "이미지", url: src });
+    openFile(target ?? { name: src.split("/").at(-1)?.split("?")[0] || translate("outputs.image"), url: src });
   }} />{note}</div>;
   // Scripts may run (charts and the like) but in an opaque origin, away from the app.
   if (kind === "html") return <iframe title={name} sandbox="allow-scripts allow-popups" srcDoc={shown} />;
@@ -644,7 +644,7 @@ function Table({ text, tab }: { text: string; tab: boolean }) {
         {head && <thead><tr>{head.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>}
         <tbody>{body.slice(0, TABLE_ROWS).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
       </table>
-      {body.length > TABLE_ROWS && <div className="muted small pad">처음 {TABLE_ROWS}줄만 보여 줍니다.</div>}
+      {body.length > TABLE_ROWS && <div className="muted small pad">{translate("outputs.preview_lines", { count: TABLE_ROWS })}</div>}
     </div>
   );
 }

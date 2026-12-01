@@ -1,28 +1,99 @@
-# 유하네스 / Youhaness
+<p align="center"><img src="apps/web/public/icons/icon-192.png" width="96" alt=""></p>
 
-유하네스는 내 PC의 Codex에서 실행되는 Claude Projects 스타일의 작업 환경입니다. 프로젝트 채팅에서 코디네이터에게 지시하고, 여러 스레드에서 병렬로 작업할 수 있습니다. 앱 데이터는 모두 내 PC에 저장되며 유하랩스로 전송되지 않습니다.
+# 유하네스 · Youhaness · ユハネス
 
-Windows 10 또는 11과 Codex를 사용할 수 있는 ChatGPT 요금제가 필요합니다. 개발에는 Node.js 22 이상이 필요합니다.
+**한국어** · [English](#english) · [日本語](#日本語)
 
-**상태** Stage 0, 아직 출시되지 않았습니다. [하네스 안내](docs/HARNESS.md)
+내 PC의 Codex로 돌리는 "프로젝트 채팅 + 작업 스레드" 작업 환경입니다. 프로젝트 채팅에서 코디네이터에게 말하면, 코디네이터가 일을 나눠 작업 스레드 여러 개에 맡기고 동시에 진행합니다. 일하는 도중인 스레드에 바로 지시를 보낼 수 있고, 각 스레드는 체크리스트로 진행 상황을 보여 줍니다.
+
+- **필요한 것**: Windows 10 또는 11 PC, Codex를 쓸 수 있는 ChatGPT 요금제. 백업을 쓰려면 GitHub 계정.
+- **비용**: 유하네스는 무료(Apache-2.0)입니다. AI 사용량은 내 ChatGPT 요금제 안에서 처리됩니다.
+- **내 데이터**: 대화·파일·로그인 정보는 모두 내 PC에만 저장됩니다. **유하랩스는 아무것도 받지 않습니다.** 백업을 켜면 내 GitHub 비공개 저장소에만 올라갑니다. 앱이 바깥에 접속하는 곳은 업데이트 확인(GitHub Releases), Codex 설치, 그리고 내가 켠 GitHub 백업뿐입니다.
+
+### 설치
+
+1. [Releases](https://github.com/magister1318/youhaides/releases/latest)에서 `Youhaness-setup-<버전>.exe`를 받아 실행합니다.
+2. 코드 서명을 하지 않아 Windows가 **"Windows의 PC 보호"** 창을 띄울 수 있습니다. **추가 정보**를 누른 뒤 **실행**을 누르세요. 받은 파일이 맞는지는 Releases에 함께 올린 `.sha256` 파일로 확인할 수 있습니다.
+
+   ![SmartScreen 경고 넘기기: ① 추가 정보 → ② 실행](docs/images/smartscreen.png)
+3. 처음 안내가 Codex 설치와 ChatGPT 로그인을 확인하고, 첫 프로젝트를 만들도록 도와줍니다.
+
+### 백업과 다른 PC로 옮기기
+
+설정 › 백업에서 GitHub를 연결하면 하루 한 번(그리고 "지금 백업"을 누를 때) 내 비공개 저장소 `youhaness-backup`에 올립니다. 첨부 파일은 기본으로 빼고 올립니다. 새 PC에서는 처음 안내의 "GitHub에서 불러오기"로 그대로 가져옵니다. 형식은 [docs/BACKUP.md](docs/BACKUP.md)에 있습니다.
+
+### 하네스 명세
+
+유하네스가 따르는 "프로젝트·스레드 방식"은 [docs/HARNESS.md](docs/HARNESS.md)에 사용자 말로 적어 두었습니다. 동작을 바꿀 때는 이 문서를 먼저 고칩니다.
+
+---
 
 ## English
 
-Youhaness is a Claude Projects-style harness for Codex on your own PC. It provides project chat, a coordinator, and parallel threads. Your app data stays on your PC and is never sent to Youha Labs.
+Youhaness is a "project chat + task threads" workspace that runs on **your own Codex** on your PC. You talk to a coordinator in the project chat; it splits the work into task threads that run in parallel. You can steer a thread while it is working, and each thread shows its progress as a checklist.
 
-Requires Windows 10 or 11 and a ChatGPT plan with Codex. Development requires Node.js 22 or later.
+- **You need**: a Windows 10 or 11 PC and a ChatGPT plan that includes Codex. A GitHub account if you want backups.
+- **Cost**: Youhaness is free (Apache-2.0). AI usage comes out of your own ChatGPT plan.
+- **Your data**: chats, files and sign-ins stay on your PC. **Youha Labs receives nothing.** If you turn on backup, it goes only to a private repository in your own GitHub. The app only connects out to check for updates (GitHub Releases), to install Codex, and to the GitHub backup you turned on.
 
-**Status** Stage 0, not released yet. [Harness guide](docs/HARNESS.md)
+### Install
+
+1. Download `Youhaness-setup-<version>.exe` from [Releases](https://github.com/magister1318/youhaides/releases/latest) and run it.
+2. The installer is not code-signed, so Windows may show **"Windows protected your PC"**. Click **More info**, then **Run anyway**. You can check the file against the `.sha256` file published with each release.
+
+   ![Getting past SmartScreen: 1 More info, 2 Run anyway](docs/images/smartscreen.png)
+
+   The window appears in your Windows language. This picture is from Korean Windows: ① is **More info**, ② is **Run anyway**.
+3. The first-run guide checks Codex and your ChatGPT sign-in, then helps you create your first project.
+
+### Backup and moving to another PC
+
+Connect GitHub in Settings › Backup. Youhaness backs up once a day (and when you press "Back up now") to your private repository `youhaness-backup`, without attachments by default. On a new PC, choose "Bring in from GitHub" in the first-run guide. The format is described in [docs/BACKUP.md](docs/BACKUP.md).
+
+### Harness specification
+
+The project-and-thread behaviour Youhaness follows is written down in plain words in [docs/HARNESS.md](docs/HARNESS.md). When the behaviour changes, that document changes first.
+
+---
+
+## 日本語
+
+ユハネスは、自分の PC の **Codex** で動く「プロジェクトチャット＋作業スレッド」型のワークスペースです。プロジェクトチャットでコーディネーターに話しかけると、仕事を複数の作業スレッドに分けて同時に進めます。作業中のスレッドにもその場で指示を送れ、各スレッドはチェックリストで進み具合を表示します。
+
+- **必要なもの**: Windows 10 または 11 の PC、Codex が使える ChatGPT プラン。バックアップを使う場合は GitHub アカウント。
+- **費用**: ユハネスは無料（Apache-2.0）です。AI の利用分はご自身の ChatGPT プランに含まれます。
+- **データ**: 会話・ファイル・ログイン情報はすべて PC の中に保存されます。**Youha Labs には何も送られません。** バックアップを有効にした場合も、送り先はご自身の GitHub の非公開リポジトリだけです。アプリが外部に接続するのは、更新の確認（GitHub Releases）、Codex のインストール、有効にした GitHub バックアップだけです。
+
+### インストール
+
+1. [Releases](https://github.com/magister1318/youhaides/releases/latest) から `Youhaness-setup-<バージョン>.exe` をダウンロードして実行します。
+2. コード署名をしていないため、**「Windows によって PC が保護されました」** と表示されることがあります。**詳細情報** を押してから **実行** を押してください。ファイルが正しいかは、各リリースに載せている `.sha256` ファイルで確認できます。
+
+   ![SmartScreen の警告を進める: ① 詳細情報 → ② 実行](docs/images/smartscreen.png)
+
+   画面は Windows の言語で表示されます。この画像は韓国語版 Windows のものです。① が **詳細情報**、② が **実行** です。
+3. 初回ガイドが Codex と ChatGPT へのログインを確認し、最初のプロジェクト作成を手伝います。
+
+### バックアップと別の PC への移行
+
+設定 › バックアップ で GitHub を接続すると、1 日 1 回（と「今すぐバックアップ」を押したとき）、非公開リポジトリ `youhaness-backup` に保存します。添付ファイルは初期設定では含めません。新しい PC では、初回ガイドの「GitHub から取り込む」でそのまま移せます。形式は [docs/BACKUP.md](docs/BACKUP.md) にあります。
+
+### ハーネス仕様
+
+ユハネスが従う「プロジェクトとスレッドの動き方」は [docs/HARNESS.md](docs/HARNESS.md) にまとめています。動きを変えるときは、まずこの文書を変えます。
+
+---
 
 ## 개발 / Development
 
+Node.js 22+.
+
 ```sh
 npm install
-npm run dev:mock
-# Stop the mock first to use your installed Codex.
-npm run dev
+npm run dev:mock   # mock Codex
+npm run dev        # your installed Codex (stop the mock first)
 ```
 
-브라우저에서 [로컬 UI](http://localhost:5173)를 여세요. Open the local UI in your browser.
+The core prints a local URL with a per-launch access token. Open it once: it sets a session cookie and redirects to the clean URL. Scripts can send the token as an `Authorization: Bearer` header.
 
-[Apache-2.0](LICENSE)
+**상태 / Status**: stage 1, not released yet · [Apache-2.0](LICENSE) · © 2026 Youha Labs (유하랩스)

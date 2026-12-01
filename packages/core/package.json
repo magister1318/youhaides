@@ -1,17 +1,18 @@
 {
   "name": "@youhaness/core",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
-    "dev": "tsx watch src/main.ts",
+    "dev": "tsx watch src/main.ts --vite",
     "start": "tsx src/main.ts",
-    "test": "node --import tsx --test test/*.test.ts",
+    "test": "node --import tsx --import ./test/setup.mjs --test test/*.test.ts",
     "typecheck": "tsc -p .",
-    "dev:mock": "tsx watch src/main.ts --mock"
+    "dev:mock": "tsx watch src/main.ts --mock --vite"
   },
   "dependencies": {
+    "jszip": "3.10.1",
     "ws": "^8.18.0",
     "tar": "7.5.21"
   },

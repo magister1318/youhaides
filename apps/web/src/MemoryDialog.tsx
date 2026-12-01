@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
@@ -47,8 +48,8 @@ export function MemoryDialog({ open, onOpenChange, project, files, send }: {
   }, [open, files]);
 
   const save = () => {
-    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(name)) return setError("이름은 영어 소문자, 숫자, 하이픈만 쓸 수 있습니다 (예: user-prefs).");
-    if (new Blob([content]).size > 8192) return setError("8KB를 넘습니다. 주제별로 나눠 주세요.");
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(name)) return setError(translate("memoryDialog.use_lowercase_letters_numbers_and_hyphens_e"));
+    if (new Blob([content]).size > 8192) return setError(translate("memoryDialog.this_exceeds_8_kb_split_it_by"));
     if (selected && selected !== name) send({ type: "deleteMemory", projectId: project.id, name: selected });
     send({ type: "writeMemory", projectId: project.id, name, content });
     setSelected(name);
@@ -59,13 +60,12 @@ export function MemoryDialog({ open, onOpenChange, project, files, send }: {
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content title="프로젝트 메모리" className="dialog memory" aria-describedby={undefined}>
-          <p className="muted small">모든 스레드와 코디네이터가 읽는 기록입니다. 선호, 결정, 제약을 주제별 파일로 둡니다.</p>
+        <Dialog.Content title={translate("appHeader.project_memory")} className="dialog memory" aria-describedby={undefined}>
+          <p className="muted small">{translate("memoryDialog.all_threads_and_the_coordinator_can_read")}</p>
           <div className={`memory-body ${editing ? "editing" : ""}`}>
             <div className="memory-list">
               <button className={`memory-item ${selected === null ? "on" : ""}`} onClick={() => pick(null)}>
-                <Plus size={14} /> 새 메모
-              </button>
+                <Plus size={14} />{translate("memoryDialog.new_note")}{" "}</button>
               {(files ?? []).map((f) => (
                 <button key={f.name} className={`memory-item ${selected === f.name ? "on" : ""}`} onClick={() => pick(f.name)}>
                   <span className="ellipsis">{f.name}</span>
@@ -73,25 +73,24 @@ export function MemoryDialog({ open, onOpenChange, project, files, send }: {
               ))}
             </div>
             <div className="memory-edit">
-              <button className="btn ghost memory-back" onClick={() => setEditing(false)}><ArrowLeft size={16} /> 파일 목록</button>
-              <input placeholder="파일 이름 (예: user-prefs)" value={name} onChange={(e) => setName(e.target.value.trim())} />
-              <textarea value={content} placeholder={"# 한 줄 요약\n\n내용"} onChange={(e) => setContent(e.target.value)} />
+              <button className="btn ghost memory-back" onClick={() => setEditing(false)}><ArrowLeft size={16} />{translate("memoryDialog.files")}</button>
+              <input placeholder={translate("memoryDialog.file_name_e_g_user_prefs")} value={name} onChange={(e) => setName(e.target.value.trim())} />
+              <textarea value={content} placeholder={translate("memoryDialog.one_line_summary_details")} onChange={(e) => setContent(e.target.value)} />
               {error && <div className="warn-text small">{error}</div>}
               <div className="dialog-actions">
                 {selected && (
                   <button
                     className="btn danger sm"
                     onClick={() => {
-                      if (!confirm(`"${selected}" 메모를 지울까요?`)) return;
+                      if (!confirm(translate("memoryDialog.delete_the_note", { selected }))) return;
                       send({ type: "deleteMemory", projectId: project.id, name: selected });
                       pick(null);
                     }}
                   >
-                    <Trash2 size={14} /> 삭제
-                  </button>
+                    <Trash2 size={14} />{translate("memoryDialog.delete")}{" "}</button>
                 )}
                 <div className="spacer" />
-                <button className="btn primary sm" onClick={save} disabled={!name || !content.trim()}>저장</button>
+                <button className="btn primary sm" onClick={save} disabled={!name || !content.trim()}>{translate("mcp.save")}</button>
               </div>
             </div>
           </div>

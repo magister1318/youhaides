@@ -1,3 +1,4 @@
+import { effortLabel, t as translate } from "./i18n/index.ts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { acceptComposerFiles, stagedComposerFiles } from "./composerFiles.ts";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
@@ -24,7 +25,7 @@ interface Pending extends Upload {
   file?: File;
 }
 
-const nameOf = (file: File) => file.name || `붙여넣은 이미지.${(file.type.split("/")[1] ?? "png").replace("jpeg", "jpg")}`;
+const nameOf = (file: File) => file.name || translate("composer.pasted_image", { value: (file.type.split("/")[1] ?? "png").replace("jpeg", "jpg") });
 
 async function readFile(file: File, inlineRoom: number): Promise<Pending> {
   file = await preparePhoto(file);
@@ -98,7 +99,7 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
   const importFiles = async (list: File[]) => {
     const all = [...list];
     const big = all.filter((f) => f.size > UPLOAD_LIMIT);
-    setTooBig(big.length ? `${big.map((f) => f.name).join(", ")}: ${formatBytes(UPLOAD_LIMIT)}보다 커서 뺐습니다.` : null);
+    setTooBig(big.length ? translate("composer.skipped_because_it_exceeds", { value: big.map((f) => f.name).join(", "), value2: formatBytes(UPLOAD_LIMIT) }) : null);
     const allowed = all.filter((f) => f.size <= UPLOAD_LIMIT);
     try { checkUploadSizes([...currentFiles.current.map((f) => f.size), ...allowed.map((f) => f.size)]); }
     catch (err) { setTooBig((err as Error).message); return false; }
@@ -199,7 +200,7 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
   const ready = !adding && (!!draft.trim() || files.length > 0);
   const submit = (asThread = false) => {
     if (!ready) return;
-    const typed = draft.trim() || (files.length === 1 ? "첨부한 파일을 봐 주세요." : "첨부한 파일들을 봐 주세요.");
+    const typed = draft.trim() || (files.length === 1 ? translate("composer.please_look_at_the_attached_file") : translate("composer.please_look_at_the_attached_files"));
     const text = context ? `${context}\n${typed}` : typed;
     const uploads = files.filter((f) => !f.file).map(({ name, mime, data, thumb }) => ({ name, mime, data, thumb }));
     const big = files.flatMap((f) => (f.file ? [{ file: f.file, thumb: f.thumb }] : []));
@@ -237,8 +238,7 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
       >
         {busy && (
           <div className="composer-note">
-            <span className="spinner" /> 작업이 끝나면 보냅니다.
-          </div>
+            <span className="spinner" />{translate("composer.sends_when_the_current_work_finishes")}{" "}</div>
         )}
         {files.length > 0 && (
           <div className="attach-row">
@@ -246,19 +246,19 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
               <div key={f.id} className={`attach-chip ${f.preview ? "image-attachment" : ""}`} title={`${f.name} (${formatBytes(f.size)})`}>
                 {f.preview ? <img src={f.preview} alt="" /> : <FileText size={16} />}
                 {!f.preview && <span className="ellipsis">{f.name}</span>}
-                <button onClick={() => remove(f.id)} aria-label="빼기"><X size={12} /></button>
+                <button onClick={() => remove(f.id)} aria-label={translate("composer.remove")}><X size={12} /></button>
               </div>
             ))}
           </div>
         )}
         {tooBig && <div className="composer-note warn-text">{tooBig}</div>}
-        {adding && <div className="composer-note"><span className="spinner" /> 첨부 파일을 준비하는 중…</div>}
-        {shareFailed && <button className="btn sm" onClick={() => void importShare()}>공유한 파일 다시 불러오기</button>}
+        {adding && <div className="composer-note"><span className="spinner" />{translate("composer.preparing_attachments")}</div>}
+        {shareFailed && <button className="btn sm" onClick={() => void importShare()}>{translate("composer.reload_shared_files")}</button>}
         <textarea
           ref={box}
           rows={1}
           value={draft}
-          placeholder={placeholder ?? (isCoord ? "무엇을 할까요? 코디네이터가 스레드로 나눠 진행합니다" : "이 스레드에 직접 지시하기")}
+          placeholder={placeholder ?? (isCoord ? translate("composer.what_would_you_like_to_do_the") : translate("composer.give_this_thread_an_instruction"))}
           onChange={(e) => { if (opensPromptPicker(draft, e.target.value, savedPrompts, project.id)) showPrompts(true); setDraft(e.target.value); }}
           onPaste={(e) => {
             const pasted = [...e.clipboardData.files];
@@ -276,23 +276,23 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
         />
         <div className="composer-bar">
           <input ref={picker} type="file" multiple hidden onChange={(e) => (e.target.files && void addFiles(e.target.files), (e.target.value = ""))} />
-          <button className="icon-btn" onClick={() => picker.current?.click()} title="파일 첨부 (이미지는 붙여넣기·끌어다 놓기도 됩니다)">
+          <button className="icon-btn" onClick={() => picker.current?.click()} title={translate("composer.attach_files_you_can_also_paste_or")}>
             <Paperclip size={16} />
           </button>
-          <button className="icon-btn" aria-label="저장한 프롬프트" title="저장한 프롬프트" onClick={() => showPrompts()}><FileText size={16} /></button>
+          <button className="icon-btn" aria-label={translate("composer.saved_prompts")} title={translate("composer.saved_prompts")} onClick={() => showPrompts()}><FileText size={16} /></button>
           <ModelMenu models={models} thread={thread} fallback={fallbackFor(thread, project, codexDefaults)} send={send} />
           <div className="spacer" />
           {isCoord && (
-            <button className="btn ghost sm" onClick={() => submit(true)} disabled={!ready} title="코디네이터를 거치지 않고 바로 스레드를 만듭니다 (Ctrl+Enter)">
-              <GitBranchPlus size={14} /> <span className="btn-label">새 스레드로</span>
+            <button className="btn ghost sm" onClick={() => submit(true)} disabled={!ready} title={translate("composer.create_a_thread_directly_bypassing_the_coordinator")}>
+              <GitBranchPlus size={14} /> <span className="btn-label">{translate("composer.new_thread")}</span>
             </button>
           )}
           {busy && (
-            <button className="round-btn stop" onClick={() => send({ type: "interrupt", threadId: thread.id })} title="중지">
+            <button className="round-btn stop" onClick={() => send({ type: "interrupt", threadId: thread.id })} title={translate("composer.stop")}>
               <Square size={12} fill="currentColor" />
             </button>
           )}
-          <button className="round-btn send" onClick={() => submit()} disabled={!ready} title="보내기 (Enter)">
+          <button className="round-btn send" onClick={() => submit()} disabled={!ready} title={translate("composer.send_enter")}>
             <ArrowUp size={16} />
           </button>
         </div>
@@ -314,7 +314,7 @@ export function fallbackFor(thread: Thread, project: Project, codex: ModelChoice
   return {
     model: pd?.model ?? codex?.model ?? null,
     effort: pd?.effort ?? codex?.effort ?? null,
-    source: pd?.model || pd?.effort ? "프로젝트 기본값" : "Codex 설정",
+    source: pd?.model || pd?.effort ? translate("composer.project_default") : translate("composer.codex_settings"),
   };
 }
 
@@ -330,18 +330,18 @@ function ModelMenu({ models, thread, fallback, send }: { models: ModelOption[]; 
     <>
       <Dropdown.Root>
         <Dropdown.Trigger asChild>
-          <button className="btn ghost sm model-trigger" title="이 스레드의 다음 턴부터 쓸 모델">
+          <button className="btn ghost sm model-trigger" title={translate("composer.model_for_this_thread_starting_with_the")}>
             <span>{shown.displayName}</span>
             <ChevronDown size={13} />
           </button>
         </Dropdown.Trigger>
         <Dropdown.Portal>
           <Dropdown.Content className="menu" side="top" align="start" sideOffset={6}>
-            <Dropdown.Label className="menu-label">모델</Dropdown.Label>
+            <Dropdown.Label className="menu-label">{translate("composer.model")}</Dropdown.Label>
             <Dropdown.Item className="menu-item" onSelect={() => set(null, effort)}>
               <span className="menu-check">{!current && <Check size={14} />}</span>
               <div>
-                <div>기본 모델</div>
+                <div>{translate("composer.default_model")}</div>
                 <div className="menu-desc">{fallback.source}: {base.displayName}</div>
               </div>
             </Dropdown.Item>
@@ -360,25 +360,25 @@ function ModelMenu({ models, thread, fallback, send }: { models: ModelOption[]; 
       {shown.efforts.length > 0 && (
         <Dropdown.Root>
           <Dropdown.Trigger asChild>
-            <button className="btn ghost sm model-trigger" title="이 스레드의 다음 턴부터 쓸 추론 강도">
-              <span>{effort ?? `기본${fallback.effort ? ` (${fallback.effort})` : ""}`}</span>
+            <button className="btn ghost sm model-trigger" title={translate("composer.reasoning_effort_for_this_thread_starting_with")}>
+              <span>{effort ? effortLabel(effort) : fallback.effort ? effortLabel(fallback.effort) : translate("composer.default", { value: "" })}</span>
               <ChevronDown size={13} />
             </button>
           </Dropdown.Trigger>
           <Dropdown.Portal>
             <Dropdown.Content className="menu" side="top" align="start" sideOffset={6}>
-              <Dropdown.Label className="menu-label">추론 강도</Dropdown.Label>
+              <Dropdown.Label className="menu-label">{translate("composer.reasoning_effort")}</Dropdown.Label>
               <Dropdown.Item className="menu-item" onSelect={() => set(thread.model ?? null, null)}>
                 <span className="menu-check">{!effort && <Check size={14} />}</span>
                 <div>
-                  <div>기본</div>
-                  <div className="menu-desc">{fallback.source}: {fallback.effort ?? "모델 기본값"}</div>
+                  <div>{translate("composer.default_2")}</div>
+                  <div className="menu-desc">{fallback.source}: {fallback.effort ? effortLabel(fallback.effort) : translate("composer.model_default")}</div>
                 </div>
               </Dropdown.Item>
               {shown.efforts.map((e) => (
                 <Dropdown.Item key={e} className="menu-item" onSelect={() => set(thread.model ?? null, e)}>
                   <span className="menu-check">{effort === e && <Check size={14} />}</span>
-                  <div>{e}</div>
+                  <div>{effortLabel(e)}</div>
                 </Dropdown.Item>
               ))}
             </Dropdown.Content>

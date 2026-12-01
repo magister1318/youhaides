@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n.ts";
 import type { Attachment, FolderListing, PcDiagnostics, Thread, ThreadReview, Upload } from "./types.ts";
 
 /**
@@ -102,11 +103,11 @@ export function loopbackUrl(url: string): URL {
   try {
     u = new URL(url.trim());
   } catch {
-    throw new Error("주소가 올바르지 않습니다. 브라우저 주소창의 주소를 통째로 붙여 넣어 주세요.");
+    throw new Error(translate("host.that_address_is_invalid_paste_the_full"));
   }
-  if (u.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) throw new Error("http://localhost 로 시작하는 주소만 받습니다.");
+  if (u.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) throw new Error(translate("host.only_addresses_starting_with_http_localhost_are"));
   // Only a sign-in's answer (OAuth puts it in code= or error=), not any page of the PC's own servers.
-  if (!u.searchParams.has("code") && !u.searchParams.has("error")) throw new Error("로그인 결과가 담긴 주소가 아닙니다 (code= 가 없습니다).");
+  if (!u.searchParams.has("code") && !u.searchParams.has("error")) throw new Error(translate("host.this_address_doesnt_contain_a_sign_in"));
   return u;
 }
 

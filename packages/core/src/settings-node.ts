@@ -15,9 +15,15 @@ export class FileSettings implements Settings {
   }
 
   set(key: string, value: unknown): void {
-    this.values[key] = value;
+    this.replace({ ...this.values, [key]: value });
+  }
+
+  snapshot(): Record<string, unknown> { return { ...this.values }; }
+
+  replace(values: Record<string, unknown>): void {
     mkdirSync(dirname(this.file), { recursive: true });
-    writeFileSync(`${this.file}.tmp`, JSON.stringify(this.values, null, 2), { mode: 0o600 });
+    writeFileSync(`${this.file}.tmp`, JSON.stringify(values, null, 2), { mode: 0o600 });
     renameSync(`${this.file}.tmp`, this.file);
+    this.values = values;
   }
 }

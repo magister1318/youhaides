@@ -1,14 +1,15 @@
+import { formatDate, formatRelative, t as translate } from "./i18n/index.ts";
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import type { ThreadState } from "../../../packages/core/src/types.ts";
 
 export const STATE_LABEL: Record<ThreadState, string> = {
-  idle: "대기",
-  working: "작업 중",
-  blocked: "확인 필요",
-  review: "검토 대기",
-  done: "완료",
-  failed: "실패",
+  get idle() { return translate("ui.waiting"); },
+  get working() { return translate("conversation.working"); },
+  get blocked() { return translate("ui.needs_attention"); },
+  get review() { return translate("threadList.in_review"); },
+  get done() { return translate("conversation.done"); },
+  get failed() { return translate("conversation.failed"); },
 };
 
 export function StateDot({ state }: { state: ThreadState }) {
@@ -63,7 +64,7 @@ export function parseChecklist(text: string) {
 export function Progress({ done, total }: { done: number; total: number }) {
   if (!total) return null;
   return (
-    <span className="progress" title={`${done}/${total} 완료`}>
+    <span className="progress" title={translate("ui.complete", { done, total })}>
       <span style={{ width: `${(done / total) * 100}%` }} />
     </span>
   );
@@ -78,11 +79,11 @@ export function Ago({ ts }: { ts: number }) {
   }, []);
   const s = Math.max(0, (Date.now() - ts) / 1000);
   const text =
-    s < 45 ? "방금"
-    : s < 3600 ? `${Math.round(s / 60)}분 전`
-    : s < 86400 ? `${Math.round(s / 3600)}시간 전`
-    : `${Math.round(s / 86400)}일 전`;
-  return <time dateTime={new Date(ts).toISOString()} title={new Date(ts).toLocaleString()}>{text}</time>;
+    s < 45 ? translate("ui.just_now")
+    : s < 3600 ? formatRelative(-Math.round(s / 60), "minute")
+    : s < 86400 ? formatRelative(-Math.round(s / 3600), "hour")
+    : formatRelative(-Math.round(s / 86400), "day");
+  return <time dateTime={new Date(ts).toISOString()} title={formatDate(ts, { dateStyle: "medium", timeStyle: "short" })}>{text}</time>;
 }
 
 /** Keeps one broken pane from blanking the whole app. */
@@ -94,16 +95,16 @@ export class ErrorBoundary extends Component<{ children: ReactNode; label: strin
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error(`유하네스: ${this.props.label} crashed`, error, info.componentStack);
+    console.error(translate("ui.youhaness_crashed", { label: this.props.label }), error, info.componentStack);
   }
 
   render() {
     if (!this.state.error) return this.props.children;
     return (
       <div className="crash">
-        <b>{this.props.label}에 문제가 생겼습니다.</b>
+        <b>{this.props.label}{translate("ui.encountered_a_problem")}</b>
         <code className="block">{this.state.error.message}</code>
-        <button className="btn sm" onClick={() => this.setState({ error: null })}>다시 그리기</button>
+        <button className="btn sm" onClick={() => this.setState({ error: null })}>{translate("ui.reload_view")}</button>
       </div>
     );
   }
@@ -113,7 +114,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; label: strin
 export function UsageBar({ label, w }: { label: string; w: { usedPercent: number; resetsAt: number | null } }) {
   const pct = Math.max(0, Math.min(100, w.usedPercent));
   const left = w.resetsAt ? Math.max(0, w.resetsAt - Date.now()) / 60000 : null;
-  const reset = left === null ? "" : left < 59.5 ? `${Math.max(1, Math.round(left))}분 뒤 초기화` : left < 1440 ? `${Math.round(left / 60)}시간 뒤 초기화` : `${Math.round(left / 1440)}일 뒤 초기화`;
+  const reset = left === null ? "" : left < 59.5 ? translate("ui.resets_in_minutes", { value: Math.max(1, Math.round(left)) }) : left < 1440 ? translate("ui.resets_in_hours", { value: Math.round(left / 60) }) : translate("ui.resets_in_days", { value: Math.round(left / 1440) });
   return (
     <div className="usage" title={reset}>
       <div className="usage-top">
@@ -130,8 +131,8 @@ export function UsageBar({ label, w }: { label: string; w: { usedPercent: number
 
 export function windowLabel(mins: number | null, fallback: string): string {
   if (!mins) return fallback;
-  if (mins % 10080 === 0) return mins === 10080 ? "주간" : `${mins / 10080}주`;
-  if (mins % 1440 === 0) return `${mins / 1440}일`;
-  if (mins % 60 === 0) return `${mins / 60}시간`;
-  return `${mins}분`;
+  if (mins % 10080 === 0) return mins === 10080 ? translate("ui.weekly") : translate("ui.weeks", { value: mins / 10080 });
+  if (mins % 1440 === 0) return translate("ui.days", { value: mins / 1440 });
+  if (mins % 60 === 0) return translate("ui.hours", { value: mins / 60 });
+  return translate("ui.minutes", { mins });
 }

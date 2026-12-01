@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n.ts";
 import { execFile } from "node:child_process";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -69,7 +70,7 @@ async function diffOf(thread: Thread): Promise<NonNullable<ThreadReview["diff"]>
  */
 export async function mergeThread(thread: Thread, repoPath: string, push = false): Promise<string> {
   const wt = thread.worktree;
-  if (!wt) throw new Error("이 스레드는 코드 작업 트리가 없습니다.");
+  if (!wt) throw new Error(translate("review.this_thread_has_no_git_worktree"));
   if ((await git(wt.path, "status", "--porcelain")).length) {
     await git(wt.path, "add", "-A");
     await git(wt.path, ...IDENTITY, "commit", "-m", `Youhaness: ${thread.title}`);
@@ -80,10 +81,10 @@ export async function mergeThread(thread: Thread, repoPath: string, push = false
   }
   const current = await git(repoPath, "rev-parse", "--abbrev-ref", "HEAD");
   if (wt.baseBranch && current !== wt.baseBranch) {
-    throw new Error(`프로젝트 폴더가 ${current} 브랜치에 있습니다. ${wt.baseBranch}(으)로 바꾼 뒤 다시 병합하세요.`);
+    throw new Error(translate("review.the_project_folder_is_on_branch_switch", { current, baseBranch: wt.baseBranch }));
   }
   if ((await git(repoPath, "status", "--porcelain", "--untracked-files=no")).length) {
-    throw new Error("프로젝트 폴더에 커밋하지 않은 변경이 있습니다. 정리한 뒤 다시 병합하세요.");
+    throw new Error(translate("review.the_project_folder_has_uncommitted_changes_resolve"));
   }
   try {
     // The person's own identity wins when set; Youhaness's only fills in when git has none.
@@ -92,44 +93,44 @@ export async function mergeThread(thread: Thread, repoPath: string, push = false
   } catch (err) {
     const conflicted = (await git(repoPath, "diff", "--name-only", "--diff-filter=U").catch(() => "")).length > 0;
     await git(repoPath, "merge", "--abort").catch(() => {});
-    if (conflicted) throw new Error(`충돌이 있어 병합을 되돌렸습니다. 스레드에 충돌 해결을 맡겨 보세요. (${firstLine(err)})`);
-    throw new Error(`병합하지 못했습니다: ${errText(err)}`);
+    if (conflicted) throw new Error(translate("review.the_merge_was_rolled_back_because_of", { value: firstLine(err) }));
+    throw new Error(translate("review.could_not_merge", { value: errText(err) }));
   }
   if (push) {
     try {
       await git(repoPath, "push", "origin", current);
     } catch (err) {
       await git(repoPath, "reset", "-q", "--hard", `origin/${current}`).catch(() => {});
-      throw new Error(`병합한 결과를 원격 저장소에 올리지 못해 되돌렸습니다: ${errText(err)}`);
+      throw new Error(translate("review.the_merge_was_rolled_back_because_the", { value: errText(err) }));
     }
-    return `${wt.branch}을(를) ${current}에 병합하고 원격 저장소에 올렸습니다.`;
+    return translate("review.merged_into_and_pushed_to_the_remote", { branch: wt.branch, current });
   }
-  return `${wt.branch}을(를) ${current}에 병합했습니다.`;
+  return translate("review.merged_into", { branch: wt.branch, current });
 }
 
 /** Pushes the thread's branch and opens a pull request with gh, or returns a compare link. */
 export async function createPullRequest(thread: Thread): Promise<string> {
   const wt = thread.worktree;
-  if (!wt) throw new Error("이 스레드는 코드 작업 트리가 없습니다.");
+  if (!wt) throw new Error(translate("review.this_thread_has_no_git_worktree"));
   if ((await git(wt.path, "status", "--porcelain")).length) {
     await git(wt.path, "add", "-A");
     await git(wt.path, ...IDENTITY, "commit", "-m", `Youhaness: ${thread.title}`);
   }
   const remote = await git(wt.path, "remote", "get-url", "origin").catch(() => "");
-  if (!remote) throw new Error("origin 원격 저장소가 없어 PR을 만들 수 없습니다.");
+  if (!remote) throw new Error(translate("review.a_pr_cant_be_created_without_an"));
   await git(wt.path, "push", "-u", "origin", wt.branch);
   try {
     const { stdout } = await exec("gh", ["pr", "create", "--draft", "--fill", "--head", wt.branch, ...(wt.baseBranch ? ["--base", wt.baseBranch] : [])], { cwd: wt.path, windowsHide: true });
-    return `PR을 만들었습니다: ${stdout.trim().split("\n").at(-1)}`;
+    return translate("review.created_a_pr", { value: stdout.trim().split("\n").at(-1) });
   } catch {
     const web = remote.replace(/^git@([^:]+):/, "https://$1/").replace(/\.git$/, "");
-    return `브랜치를 올렸습니다. 여기서 PR을 만드세요: ${web}/compare/${wt.baseBranch ?? "main"}...${wt.branch}?expand=1`;
+    return translate("review.pushed_the_branch_create_the_pr_here", { web, value: wt.baseBranch ?? "main", branch: wt.branch });
   }
 }
 
 /** A pull request's checks, reviews and comments, read with gh (signed in on this PC). */
 export async function pullRequestStatus(url: string): Promise<PrStatus> {
-  if (!/^https:\/\/[^\s/]+\/[^\s/]+\/[^\s/]+\/pull\/\d+$/.test(url)) throw new Error(`PR 주소가 아닙니다: ${url}`);
+  if (!/^https:\/\/[^\s/]+\/[^\s/]+\/[^\s/]+\/pull\/\d+$/.test(url)) throw new Error(translate("recovery.not_a_pr_url", { url }));
   const { stdout } = await exec("gh", ["pr", "view", url, "--json", "state,statusCheckRollup,reviews,comments"], { windowsHide: true, timeout: 60_000 });
   return parsePrStatus(JSON.parse(stdout));
 }

@@ -1,10 +1,11 @@
+import { t as translate } from "./i18n/index.ts";
 import { SETTINGS_SECTIONS, type SettingsSection } from "./settingsNavigation.ts";
 
 export interface PaletteEntry { id: string; label: string; sub: string; run: () => void }
 
 export function settingsPaletteEntries(onSettings: (section: SettingsSection) => void): PaletteEntry[] {
   return SETTINGS_SECTIONS.map(({ id, label }) => ({
-    id: `settings:${id}`, label, sub: "설정", run: () => onSettings(id),
+    id: `settings:${id}`, label, sub: translate("appSettings.settings"), run: () => onSettings(id),
   }));
 }
 

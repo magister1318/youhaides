@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { useEffect, useMemo, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
 import { FolderX, RefreshCw, Search, Trash2 } from "lucide-react";
@@ -9,10 +10,10 @@ import type { YouhanessState, PageCommand } from "./useYouhaness.ts";
 import { Ago } from "./ui.tsx";
 
 const KINDS: Array<{ id: LibraryItem["kind"] | "all"; label: string }> = [
-  { id: "all", label: "전체" },
-  { id: "output", label: "결과물" },
-  { id: "attachment", label: "첨부" },
-  { id: "shared", label: "공용 폴더" },
+  { id: "all", get label() { return translate("library.all"); } },
+  { id: "output", get label() { return translate("library.outputs"); } },
+  { id: "attachment", get label() { return translate("library.attachments"); } },
+  { id: "shared", get label() { return translate("library.shared_folder"); } },
 ];
 
 /** Every file of the project in one place: what threads made, what the person attached, the shared folder. */
@@ -28,8 +29,8 @@ export function LibraryDialog({ open, onOpenChange, state, project, send }: {
   const [q, setQ] = useState("");
   const load = () => send({ type: "loadLibrary", projectId: project.id });
   const removeShared = (path: string | null) => {
-    const what = path === null ? "공용 폴더의 모든 파일을" : `공용 폴더의 ${path}을(를) (폴더면 안의 파일까지)`;
-    if (!window.confirm(`${what} 지울까요? 이 PC에서 삭제되며 되돌릴 수 없습니다.`)) return;
+    const what = path === null ? translate("library.all_files_in_the_shared_folder") : translate("library.in_the_shared_folder_including_its_contents", { path });
+    if (!window.confirm(translate("library.delete_the_deletion_from_this_pc_is", { what }))) return;
     send({ type: "deleteShared", projectId: project.id, path });
   };
   useEffect(() => {
@@ -48,10 +49,10 @@ export function LibraryDialog({ open, onOpenChange, state, project, send }: {
     <Dialog.Root open={open} onOpenChange={onOpenChange} modal={false}>
       <Dialog.Portal>
         <div className="overlay library-overlay" onClick={() => onOpenChange(false)} />
-        <Dialog.Content title="라이브러리" className="dialog library" aria-describedby={undefined} onInteractOutside={(e) => e.preventDefault()} headerActions={
+        <Dialog.Content title={translate("library.library")} className="dialog library" aria-describedby={undefined} onInteractOutside={(e) => e.preventDefault()} headerActions={
           <>
-            <span className="muted small">{items ? `${items.length}개` : "불러오는 중…"}</span>
-            <button className="icon-btn" onClick={load} aria-label="새로 고침"><RefreshCw size={15} /></button>
+            <span className="muted small">{items ? translate("library.items", { length: items.length }) : translate("library.loading")}</span>
+            <button className="icon-btn" onClick={load} aria-label={translate("library.refresh")}><RefreshCw size={15} /></button>
           </>
         }>
           <div className="library-filters">
@@ -61,33 +62,33 @@ export function LibraryDialog({ open, onOpenChange, state, project, send }: {
               ))}
             </div>
             <select value={thread} onChange={(e) => setThread(e.target.value)}>
-              <option value="">모든 스레드</option>
-              {usedThreads.map((t) => <option key={t.id} value={t.id}>{t.kind === "coordinator" ? "프로젝트 채팅" : t.title}</option>)}
+              <option value="">{translate("library.all_threads")}</option>
+              {usedThreads.map((t) => <option key={t.id} value={t.id}>{t.kind === "coordinator" ? translate("commandPalette.project_chat") : t.title}</option>)}
             </select>
             {kind === "shared" && (items ?? []).some((i) => i.kind === "shared") && (
-              <button className="btn ghost sm danger" onClick={() => removeShared(null)}><Trash2 size={14} /> 공용 폴더 비우기</button>
+              <button className="btn ghost sm danger" onClick={() => removeShared(null)}><Trash2 size={14} />{translate("library.empty_shared_folder")}</button>
             )}
             <label className="library-search">
               <Search size={14} />
-              <input value={q} placeholder="파일 이름 찾기" onChange={(e) => setQ(e.target.value)} />
+              <input value={q} placeholder={translate("library.search_file_names")} onChange={(e) => setQ(e.target.value)} />
             </label>
           </div>
           <div className="library-list">
-            {items && shown.length === 0 && <div className="muted small pad">{items.length ? "맞는 파일이 없습니다." : "아직 파일이 없습니다. 스레드가 만든 파일, 첨부한 파일, 공용 폴더의 파일이 여기에 모입니다."}</div>}
+            {items && shown.length === 0 && <div className="muted small pad">{items.length ? translate("library.no_matching_files") : translate("library.files_created_by_threads_attachments_and_shared")}</div>}
             {shown.map((i, n) => (
               <div key={`${i.kind}:${i.url}`} className="library-item">
                 <FileCard file={withList[n]!} />
                 <div className="library-meta muted small">
-                  <span>{i.kind === "shared" ? "공용 폴더" : i.threadId ? (threads.get(i.threadId)?.kind === "coordinator" ? "프로젝트 채팅" : (threads.get(i.threadId)?.title ?? "지운 스레드")) : ""}</span>
+                  <span>{i.kind === "shared" ? translate("library.shared_folder") : i.threadId ? (threads.get(i.threadId)?.kind === "coordinator" ? translate("commandPalette.project_chat") : (threads.get(i.threadId)?.title ?? translate("library.deleted_thread"))) : ""}</span>
                   {i.size !== undefined && <span>{formatBytes(i.size)}</span>}
                   <Ago ts={i.ts} />
                   {i.kind === "shared" && (
-                    <button className="icon-btn" title="공용 폴더에서 지우기" aria-label="공용 폴더에서 지우기" onClick={() => removeShared([i.where, i.name].filter(Boolean).join("/"))}>
+                    <button className="icon-btn" title={translate("library.delete_from_shared_folder")} aria-label={translate("library.delete_from_shared_folder")} onClick={() => removeShared([i.where, i.name].filter(Boolean).join("/"))}>
                       <Trash2 size={13} />
                     </button>
                   )}
                   {i.kind === "shared" && i.where && (
-                    <button className="icon-btn" title={`${i.where} 폴더째 지우기`} aria-label={`${i.where} 폴더째 지우기`} onClick={() => removeShared(i.where!)}>
+                    <button className="icon-btn" title={translate("library.delete_entire_folder", { where: i.where })} aria-label={translate("library.delete_entire_folder", { where: i.where })} onClick={() => removeShared(i.where!)}>
                       <FolderX size={13} />
                     </button>
                   )}

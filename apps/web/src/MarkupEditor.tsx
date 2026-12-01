@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
 import { ConfirmDialog } from "./Confirm.tsx";
@@ -35,7 +36,7 @@ export function MarkupEditor({ src, name, mime = "", threadId, onClose, onSent }
       try { setSize(flattenSize(img.naturalWidth, img.naturalHeight)); setImage(img); }
       catch (e) { setError((e as Error).message); }
     };
-    img.onerror = () => { if (active) setError("이미지를 불러오지 못했습니다."); };
+    img.onerror = () => { if (active) setError(translate("markupEditor.could_not_load_the_image")); };
     img.src = src;
     return () => { active = false; img.onload = null; img.onerror = null; };
   }, [src]);
@@ -85,34 +86,34 @@ export function MarkupEditor({ src, name, mime = "", threadId, onClose, onSent }
     setBusy(true); setError("");
     try {
       const out = document.createElement("canvas"); out.width = size.width; out.height = size.height;
-      const c = out.getContext("2d"); if (!c) throw new Error("이미지를 저장하지 못했습니다.");
+      const c = out.getContext("2d"); if (!c) throw new Error(translate("markupEditor.could_not_save_the_image"));
       const type = markupMime(mime, name);
       if (type === "image/jpeg") { c.fillStyle = "#fff"; c.fillRect(0, 0, out.width, out.height); }
       c.drawImage(image, 0, 0, out.width, out.height); for (const mark of history.marks) drawMark(c, mark);
-      const blob = await new Promise<Blob>((resolve, reject) => out.toBlob((b) => b ? resolve(b) : reject(new Error("이미지를 저장하지 못했습니다.")), type, 0.92));
+      const blob = await new Promise<Blob>((resolve, reject) => out.toBlob((b) => b ? resolve(b) : reject(new Error(translate("markupEditor.could_not_save_the_image"))), type, 0.92));
       if (!live.current) return;
       stageComposerFiles(threadId, [markupFile(blob, name)]);
       onSent();
     } catch (e) { if (live.current) { setError((e as Error).message); setBusy(false); } }
     finally { sending.current = false; }
   };
-  return <Dialog.Root open onOpenChange={(v) => v ? undefined : close()}><Dialog.Portal><Dialog.Overlay className="overlay" /><Dialog.Content title="표시하기" className="dialog markup-editor" aria-describedby={undefined} onEscapeKeyDown={(e) => { if (discard || busy) e.preventDefault(); }} onInteractOutside={(e) => { if (discard || busy) e.preventDefault(); }} onKeyDown={(e) => { if (!busy && !input.current.pointers.size && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); setHistory(e.shiftKey ? redoMarks : undoMarks); } }} headerActions={<button className="btn" disabled={busy || !image || !history.marks.length || !!preview} onClick={() => void send()}>{busy ? "준비 중…" : "보내기"}</button>}>
-    <div className="markup-tools" role="toolbar" aria-label="그리기 도구">{([["pen", "펜"], ["arrow", "화살표"], ["rectangle", "사각형"], ["text", "글자"]] as const).map(([id, label]) => <button className={`btn ${tool === id ? "on" : ""}`} disabled={busy} aria-pressed={tool === id} key={id} onClick={() => setTool(id)}>{label}</button>)}
-      {["#ef4444", "#2563eb", "#111827", "#ffffff"].map((c, i) => <button className="markup-color" disabled={busy} key={c} aria-label={["빨강", "파랑", "검정", "흰색"][i]} aria-pressed={color === c} onClick={() => setColor(c)} style={{ background: c }} />)}
-      {[3, 7].map((w) => <button className="btn" disabled={busy} aria-pressed={width === w} key={w} onClick={() => setWidth(w)}>{w === 3 ? "가늘게" : "굵게"}</button>)}
-      <button className="btn" disabled={busy || !!preview || !history.past.length} onClick={() => setHistory(undoMarks)}>되돌리기</button><button className="btn" disabled={busy || !!preview || !history.future.length} onClick={() => setHistory(redoMarks)}>다시 하기</button><button className="btn" disabled={busy || !!preview || !history.marks.length} onClick={() => setHistory((h) => changeMarks(h, []))}>모두 지우기</button>
+  return <Dialog.Root open onOpenChange={(v) => v ? undefined : close()}><Dialog.Portal><Dialog.Overlay className="overlay" /><Dialog.Content title={translate("markupEditor.mark_up")} className="dialog markup-editor" aria-describedby={undefined} onEscapeKeyDown={(e) => { if (discard || busy) e.preventDefault(); }} onInteractOutside={(e) => { if (discard || busy) e.preventDefault(); }} onKeyDown={(e) => { if (!busy && !input.current.pointers.size && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); setHistory(e.shiftKey ? redoMarks : undoMarks); } }} headerActions={<button className="btn" disabled={busy || !image || !history.marks.length || !!preview} onClick={() => void send()}>{busy ? translate("backup.preparing") : translate("conversation.send")}</button>}>
+    <div className="markup-tools" role="toolbar" aria-label={translate("markupEditor.drawing_tools")}>{([["pen", translate("markupEditor.pen")], ["arrow", translate("markupEditor.arrow")], ["rectangle", translate("markupEditor.rectangle")], ["text", translate("markupEditor.text")]] as const).map(([id, label]) => <button className={`btn ${tool === id ? "on" : ""}`} disabled={busy} aria-pressed={tool === id} key={id} onClick={() => setTool(id)}>{label}</button>)}
+      {["#ef4444", "#2563eb", "#111827", "#ffffff"].map((c, i) => <button className="markup-color" disabled={busy} key={c} aria-label={[translate("markupEditor.red"), translate("markupEditor.blue"), translate("markupEditor.black"), translate("markupEditor.white")][i]} aria-pressed={color === c} onClick={() => setColor(c)} style={{ background: c }} />)}
+      {[3, 7].map((w) => <button className="btn" disabled={busy} aria-pressed={width === w} key={w} onClick={() => setWidth(w)}>{w === 3 ? translate("markupEditor.thin") : translate("markupEditor.thick")}</button>)}
+      <button className="btn" disabled={busy || !!preview || !history.past.length} onClick={() => setHistory(undoMarks)}>{translate("markupEditor.undo")}</button><button className="btn" disabled={busy || !!preview || !history.future.length} onClick={() => setHistory(redoMarks)}>{translate("markupEditor.redo")}</button><button className="btn" disabled={busy || !!preview || !history.marks.length} onClick={() => setHistory((h) => changeMarks(h, []))}>{translate("markupEditor.clear_all")}</button>
     </div>
-    {tool === "text" && <label className="markup-label">글자 <input disabled={busy} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} placeholder="입력한 뒤 이미지에서 누르세요" /></label>}
-    <p className="muted small">한 손가락으로 표시 · 두 손가락으로 이동·확대</p>
+    {tool === "text" && <label className="markup-label">{translate("markupEditor.text")}{" "}<input disabled={busy} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} placeholder={translate("markupEditor.enter_text_then_tap_the_image")} /></label>}
+    <p className="muted small">{translate("markupEditor.one_finger_to_mark_up_two_fingers")}</p>
     <div ref={setStage} className="markup-stage" onWheel={(e) => { if (e.ctrlKey) e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.002)); }} onPointerDown={(e) => {
       if (!size || busy || e.button !== 0) return;
       e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
       input.current = beginMarkup(input.current, e.pointerId, point(e), e.button, size, position.current, { tool, color, width, text });
       setPreview(input.current.mark);
-      setError(tool === "text" && !text.trim() && !input.current.gesture ? "먼저 글자를 입력해 주세요." : "");
+      setError(tool === "text" && !text.trim() && !input.current.gesture ? translate("markupEditor.enter_some_text_first") : "");
     }} onPointerMove={move} onPointerUp={(e) => release(e)} onPointerCancel={(e) => release(e, true)} onLostPointerCapture={(e) => release(e, true)}>
       {image && size && <div style={{ width: size.width, height: size.height, transform: `translate(${z.x}px, ${z.y}px) scale(${z.scale})`, transformOrigin: "0 0", position: "absolute", pointerEvents: "none" }}><img src={src} alt={name} draggable={false} style={{ width: "100%", height: "100%", display: "block" }} /><canvas ref={setCanvas} width={size.width} height={size.height} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} /></div>}
-    </div><div className="markup-tools"><button className="btn" disabled={busy} onClick={() => zoom(1 / 1.5)}>축소</button><button className="btn" disabled={busy} onClick={() => zoom(1.5)}>확대</button><button className="btn" disabled={busy} onClick={() => size && !input.current.pointers.size && setPosition(fitPosition("contain", size, view))}>전체 보기</button></div>{error && <p role="alert">{error}</p>}
-    <ConfirmDialog open={discard} onOpenChange={setDiscard} title="표시한 내용을 버릴까요?" confirm="버리기" onConfirm={onClose}><p>아직 보낸 내용이 없습니다.</p></ConfirmDialog>
+    </div><div className="markup-tools"><button className="btn" disabled={busy} onClick={() => zoom(1 / 1.5)}>{translate("markupEditor.zoom_out")}</button><button className="btn" disabled={busy} onClick={() => zoom(1.5)}>{translate("markupEditor.zoom_in")}</button><button className="btn" disabled={busy} onClick={() => size && !input.current.pointers.size && setPosition(fitPosition("contain", size, view))}>{translate("markupEditor.fit_to_view")}</button></div>{error && <p role="alert">{error}</p>}
+    <ConfirmDialog open={discard} onOpenChange={setDiscard} title={translate("markupEditor.discard_your_markup")} confirm={translate("markupEditor.discard")} onConfirm={onClose}><p>{translate("markupEditor.nothing_has_been_sent")}</p></ConfirmDialog>
   </Dialog.Content></Dialog.Portal></Dialog.Root>;
 }

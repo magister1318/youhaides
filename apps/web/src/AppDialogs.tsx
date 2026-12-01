@@ -1,3 +1,8 @@
+import { t as translate } from "./i18n/index.ts";
+import { useEffect, useRef, useState } from "react";
+import { RestoreDialog } from "./Backup.tsx";
+import { Onboarding } from "./Onboarding.tsx";
+import { setDraft } from "./drafts.ts";
 import { Downloads } from "./Downloads.tsx";
 import { AppSettingsDialog } from "./AppSettings.tsx";
 import { CommandPalette } from './CommandPalette.tsx';
@@ -93,14 +98,33 @@ export function AppDialogs({ workspace }: { workspace: Props }) {
     file,
     fileThread,
   } = workspace;
+  const [onboarding, setOnboarding] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const initialGuide = useRef(false);
+  useEffect(() => {
+    if (!state.connected || !state.preferences || initialGuide.current) return;
+    initialGuide.current = true;
+    if (!state.projects.length && !state.preferences.onboardingDone) setOnboarding(true);
+  }, [state.connected, state.preferences, state.projects.length]);
+  const finishGuide = () => {
+    send({ type: "finishOnboarding" });
+    setOnboarding(false);
+  };
   return (
     <>
+      {onboarding && <Onboarding state={state} send={send} restore={() => setRestoring(true)} finish={finishGuide} openProject={(id) => {
+        setDraft(id, translate("onboarding.example"));
+        setChatId(id);
+        setOpenId(null);
+        setPhone("chat");
+      }} />}
+      {restoring && <RestoreDialog onClose={() => setRestoring(false)} onRestore={finishGuide} />}
       <StatusBoard open={board} onOpenChange={setBoard} state={state} send={send} onSelect={select} />
-      <CommandPalette onBoard={() => setBoard(true)} open={palette} onOpenChange={setPalette} state={state} send={send} onSelect={select} onNew={() => setCreating(true)} onSettings={(section) => { setSettingsSection(section); setAppSettings(true); }} />
+      <CommandPalette onBoard={() => setBoard(true)} open={palette} onOpenChange={setPalette} state={state} send={send} onSelect={select} onNew={() => setCreating(true)} onSettings={(section) => { setSettingsSection(section); setAppSettings(true); }} onOnboarding={() => setOnboarding(true)} />
       <NewProjectDialog open={creating} onOpenChange={setCreating} state={state} defaultRunner={runner?.id} send={send} />
       <McpDialog open={mcp} onOpenChange={setMcp} state={state} send={send} />
       <Downloads />
-      <AppSettingsDialog state={state} send={send} open={appSettings} section={settingsSection} onOpenChange={(v) => { setAppSettings(v); if (!v) setSettingsSection(undefined); }} onDiagnose={() => (setAppSettings(false), setSettingsSection(undefined), setDiagFor(state.runners[0]?.id ?? "local"))} />
+      <AppSettingsDialog state={state} send={send} open={appSettings} section={settingsSection} onOpenChange={(v) => { setAppSettings(v); if (!v) setSettingsSection(undefined); }} onDiagnose={() => (setAppSettings(false), setSettingsSection(undefined), setDiagFor(state.runners[0]?.id ?? "local"))} onOnboarding={() => { setAppSettings(false); setOnboarding(true); }} />
       <DiagnosticsDialog runnerId={diagFor} report={diagFor ? state.diagnostics[diagFor] : undefined} onClose={() => setDiagFor(null)} send={send} />
       <ShareSheet share={shareOpen ? share : null} projects={state.projects} onClose={() => setShareOpen(false)} onPick={(target) => {
         if (!share) return;
@@ -114,11 +138,11 @@ export function AppDialogs({ workspace }: { workspace: Props }) {
       {project && <MemoryDialog key={`m-${project.id}`} open={memory} onOpenChange={setMemory} project={project} files={state.memory[project.id]} send={send} />}
       {file && (
         <FilePopup state={state} send={send} file={file} reloadKey={fileThread ? (fileThread.activeTurnId ?? "idle") : undefined} side={fileThread && project && (
-          <ErrorBoundary key={fileThread.id} label="파일 대화">
+          <ErrorBoundary key={fileThread.id} label={translate("appDialogs.file_chat")}>
             <div className="viewer-side-head">
               {fileThread.kind === "worker" ? (
-                <button className="link ellipsis" onClick={() => select(fileThread.id)} title="스레드 열기"><StateDot state={fileThread.state} /> {fileThread.title}</button>
-              ) : <b>코디네이터</b>}
+                <button className="link ellipsis" onClick={() => select(fileThread.id)} title={translate("appDialogs.open_thread")}><StateDot state={fileThread.state} /> {fileThread.title}</button>
+              ) : <b>{translate("appDialogs.coordinator")}</b>}
             </div>
             <MessageList state={state} send={send} thread={fileThread} onSelect={select} openId={null} />
             <Composer
@@ -129,8 +153,8 @@ export function AppDialogs({ workspace }: { workspace: Props }) {
               models={runnerOf(state, project, fileThread)?.models ?? []}
               codexDefaults={runnerOf(state, project, fileThread)?.codexDefaults}
               send={send}
-              placeholder="이 파일에 대해 말하기"
-              context={`(보고 있는 파일: ${file.path ?? file.name})`}
+              placeholder={translate("appDialogs.ask_about_this_file")}
+              context={translate("appDialogs.viewing_file", { value: file.path ?? file.name })}
             />
           </ErrorBoundary>
         )} />

@@ -1,7 +1,7 @@
 {
   "name": "youhaness",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Youhaness: a Claude-projects-style harness for Codex — project chat, coordinator, parallel threads",
   "type": "module",
   "workspaces": [

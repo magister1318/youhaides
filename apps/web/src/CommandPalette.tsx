@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
@@ -6,7 +7,7 @@ import type { SettingsSection } from "./settingsNavigation.ts";
 import { STATE_LABEL } from "./ui.tsx";
 import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
 
-export function CommandPalette({ open, onOpenChange, state, send, onSelect, onNew, onBoard, onSettings }: {
+export function CommandPalette({ open, onOpenChange, state, send, onSelect, onNew, onBoard, onSettings, onOnboarding }: {
   onBoard: () => void;
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -15,15 +16,17 @@ export function CommandPalette({ open, onOpenChange, state, send, onSelect, onNe
   onSelect: (id: string) => void;
   onNew: () => void;
   onSettings: (section: SettingsSection) => void;
+  onOnboarding: () => void;
 }) {
   const [q, setQ] = useState("");
   const [i, setI] = useState(0);
   const projectName = new Map(state.projects.map((p) => [p.id, p.name]));
   const entries = [
-    { id: "board", label: "상태 보드", sub: "", run: onBoard },
-    { id: "new", label: "새 프로젝트 만들기", sub: "", run: onNew },
+    { id: "board", label: translate("commandPalette.status_board"), sub: "", run: onBoard },
+    { id: "new", label: translate("commandPalette.create_a_new_project"), sub: "", run: onNew },
+    { id: "onboarding", label: translate("onboarding.reopen"), sub: "", run: onOnboarding },
     ...settingsPaletteEntries(onSettings),
-    ...state.projects.map((p) => ({ id: p.id, label: p.name, sub: "프로젝트 채팅", run: () => onSelect(p.coordinatorThreadId) })),
+    ...state.projects.map((p) => ({ id: p.id, label: p.name, sub: translate("commandPalette.project_chat"), run: () => onSelect(p.coordinatorThreadId) })),
     ...state.threads
       .filter((t) => t.kind === "worker")
       .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -41,7 +44,7 @@ export function CommandPalette({ open, onOpenChange, state, send, onSelect, onNe
   const searching = term.length >= 2 && state.search?.q !== term;
   for (const h of hits) {
     const t = threadsById.get(h.threadId)!;
-    const where = `${projectName.get(t.projectId) ?? ""} · ${t.kind === "coordinator" ? "프로젝트 채팅" : t.title}`;
+    const where = `${projectName.get(t.projectId) ?? ""} · ${t.kind === "coordinator" ? translate("commandPalette.project_chat") : t.title}`;
     entries.push({ id: h.messageId, label: h.snippet, sub: where, run: () => onSelect(h.threadId) });
   }
   useEffect(() => {
@@ -56,26 +59,26 @@ export function CommandPalette({ open, onOpenChange, state, send, onSelect, onNe
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content title="찾기" className="palette" aria-describedby={undefined}>
+        <Dialog.Content title={translate("commandPalette.search")} className="palette" aria-describedby={undefined}>
           <div className="palette-input">
             <Search size={16} />
             <input
               autoFocus
               value={q}
-              placeholder="프로젝트, 스레드, 메시지, 설정 찾기"
+              placeholder={translate("commandPalette.search_projects_threads_messages_and_settings")}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => paletteKeyDown(e, entries, selected, setI, run)}
             />
           </div>
           <div className="palette-list">
-            {entries.length === 0 && !searching && <div className="muted small pad">찾는 항목이 없습니다.</div>}
+            {entries.length === 0 && !searching && <div className="muted small pad">{translate("commandPalette.no_matches_found")}</div>}
             {entries.map((e, n) => (
               <button key={e.id} className={`palette-item ${n === selected ? "on" : ""} ${hits.some((h) => h.messageId === e.id) ? "hit" : ""}`} onMouseEnter={() => setI(n)} onFocus={() => setI(n)} onClick={() => run(e)}>
                 <span className="ellipsis">{e.label}</span>
                 <span className="muted small">{e.sub}</span>
               </button>
             ))}
-            {searching && <div className="muted small pad"><span className="spinner" /> 메시지 찾는 중…</div>}
+            {searching && <div className="muted small pad"><span className="spinner" />{translate("commandPalette.searching_messages")}</div>}
           </div>
         </Dialog.Content>
       </Dialog.Portal>

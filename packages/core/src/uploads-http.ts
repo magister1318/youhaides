@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n.ts";
 import { OfflineError, UploadGoneError, type Orchestrator } from "./orchestrator.ts";
 import type { UploadThumbnail } from "./types.ts";
 
@@ -18,7 +19,7 @@ export async function uploadRoute(orch: Orchestrator, req: Request): Promise<Res
       return Response.json(await orch.beginUpload(to, String(b.name ?? "file"), String(b.mime ?? ""), Number(b.size), b.thumb));
     }
     if (part && req.method === "PUT") {
-      if (Number(req.headers.get("content-length")) > 4 * 1024 * 1024) throw new Error("파일 조각은 4MB까지 보낼 수 있습니다.");
+      if (Number(req.headers.get("content-length")) > 4 * 1024 * 1024) throw new Error(translate("uploads-http.upload_chunks_can_be_up_to_4"));
       const offset = Number(url.searchParams.get("offset"));
       const bytes = await uploadBytes(req);
       return Response.json(await orch.uploadPart(part[1]!, offset, bytes));
@@ -43,7 +44,7 @@ async function uploadBytes(req: Request): Promise<Uint8Array> {
       size += value.length;
       if (size > 4 * 1024 * 1024) {
         await reader.cancel();
-        throw new Error("파일 조각은 4MB까지 보낼 수 있습니다.");
+        throw new Error(translate("uploads-http.upload_chunks_can_be_up_to_4"));
       }
       parts.push(value);
     }

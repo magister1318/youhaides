@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
 import { ArrowUp, Folder, FolderOpen, GitBranch, HardDrive, List, Monitor } from "lucide-react";
@@ -5,6 +6,17 @@ import type { FolderListing, Project, RunnerInfo, UiCommand } from "../../../pac
 import type { YouhanessState } from "./useYouhaness.ts";
 
 type Send = (cmd: UiCommand) => void;
+
+export function ProjectNameField({ name, onChange, placeholder, autoFocus }: {
+  name: string; onChange: (value: string) => void; placeholder?: string; autoFocus?: boolean;
+}) {
+  return (
+    <label>
+      {translate("mcp.name")}
+      <input placeholder={placeholder || translate("newProject.example_blog_automation")} value={name} onChange={(event) => onChange(event.target.value)} autoFocus={autoFocus} />
+    </label>
+  );
+}
 
 /** The last part of a folder path or repository URL, for naming the project after it. */
 export function nameFrom(source: string): string {
@@ -51,38 +63,35 @@ export function NewProjectDialog({ open, onOpenChange, state, defaultRunner, sen
     <Dialog.Root open={open} onOpenChange={(v) => (onOpenChange(v), v || reset())}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content title="새 프로젝트" className="dialog wide" aria-describedby={undefined}>
+        <Dialog.Content title={translate("newProject.new_project")} className="dialog wide" aria-describedby={undefined}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               if (!ready) return;
-              const projectName = name.trim() || nameFrom(source) || "새 프로젝트";
+              const projectName = name.trim() || nameFrom(source) || translate("newProject.new_project");
               if (where === "folder") send({ type: "createProject", name: projectName, repoPath: path.trim(), runnerId: pc?.id });
               else send({ type: "createProject", name: projectName, ...(repoUrl.trim() ? { repoUrl: repoUrl.trim() } : {}) });
               onOpenChange(false);
               reset();
             }}
           >
-            <label>
-              이름
-              <input placeholder={nameFrom(source) || "예: 블로그 자동화"} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-            </label>
+            <ProjectNameField name={name} onChange={setName} placeholder={nameFrom(source)} autoFocus />
 
             <div className="field">
-              <div className="field-label">어디서 작업하나요?</div>
+              <div className="field-label">{translate("newProject.where_will_you_work")}</div>
               <div className="choice-row" role="radiogroup">
                 <button type="button" role="radio" aria-checked={where === "automatic"} className={`choice ${where === "automatic" ? "on" : ""}`} onClick={() => setWhere("automatic")}>
                   <Folder size={18} />
                   <span>
-                    <b>폴더 없이</b>
-                    <span className="muted small">스레드마다 유하네스가 작업 폴더를 만듭니다.</span>
+                    <b>{translate("newProject.without_a_folder")}</b>
+                    <span className="muted small">{translate("newProject.youhaness_creates_a_working_folder_for_each")}</span>
                   </span>
                 </button>
                 <button type="button" role="radio" aria-checked={where === "folder"} className={`choice ${where === "folder" ? "on" : ""}`} onClick={() => setWhere("folder")}>
                   <Monitor size={18} />
                   <span>
-                    <b>이 PC의 폴더</b>
-                    <span className="muted small">이미 있는 폴더나 Git 저장소에서 작업합니다.</span>
+                    <b>{translate("newProject.folder_on_this_pc")}</b>
+                    <span className="muted small">{translate("newProject.work_in_an_existing_folder_or_git")}</span>
                   </span>
                 </button>
               </div>
@@ -90,9 +99,9 @@ export function NewProjectDialog({ open, onOpenChange, state, defaultRunner, sen
 
             {where === "automatic" && (
               <label>
-                <span>Git 저장소 <span className="muted">(선택)</span></span>
+                <span>{translate("newProject.git_repository")}{" "}<span className="muted">{translate("mcp.optional")}</span></span>
                 <input placeholder="https://github.com/me/repo" value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} spellCheck={false} />
-                <span className="muted small">코드 작업이면 넣으세요. 이 PC에 저장소를 받아 스레드마다 브랜치로 작업하고, 병합하면 원격에 올립니다.</span>
+                <span className="muted small">{translate("newProject.for_coding_work_youhaness_clones_the_repository")}</span>
               </label>
             )}
 
@@ -102,33 +111,32 @@ export function NewProjectDialog({ open, onOpenChange, state, defaultRunner, sen
                   <label>
                     PC
                     <select value={pc?.id} onChange={(e) => (setRunnerId(e.target.value), setPath(""), setBrowsing(false))}>
-                      {runners.map((r) => <option key={r.id} value={r.id}>{r.name}{r.online ? "" : " (꺼짐)"}</option>)}
+                      {runners.map((r) => <option key={r.id} value={r.id}>{r.name}{r.online ? "" : translate("newProject.offline")}</option>)}
                     </select>
                   </label>
                 )}
                 <div className="field">
-                  <div className="field-label">폴더</div>
+                  <div className="field-label">{translate("newProject.folder")}</div>
                   <div className="path-row">
-                    <input placeholder="예: C:\Users\me\projects\blog" value={path} onChange={(e) => setPath(e.target.value)} spellCheck={false} />
+                    <input placeholder={translate("newProject.example_c_users_me_projects_blog")} value={path} onChange={(e) => setPath(e.target.value)} spellCheck={false} />
                     <button
                       type="button"
                       className="btn"
                       disabled={!pc?.online || picking}
-                      title={pc ? `${pc.name} 화면에 폴더 선택 창을 띄웁니다` : undefined}
+                      title={pc ? translate("newProject.open_the_folder_picker_on", { name: pc.name }) : undefined}
                       onClick={() => {
                         if (!pc) return;
                         setPicking(true);
                         send({ type: "pickFolder", runnerId: pc.id });
                       }}
                     >
-                      <FolderOpen size={15} /> {picking ? "고르는 중…" : "찾아보기"}
+                      <FolderOpen size={15} /> {picking ? translate("newProject.selecting") : translate("newProject.browse")}
                     </button>
-                    <button type="button" className={`btn ${browsing ? "on" : ""}`} disabled={!pc?.online} title="이 창에서 폴더 목록으로 고르기" onClick={() => setBrowsing(!browsing)}>
-                      <List size={15} /> 목록
-                    </button>
+                    <button type="button" className={`btn ${browsing ? "on" : ""}`} disabled={!pc?.online} title={translate("newProject.choose_from_the_folder_list_in_this")} onClick={() => setBrowsing(!browsing)}>
+                      <List size={15} />{translate("newProject.list")}{" "}</button>
                   </div>
-                  {picking && <span className="muted small">{pc?.name} 화면에 폴더 선택 창이 열렸습니다. 거기서 폴더를 고르세요.</span>}
-                  {!picking && pc && !pc.online && <span className="muted small">{pc.name}이(가) 꺼져 있습니다. 폴더 프로젝트는 그 PC가 켜져 있어야 만들 수 있습니다.</span>}
+                  {picking && <span className="muted small">{pc?.name}{translate("newProject.the_folder_picker_is_open_select_a")}</span>}
+                  {!picking && pc && !pc.online && <span className="muted small">{pc.name}{translate("newProject.is_offline_to_create_a_folder_project")}</span>}
                   {recent.length > 0 && !path && (
                     <div className="chips">
                       {recent.map((r) => (
@@ -150,16 +158,16 @@ export function NewProjectDialog({ open, onOpenChange, state, defaultRunner, sen
                       }}
                     />
                   )}
-                  <span className="muted small">git 저장소면 코드 스레드마다 따로 작업 트리를 만들어 서로 겹치지 않게 합니다.</span>
+                  <span className="muted small">{translate("newProject.for_a_git_repository_each_coding_thread")}</span>
                 </div>
               </>
             )}
 
             <div className="dialog-actions">
               <Dialog.Close asChild>
-                <button type="button" className="btn ghost">취소</button>
+                <button type="button" className="btn ghost">{translate("backup.cancel")}</button>
               </Dialog.Close>
-              <button type="submit" className="btn primary" disabled={!ready || (where === "folder" && !pc?.online)}>만들기</button>
+              <button type="submit" className="btn primary" disabled={!ready || (where === "folder" && !pc?.online)}>{translate("newProject.create")}</button>
             </div>
           </form>
         </Dialog.Content>
@@ -197,14 +205,14 @@ function FolderBrowser({ runner, listing, selected, send, onChoose }: {
       </div>
       <div className="fb-main">
         <div className="fb-head">
-          <button type="button" className="icon-btn" disabled={!listing?.parent} onClick={() => listing?.parent && go(listing.parent)} title="위 폴더">
+          <button type="button" className="icon-btn" disabled={!listing?.parent} onClick={() => listing?.parent && go(listing.parent)} title={translate("newProject.parent_folder")}>
             <ArrowUp size={14} />
           </button>
-          <code className="fb-path" title={here ?? ""}>{here ?? `${runner.name}에서 시작할 곳을 고르세요`}</code>
+          <code className="fb-path" title={here ?? ""}>{here ?? translate("newProject.choose_where_to_start_on", { name: runner.name })}</code>
         </div>
         <div className="fb-list">
-          {loading && <div className="muted small pad">불러오는 중…</div>}
-          {!loading && here && listing!.folders.length === 0 && <div className="muted small pad">하위 폴더가 없습니다.</div>}
+          {loading && <div className="muted small pad">{translate("library.loading")}</div>}
+          {!loading && here && listing!.folders.length === 0 && <div className="muted small pad">{translate("newProject.no_subfolders")}</div>}
           {!loading &&
             listing?.folders.map((f) => (
               <button type="button" key={f.path} className="fb-item" onClick={() => go(f.path)} onDoubleClick={() => onChoose(f.path)} title={f.path}>
@@ -214,8 +222,8 @@ function FolderBrowser({ runner, listing, selected, send, onChoose }: {
             ))}
         </div>
         <div className="fb-foot">
-          <span className="muted small">폴더를 눌러 들어가고, 두 번 누르면 바로 고릅니다.</span>
-          <button type="button" className="btn primary sm" disabled={!here} onClick={() => here && onChoose(here)}>이 폴더 선택</button>
+          <span className="muted small">{translate("newProject.click_to_browse_a_folder_or_double")}</span>
+          <button type="button" className="btn primary sm" disabled={!here} onClick={() => here && onChoose(here)}>{translate("newProject.select_this_folder")}</button>
         </div>
       </div>
     </div>
@@ -225,5 +233,5 @@ function FolderBrowser({ runner, listing, selected, send, onChoose }: {
 /** Where a project works, in a line for its settings. */
 export function projectLocation(project: Project, runners: RunnerInfo[]): string {
   if (project.repoPath) return `${runners.find((r) => r.id === (project.runnerId ?? "local"))?.name ?? "PC"} · ${project.repoPath}`;
-  return project.repoUrl ? `클라우드 · ${project.repoUrl}` : "클라우드 (폴더 없음)";
+  return project.repoUrl ? translate("newProject.cloud", { repoUrl: project.repoUrl }) : translate("newProject.cloud_no_folder");
 }

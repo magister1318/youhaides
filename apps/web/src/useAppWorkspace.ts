@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n/index.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { waitingIn } from "./Inbox.tsx";
 import { useNotifications } from "./notify.ts";
@@ -37,7 +38,7 @@ export function useAppWorkspace() {
     let live = true;
     loadShare(intent.shareId).then((draft) => {
       if (live && draft) { setShare(draft); setShareOpen(true); }
-    }).catch((error) => live && setShareError(error instanceof Error ? error.message : "공유한 내용을 불러오지 못했습니다."));
+    }).catch((error) => live && setShareError(error instanceof Error ? error.message : translate("useAppWorkspace.could_not_load_the_shared_content")));
     return () => { live = false; };
   }, [intent]);
 
@@ -106,7 +107,7 @@ export function useAppWorkspace() {
   useEffect(() => {
     for (const t of [open, chat]) if (t && replies.get(t.id)) markSeen(t.id, replies.get(t.id)!);
   }, [open?.id, chat?.id, replies]);
-  useNotifications(state, (id) => select(id), project?.name ?? null, waiting);
+
 
   // Keyboard: Ctrl+K palette, Ctrl+B sidebar, Ctrl+J right pane, Alt+↑/↓ previous/next thread, Esc closes the thread.
   const workers = useMemo(
@@ -148,6 +149,7 @@ export function useAppWorkspace() {
   const showLeft = narrow ? phoneView === "menu" : panes.leftOpen;
   const showRight = !!project && (narrow ? phoneView === "right" : panes.rightOpen);
   const showCenter = !narrow || phoneView === "chat";
+  useNotifications(state, send, select, project?.name ?? null, showCenter ? chat?.id ?? null : null, showRight ? open?.id ?? null : null, waiting);
   const cols = narrow
     ? "minmax(0, 1fr)"
     : [panes.leftOpen ? `${panes.left}px 1px` : "", `minmax(${CENTER_MIN}px, 1fr)`, showRight ? `1px clamp(${RIGHT_MIN[rightSide]}px, calc(100vw - ${panes.leftOpen ? panes.left + 1 : 0}px - ${CENTER_COMFORT + 1}px), ${panes[rightSide]}px)` : ""].join(" ");
