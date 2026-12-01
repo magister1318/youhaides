@@ -1,5 +1,5 @@
 ; Based on the NSIS template of tauri-bundler (Tauri Programme within The Commons Conservancy, Apache-2.0 OR MIT).
-; Youhaness: Tauri's NSIS template (tauri-cli 2.12.1) with three changes, each marked "Youhaness:".
+; Youhaness: Tauri's NSIS template (tauri-cli 2.12.1) with these changes, each marked "Youhaness:".
 ; 1. Installing the same or a newer version over an existing install goes straight to the install,
 ;    without the "already installed" page and without running the old uninstaller (data is kept either way).
 ; 2. On such an update the folder and Start menu pages are skipped.
