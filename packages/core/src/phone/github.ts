@@ -1,5 +1,8 @@
 import { combineSignals, encode64, encodeText } from "./protocol.ts";
 
+/** The SHA of Git's empty tree, which every repository resolves without storing it. */
+export const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 export class WriteBudget {
   private writes: number[];
   constructor(readonly hourly: number, readonly minutely: number, initial: number[] = [], private readonly save?: (writes: number[]) => void) {
@@ -166,8 +169,8 @@ export class SignalGitHub {
       if (!(error instanceof SignalError) || ![404, 409].includes(error.status)) throw error;
       await this.json(this.contents(".gitkeep"), "PUT", { message: "Initialize signal repository", content: "Cg==" });
     }
-    const tree = await this.json<{ sha: string }>(`${this.path}/git/trees`, "POST", { tree: [] });
-    const commit = await this.json<{ sha: string }>(`${this.path}/git/commits`, "POST", { message: "Initialize signal branches", tree: tree.sha, parents: [] });
+    // GitHub rejects creating a tree from an empty list, but accepts Git's well-known empty tree.
+    const commit = await this.json<{ sha: string }>(`${this.path}/git/commits`, "POST", { message: "Initialize signal branches", tree: EMPTY_TREE, parents: [] });
     return commit.sha;
   }
 
@@ -186,10 +189,9 @@ export class SignalGitHub {
     });
     const files = listing.tree.filter((entry) => entry.type === "blob");
     if (listing.truncated || files.length <= 200 || this.budget.delay(Date.now(), 3)) return;
-    const tree = await this.json<{ sha: string }>(`${git}/trees`, "POST", {
-      tree: files.filter((entry) => live(entry.path)).map(({ path, sha, type, mode }) => ({ path, sha, type, mode })),
-    });
-    const replacement = await this.json<{ sha: string }>(`${git}/commits`, "POST", { tree: tree.sha, message: "Collect stale signals", parents: [] });
+    const kept = files.filter((entry) => live(entry.path)).map(({ path, sha, type, mode }) => ({ path, sha, type, mode }));
+    const tree = kept.length ? (await this.json<{ sha: string }>(`${git}/trees`, "POST", { tree: kept })).sha : EMPTY_TREE;
+    const replacement = await this.json<{ sha: string }>(`${git}/commits`, "POST", { tree, message: "Collect stale signals", parents: [] });
     const latest = await this.json<Ref>(`${git}/ref/heads/${branch}`);
     if (latest.object.sha === head.object.sha) await this.request(`${git}/refs/heads/${branch}`, "PATCH", { sha: replacement.sha, force: true });
   }

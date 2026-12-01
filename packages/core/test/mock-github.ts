@@ -14,7 +14,8 @@ export async function startMockGitHub(options: { exists?: boolean; private?: boo
   const branches = new Map<string, string>();
   const commits = new Map<string, Commit>();
   const blobs = new Map<string, Buffer>();
-  const trees = new Map<string, BlobEntry[]>();
+  // Like GitHub: Git's empty tree always resolves, but an empty list cannot create a tree.
+  const trees = new Map<string, BlobEntry[]>([["4b825dc642cb6eb9a060e54bf8d69288fbee4904", []]]);
   const writes: { branch: string; path: string; text: string }[] = [];
   let exists = options.exists ?? false;
   let isPrivate = options.private ?? true;
@@ -118,7 +119,10 @@ export async function startMockGitHub(options: { exists?: boolean; private?: boo
     if (one && req.method === "DELETE") {
       res.writeHead(branches.delete(one) ? 204 : 404).end(); return;
     }
-    if (action === "/git/trees" && req.method === "POST") { out(201, { sha: tree(body.tree) }); return; }
+    if (action === "/git/trees" && req.method === "POST") {
+      if (!Array.isArray(body.tree) || !body.tree.length) { out(422, { message: "Invalid tree info" }); return; }
+      out(201, { sha: tree(body.tree) }); return;
+    }
     if (action === "/git/commits" && req.method === "POST") {
       if (!trees.has(body.tree)) { out(422); return; }
       out(201, { sha: commit(body.tree, body.parents ?? []) }); return;
