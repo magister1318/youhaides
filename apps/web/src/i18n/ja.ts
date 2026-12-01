@@ -629,5 +629,11 @@ export const ja = {
   "useYouhaness.could_not_confirm_delivery": "送信先に届いたか確認できませんでした。",
   "useYouhaness.could_not_upload_the_file": "ファイルをアップロードできませんでした：{value}",
   "workspaceLogic.awaiting_approval": "承認待ち",
-  "workspaceLogic.recently_completed": "最近の完了"
+  "workspaceLogic.recently_completed": "最近の完了",
+  "effort.none": "なし",
+  "effort.minimal": "最小",
+  "effort.low": "低",
+  "effort.medium": "中",
+  "effort.high": "高",
+  "effort.xhigh": "最高"
 } as const;

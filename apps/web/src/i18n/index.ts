@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { setLocale as setCoreLocale } from "../../../../packages/core/src/i18n.ts";
+import { formatMessage, setLocale as setCoreLocale } from "../../../../packages/core/src/i18n.ts";
 import { systemLocale, type LanguagePreference, type Locale } from "../../../../packages/core/src/preferences.ts";
 import { en } from "./en.ts";
 import { ja } from "./ja.ts";
@@ -30,9 +30,7 @@ export function useLocale(): Locale {
 }
 
 export function t(key: MessageKey, vars?: Record<string, unknown>): string {
-  return catalogs[locale][key].replace(/\{([A-Za-z_]\w*)\}/g, (match, name: string) => (
-    vars && Object.hasOwn(vars, name) ? String(vars[name]) : match
-  ));
+  return formatMessage(catalogs[locale][key], vars, locale);
 }
 
 export function formatDate(ts: number | Date, options?: Intl.DateTimeFormatOptions): string {
@@ -41,4 +39,10 @@ export function formatDate(ts: number | Date, options?: Intl.DateTimeFormatOptio
 
 export function formatRelative(value: number, unit: Intl.RelativeTimeFormatUnit): string {
   return new Intl.RelativeTimeFormat(locale).format(value, unit);
+}
+
+const EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh"]);
+/** Codex reasoning effort ("high") in the reader's language; an unknown value shows as it is. */
+export function effortLabel(value: string): string {
+  return EFFORTS.has(value) ? t(`effort.${value}` as MessageKey) : value;
 }

@@ -333,6 +333,8 @@ export interface AccountState {
   /** Plan usage: primary is the short window (e.g. 5 hours), secondary the long one (e.g. weekly). */
   usage?: { primary: UsageWindow | null; secondary: UsageWindow | null } | null;
   pendingLogin: { loginId: string; authUrl?: string; verificationUrl?: string; userCode?: string } | null;
+  /** False until Codex has said whether anyone is signed in, so the app does not offer a sign-in it may not need. */
+  checked?: boolean;
 }
 
 /** A PC with Codex that projects run on. The local app has exactly one, "local". */

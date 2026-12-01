@@ -50,6 +50,8 @@ export function RunnerAccount({ runner, send, compact = false }: { runner: Runne
               <a href={account.pendingLogin.verificationUrl} target="_blank" rel="noreferrer">{translate("runners.device_login_page")}</a>
             </div>}
           </div>
+        ) : runner.online && account.checked === false ? (
+          <div className="muted small">{translate("appSettings.checking")}</div>
         ) : runner.online ? (
           <div className="login">
             <button className="btn primary sm" onClick={() => send({ type: "login", runnerId: runner.id, method: "chatgpt" })}>{translate("runners.sign_in_with_chatgpt")}</button>

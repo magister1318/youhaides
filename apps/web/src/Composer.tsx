@@ -1,4 +1,4 @@
-import { t as translate } from "./i18n/index.ts";
+import { effortLabel, t as translate } from "./i18n/index.ts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { acceptComposerFiles, stagedComposerFiles } from "./composerFiles.ts";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
@@ -361,7 +361,7 @@ function ModelMenu({ models, thread, fallback, send }: { models: ModelOption[]; 
         <Dropdown.Root>
           <Dropdown.Trigger asChild>
             <button className="btn ghost sm model-trigger" title={translate("composer.reasoning_effort_for_this_thread_starting_with")}>
-              <span>{effort ?? fallback.effort ?? translate("composer.default", { value: "" })}</span>
+              <span>{effort ? effortLabel(effort) : fallback.effort ? effortLabel(fallback.effort) : translate("composer.default", { value: "" })}</span>
               <ChevronDown size={13} />
             </button>
           </Dropdown.Trigger>
@@ -372,13 +372,13 @@ function ModelMenu({ models, thread, fallback, send }: { models: ModelOption[]; 
                 <span className="menu-check">{!effort && <Check size={14} />}</span>
                 <div>
                   <div>{translate("composer.default_2")}</div>
-                  <div className="menu-desc">{fallback.source}: {fallback.effort ?? translate("composer.model_default")}</div>
+                  <div className="menu-desc">{fallback.source}: {fallback.effort ? effortLabel(fallback.effort) : translate("composer.model_default")}</div>
                 </div>
               </Dropdown.Item>
               {shown.efforts.map((e) => (
                 <Dropdown.Item key={e} className="menu-item" onSelect={() => set(thread.model ?? null, e)}>
                   <span className="menu-check">{effort === e && <Check size={14} />}</span>
-                  <div>{e}</div>
+                  <div>{effortLabel(e)}</div>
                 </Dropdown.Item>
               ))}
             </Dropdown.Content>

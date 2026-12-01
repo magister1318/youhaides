@@ -222,7 +222,7 @@ export const CHAT_PAGE = 60;
 
 export const id = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
-export const NO_ACCOUNT: AccountState = { loggedIn: false, email: null, plan: null, pendingLogin: null };
+export const NO_ACCOUNT: AccountState = { loggedIn: false, email: null, plan: null, pendingLogin: null, checked: false };
 
 /** The most of a tool's output, diff or result one activity row keeps for the person to expand. */
 const DETAIL_LIMIT = 4000;

@@ -1,4 +1,4 @@
-import { t as translate } from "./i18n/index.ts";
+import { t as translate, effortLabel } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import type { ModelChoice, ModelOption, Project } from "../../../packages/core/src/types.ts";
 import * as Dialog from "./Dialog.tsx";
@@ -19,7 +19,7 @@ function ModelSelect({ label, models, value, onChange }: { label: string; models
       </select>
       <select value={value?.effort ?? ""} onChange={(e) => onChange({ model: value?.model ?? null, effort: e.target.value || null })}>
         <option value="">{translate("projectSettings.default_effort")}</option>
-        {efforts.map((e) => <option key={e} value={e}>{e}</option>)}
+        {efforts.map((e) => <option key={e} value={e}>{effortLabel(e)}</option>)}
       </select>
     </div>
   );

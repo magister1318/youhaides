@@ -337,13 +337,22 @@ export async function refreshCodexDefaults(ctx: Context, runnerId?: string): Pro
 
 export async function refreshAccount(ctx: Context, runnerId?: string): Promise<AccountState> {
   const r = ctx.runner(runnerId);
-  const res = await ctx.codexOf(r).readAccount();
+  let res: Awaited<ReturnType<ReturnType<Context["codexOf"]>["readAccount"]>>;
+  try {
+    res = await ctx.codexOf(r).readAccount();
+  } catch (error) {
+    // Unknown is still an answer: offer the sign-in rather than "checking" forever.
+    r.info.account = { ...r.info.account, checked: true };
+    ctx.emitUi({ type: "runner", runner: r.info });
+    throw error;
+  }
   const acct = res.account;
   const account = (r.info.account = {
     ...r.info.account,
     loggedIn: acct?.type === "chatgpt",
     email: acct && "email" in acct ? (acct.email ?? null) : null,
     plan: acct && "planType" in acct ? (acct.planType ?? null) : null,
+    checked: true,
   });
   if (account.loggedIn) account.pendingLogin = null;
   ctx.emitUi({ type: "runner", runner: r.info });

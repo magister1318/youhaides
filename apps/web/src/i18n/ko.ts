@@ -629,5 +629,11 @@ export const ko = {
   "useYouhaness.could_not_confirm_delivery": "도착했는지 확인하지 못했습니다.",
   "useYouhaness.could_not_upload_the_file": "파일을 올리지 못했습니다: {value}",
   "workspaceLogic.awaiting_approval": "승인 대기",
-  "workspaceLogic.recently_completed": "최근 완료"
+  "workspaceLogic.recently_completed": "최근 완료",
+  "effort.none": "없음",
+  "effort.minimal": "최소",
+  "effort.low": "낮음",
+  "effort.medium": "보통",
+  "effort.high": "높음",
+  "effort.xhigh": "매우 높음"
 } as const;
