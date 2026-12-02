@@ -1,6 +1,6 @@
 import { CHUNK_BYTES, decode64, decodeText, encode64, encodeText, wait, type Frame } from "./protocol.ts";
 
-const MAX_FRAME = 20 * 1024;
+export const MAX_FRAME = 20 * 1024;
 const HIGH_WATER = 256 * 1024;
 const MAX_WS = 200 * 1024 * 1024;
 export type SendFrame = (frame: Frame) => Promise<void>;

@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
-import { createReadStream, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
@@ -505,6 +505,9 @@ try {
   assert.deepEqual(pageErrors, []);
   pass("Signals were encrypted, refs used 304, and disconnect deleted the device branch");
 
+  const iceLogDir = join(dataDir, "logs");
+  assert.equal(existsSync(iceLogDir), false);
+  writeFileSync(join(dataDir, "ice-debug"), "");
   const latePair = await api("pair", {});
   slowStun = true;
   const late = await context.newPage();
@@ -544,6 +547,25 @@ try {
   });
   await openPhone(late, latePair.link, true, false);
   assert.equal(await late.evaluate(() => window.sawRouterCandidate === true), false);
+  const lateLog = await until("a local ICE attempt file naming the mux port", () => {
+    if (!existsSync(iceLogDir)) return;
+    const file = readdirSync(iceLogDir).find((name) => /^ice-\d{8}-\d{6}\.log$/.test(name));
+    return file && readFileSync(join(iceLogDir, file), "utf8").includes(`UDP mux port ${icePort}`) ? join(iceLogDir, file) : undefined;
+  });
+  // An unrecognized USERNAME takes the mux's unhandled-request branch before integrity verification.
+  const username = "unknown-fixture:phone-fixture";
+  const integrityOffset = 24 + Math.ceil(username.length / 4) * 4;
+  const binding = Buffer.alloc(integrityOffset + 24);
+  binding.writeUInt16BE(1, 0);
+  binding.writeUInt16BE(binding.length - 20, 2);
+  binding.writeUInt32BE(0x2112a442, 4);
+  randomBytes(12).copy(binding, 8);
+  binding.writeUInt16BE(6, 20);
+  binding.writeUInt16BE(username.length, 22);
+  binding.write(username, 24);
+  binding.writeUInt16BE(8, integrityOffset);
+  binding.writeUInt16BE(20, integrityOffset + 2);
+  stun.send(binding, icePort, "127.0.0.1");
   await late.locator('.phone-options[title="직접 연결됨"]').waitFor({ timeout: 38_000 }).catch(async (error) => {
     const received = await late.evaluate(() => window.sawRouterCandidate === true);
     const attempts = (await api("status")).attempts.find((a) => a.deviceId === latePair.deviceId)?.directAttempts;
@@ -562,6 +584,7 @@ try {
   assert.equal(diagnostic.phone.outcome, "connected");
   assert.equal(diagnostic.phone.answerApplied, true);
   assert.equal(diagnostic.phone.statsAvailable, true);
+  assert.ok(Array.isArray(diagnostic.phone.checkingPairs));
   assert.ok(diagnostic.phone.remoteCandidatesAdded > 0);
   assert.equal(diagnostic.phone.answerCandidates.srflx, 1);
   const { host, srflx, prflx, relay, unknown } = diagnostic.phone.answerCandidates;
@@ -574,6 +597,13 @@ try {
   assert.deepEqual(diagnostic.pc.selectedPair, { localType: "host", remoteType: "prflx" });
   assert.equal(diagnostic.pc.remotePrflxObserved, true);
   assert.ok(diagnostic.pc.localCandidates.host > 0);
+  const trace = readFileSync(lateLog, "utf8");
+  for (const event of ["Demultiplexing incoming datagram from", "Found STUN request with unknown ICE ufrag",
+    "Found agent from ICE ufrag", "Obtained a new remote reflexive candidate", "Received STUN Binding request", "Sending STUN Binding response"]) {
+    assert.ok(trace.includes(event), `Local ICE log is missing ${event}`);
+  }
+  assert.ok(!trace.includes(username) && !trace.includes(access) && !trace.includes(github.token()));
+  assert.ok(!/a=ice-|candidate:|setRemoteDescription|"(?:ct|iv)":/.test(trace));
   await late.close();
   slowStun = false;
   pass(`A delayed PC answer upgraded on the first offer with a peer-reflexive candidate at ${lateRecord.directMs} ms`);

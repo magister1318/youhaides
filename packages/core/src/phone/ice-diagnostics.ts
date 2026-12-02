@@ -3,6 +3,7 @@ type CandidateType = typeof candidateTypes[number];
 const iceStates = ["new", "checking", "connected", "completed", "disconnected", "failed", "closed"] as const;
 const connectionStates = ["new", "connecting", "connected", "disconnected", "failed", "closed"] as const;
 const pairStates = ["frozen", "waiting", "in-progress", "failed", "succeeded", "unknown"] as const;
+const ipFamilies = ["ipv4", "ipv6", "unknown"] as const;
 const outcomes = ["connected", "failed", "given-up"] as const;
 export const MAX_ICE_PAIRS = 48;
 
@@ -13,14 +14,19 @@ export type IceStatsCounts = { local: number; remote: number; pairs: number };
 const candidateErrors = ["Candidate syntax is invalid", "Candidate media section is invalid", "Candidate ICE username does not match",
   "Remote description is missing", "Peer connection is closed", "Browser rejected the candidate"] as const;
 type CandidateError = typeof candidateErrors[number];
-type PhonePair = CandidatePairTypes & {
-  remoteMapped: boolean | null; selected: boolean; state: typeof pairStates[number];
+type PhonePairDetails = CandidatePairTypes & {
+  state: typeof pairStates[number];
   requestsSent?: number; responsesReceived?: number; requestsReceived?: number; responsesSent?: number; nominated?: boolean;
+};
+type PhonePair = PhonePairDetails & { remoteMapped: boolean | null; selected: boolean };
+export type CheckingPair = PhonePairDetails & {
+  localFamily: typeof ipFamilies[number]; remoteFamily: typeof ipFamilies[number];
+  remoteMapped: boolean; hasCurrentRoundTripTime: boolean;
 };
 export type PhoneIceReport = {
   outcome: typeof outcomes[number]; ice: IceTimeline; connection: IceTimeline;
   offerGatheringComplete?: boolean; offerCandidates?: CandidateCounts; answerApplied?: boolean; answerCandidates?: CandidateCounts;
-  statsCounts?: IceStatsCounts; checkingStats?: IceStatsCounts;
+  statsCounts?: IceStatsCounts; checkingStats?: IceStatsCounts; checkingPairs?: CheckingPair[];
   remoteCandidatesAdded?: number; remoteCandidateErrorCount?: number; remoteCandidateErrors?: CandidateError[];
   localCandidates: CandidateCounts; statsAvailable: boolean; pairs: PhonePair[]; omittedPairs: number;
 };
@@ -76,11 +82,16 @@ export function countCandidates(candidates: Iterable<{ type: unknown; address?: 
   const counts: CandidateCounts = { host: 0, srflx: 0, prflx: 0, relay: 0, unknown: 0, ipv4: 0, ipv6: 0 };
   for (const { type, address } of candidates) {
     counts[candidateType(type)]++;
-    if (typeof address !== "string") continue;
-    if (address.includes(":")) counts.ipv6++;
-    else if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)) counts.ipv4++;
+    const family = candidateFamily(address);
+    if (family !== "unknown") counts[family]++;
   }
   return counts;
+}
+
+export function candidateFamily(address: unknown): CheckingPair["localFamily"] {
+  if (typeof address !== "string") return "unknown";
+  if (address.includes(":")) return "ipv6";
+  return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(address) ? "ipv4" : "unknown";
 }
 
 export function markIceState(timeline: IceTimeline, state: string, ms: number, ice: boolean) {
@@ -123,6 +134,20 @@ function statsCounts(value: unknown): IceStatsCounts | undefined {
   if (local !== undefined && remote !== undefined && pairs !== undefined) return { local, remote, pairs };
 }
 
+function pairDetails(pair: Record<string, unknown>): PhonePairDetails {
+  return { localType: candidateType(pair.localType), remoteType: candidateType(pair.remoteType),
+    state: oneOf(pair.state, pairStates) ?? "unknown", nominated: bool(pair.nominated),
+    requestsSent: counter(pair.requestsSent), responsesReceived: counter(pair.responsesReceived),
+    requestsReceived: counter(pair.requestsReceived), responsesSent: counter(pair.responsesSent) };
+}
+
+export function sanitizeCheckingPair(value: unknown): CheckingPair {
+  const pair = object(value);
+  return { ...pairDetails(pair), localFamily: oneOf(pair.localFamily, ipFamilies) ?? "unknown",
+    remoteFamily: oneOf(pair.remoteFamily, ipFamilies) ?? "unknown", remoteMapped: pair.remoteMapped === true,
+    hasCurrentRoundTripTime: pair.hasCurrentRoundTripTime === true };
+}
+
 // Rebuild reports at the persistence boundary. Keep only predefined diagnostic strings.
 export function sanitizePhoneIceReport(value: unknown): PhoneIceReport | undefined {
   const source = object(value);
@@ -135,16 +160,13 @@ export function sanitizePhoneIceReport(value: unknown): PhoneIceReport | undefin
     offerCandidates: source.offerCandidates ? counts(source.offerCandidates) : undefined,
     answerApplied: bool(source.answerApplied), answerCandidates: source.answerCandidates ? counts(source.answerCandidates) : undefined,
     localCandidates: counts(source.localCandidates), statsCounts: statsCounts(source.statsCounts), checkingStats: statsCounts(source.checkingStats),
+    checkingPairs: Array.isArray(source.checkingPairs) ? source.checkingPairs.slice(0, MAX_ICE_PAIRS).map(sanitizeCheckingPair) : undefined,
     remoteCandidatesAdded: counter(source.remoteCandidatesAdded), remoteCandidateErrorCount: counter(source.remoteCandidateErrorCount),
     remoteCandidateErrors: Array.isArray(errors) ? candidateErrors.filter((message) => errors.includes(message)) : undefined,
     statsAvailable: source.statsAvailable === true, omittedPairs: counter(source.omittedPairs) ?? 0,
     pairs: (Array.isArray(source.pairs) ? source.pairs.slice(0, MAX_ICE_PAIRS) : []).map((item) => {
       const pair = object(item);
-      return { localType: candidateType(pair.localType), remoteType: candidateType(pair.remoteType),
-        remoteMapped: bool(pair.remoteMapped) ?? null, selected: pair.selected === true,
-        state: oneOf(pair.state, pairStates) ?? "unknown", nominated: bool(pair.nominated),
-        requestsSent: counter(pair.requestsSent), responsesReceived: counter(pair.responsesReceived),
-        requestsReceived: counter(pair.requestsReceived), responsesSent: counter(pair.responsesSent) };
+      return { ...pairDetails(pair), remoteMapped: bool(pair.remoteMapped) ?? null, selected: pair.selected === true };
     }),
   };
 }

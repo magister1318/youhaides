@@ -12,6 +12,7 @@ import type { DesktopNotice, UiEvent } from "../types.ts";
 import { PhoneAuth, type Credential, type DeviceCode } from "./auth.ts";
 import { answerRtc, rtcWriter, TunnelBridge } from "./bridge.ts";
 import { SignalError, SignalGitHub, WriteBudget } from "./github.ts";
+import { startIceDebug } from "./ice-debug.ts";
 import { candidateType, countCandidates, markIceState, readIceCandidate, sanitizePhoneIceReport, sdpCandidates, splitIceSdp, type PcIceReport } from "./ice-diagnostics.ts";
 import { IcePort } from "./ice-port.ts";
 import { installName, validInstall } from "./install.ts";
@@ -580,9 +581,13 @@ export class PhoneService {
         this.saveDirectAttempts(device, live, value, live.connected !== "direct" && !record.phone);
       }, { once: true });
       try {
+        const debug = await startIceDebug(stop.signal, this.options.testRtc ? this.options.dataDir : undefined);
+        stop.signal.throwIfAborted();
         const port = await this.ice.open(this.port);
+        debug?.muxPort(port);
         [sdp] = await Promise.all([
           answerRtc(value.sdp, (channel, peer) => {
+            debug?.connected();
             selected(false);
             this.direct(device, live, channel, peer, stop, value, parallel, advertised);
           },
@@ -626,7 +631,10 @@ export class PhoneService {
         const candidate = this.router.candidate;
         if (candidate && port === candidate.internalPort) {
           const mapped = injectMappedCandidate(sdp, candidate, port, candidate.internalAddress);
-          if (mapped !== sdp) advertised = candidate;
+          if (mapped !== sdp) {
+            advertised = candidate;
+            debug?.mappedPort(candidate.port);
+          }
           sdp = mapped;
         }
         answerMedia = splitIceSdp(sdp).media;

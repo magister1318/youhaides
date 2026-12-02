@@ -1,9 +1,10 @@
 import { WriteBudget, SignalError, SignalGitHub } from "../../../../packages/core/src/phone/github.ts";
-import { FrameWriter, parseFrame, sendWs, WsReader, type SendFrame } from "../../../../packages/core/src/phone/framing.ts";
-import { candidateErrorMessage, countCandidates, markIceState, readIceCandidate, sdpCandidates, splitIceSdp, type PhoneIceReport } from "../../../../packages/core/src/phone/ice-diagnostics.ts";
+import { FrameWriter, MAX_FRAME, parseFrame, sendWs, WsReader, type SendFrame } from "../../../../packages/core/src/phone/framing.ts";
+import { candidateErrorMessage, countCandidates, markIceState, readIceCandidate, sdpCandidates, splitIceSdp,
+  type CheckingPair, type PhoneIceReport } from "../../../../packages/core/src/phone/ice-diagnostics.ts";
 import { phoneInstall } from "../../../../packages/core/src/phone/install.ts";
 import { Mailbox, SlowQueue } from "../../../../packages/core/src/phone/mailbox.ts";
-import { branchFor, combineSignals, PHONE_PROTO, randomId, STUN, validToken, wait, type Answer, type Connection, type Frame, type Offer } from "../../../../packages/core/src/phone/protocol.ts";
+import { branchFor, combineSignals, encodeText, PHONE_PROTO, randomId, STUN, validToken, wait, type Answer, type Connection, type Frame, type Offer } from "../../../../packages/core/src/phone/protocol.ts";
 import { DirectAttemptWindow, directRetryDelay, ParallelConnection, rememberDirect } from "./connection.ts";
 import { summarizeIceStats } from "./ice-stats.ts";
 import { installed } from "./push.ts";
@@ -304,6 +305,7 @@ export class PhoneLink {
     const remoteCandidateErrors = new Set<ReturnType<typeof candidateErrorMessage>>();
     const report: PhoneIceReport = { outcome: "given-up", ice: [], connection: [], localCandidates: countCandidates([]),
       statsAvailable: false, pairs: [], omittedPairs: 0, remoteCandidatesAdded: 0, remoteCandidateErrorCount: 0 };
+    const checkingPairs = new Map<string, CheckingPair>();
     const gatheredCandidates = new Map<string, NonNullable<ReturnType<typeof readIceCandidate>>>();
     const race = this.race;
     try {
@@ -323,7 +325,33 @@ export class PhoneLink {
       const fail = () => { if (this.direct === current) this.lostDirect(); };
       channel.addEventListener("close", fail);
       channel.addEventListener("error", fail);
-      const markIce = () => markIceState(report.ice, pc.iceConnectionState, race.elapsed(), true);
+      let sampling = false;
+      const sampleChecking = () => {
+        if (finished || sampling || pc.iceConnectionState !== "checking") return;
+        sampling = true;
+        void pc.getStats().then((stats) => {
+          if (finished) return;
+          const { statsCounts } = summarizeIceStats(stats, mapped, checkingPairs);
+          const previous = report.checkingStats;
+          if (!previous || statsCounts.pairs > previous.pairs ||
+            (statsCounts.pairs === previous.pairs && statsCounts.remote + statsCounts.local > previous.remote + previous.local)) {
+            report.checkingStats = statsCounts;
+          }
+        }).catch(() => {}).finally(() => { sampling = false; });
+      };
+      const markIce = () => {
+        markIceState(report.ice, pc.iceConnectionState, race.elapsed(), true);
+        if (finished) return;
+        if (pc.iceConnectionState === "checking") {
+          if (checkingTimer === undefined) {
+            sampleChecking();
+            checkingTimer = setInterval(sampleChecking, 2000);
+          }
+        } else {
+          clearInterval(checkingTimer);
+          checkingTimer = undefined;
+        }
+      };
       const markConnection = () => markIceState(report.connection, pc.connectionState, race.elapsed(), false);
       markIce();
       markConnection();
@@ -424,19 +452,6 @@ export class PhoneLink {
         additions = additions.then(() => add(candidate, section));
       };
       for (const frame of lateRemote.values()) applyLate(frame);
-      let sampling = false;
-      checkingTimer = setInterval(() => {
-        if (finished || sampling || pc.iceConnectionState !== "checking") return;
-        sampling = true;
-        void pc.getStats().then((stats) => {
-          const { statsCounts } = summarizeIceStats(stats, mapped);
-          const previous = report.checkingStats;
-          if (!finished && (!previous || statsCounts.pairs > previous.pairs ||
-            (statsCounts.pairs === previous.pairs && statsCounts.remote + statsCounts.local > previous.remote + previous.local))) {
-            report.checkingStats = statsCounts;
-          }
-        }).catch(() => {}).finally(() => { sampling = false; });
-      }, 1000);
       while (channel.readyState !== "open" && keepTrying()) await wait(50, signal);
       if (!keepTrying()) return;
       await this.hello(current.send);
@@ -467,6 +482,7 @@ export class PhoneLink {
           failed || pc.iceConnectionState === "failed" || pc.connectionState === "failed" ? "failed" : "given-up";
         report.localCandidates = countCandidates(gatheredCandidates.values());
         report.remoteCandidateErrors = [...remoteCandidateErrors];
+        report.checkingPairs = [...checkingPairs.values()];
         try {
           const stats = await Promise.race([pc.getStats(), wait(500).then(() => undefined)]);
           if (stats) {
@@ -486,6 +502,11 @@ export class PhoneLink {
         if (connected) {
           const { firstScreenMs, directMs } = race;
           const selectedMapped = report.pairs.some((pair) => pair.selected && pair.remoteMapped === true);
+          // Final pairs are sorted with the selected and mapped pairs first. Preserve the checking history.
+          while (report.pairs.length > 1 && encodeText(JSON.stringify(frame)).byteLength > MAX_FRAME) {
+            report.pairs.pop();
+            report.omittedPairs++;
+          }
           if (firstScreenMs !== undefined) {
             void candidate.send({ t: "screen", firstScreenMs, directMs, mapped: selectedMapped }).catch(() => {});
           }
