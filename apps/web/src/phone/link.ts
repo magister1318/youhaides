@@ -299,7 +299,6 @@ export class PhoneLink {
     let answering: typeof this.pendingAnswer;
     let attempted = false;
     let failed = false;
-    let mapped: ReturnType<typeof readIceCandidate>;
     let checkingTimer: ReturnType<typeof setInterval> | undefined;
     let finished = false;
     const remoteCandidateErrors = new Set<ReturnType<typeof candidateErrorMessage>>();
@@ -331,7 +330,7 @@ export class PhoneLink {
         sampling = true;
         void pc.getStats().then((stats) => {
           if (finished) return;
-          const { statsCounts } = summarizeIceStats(stats, mapped, checkingPairs);
+          const { statsCounts } = summarizeIceStats(stats, checkingPairs);
           const previous = report.checkingStats;
           if (!previous || statsCounts.pairs > previous.pairs ||
             (statsCounts.pairs === previous.pairs && statsCounts.remote + statsCounts.local > previous.remote + previous.local)) {
@@ -422,7 +421,6 @@ export class PhoneLink {
       const answer = receipt.value;
       if (!answer.sdp || answer.sdp.length >= 100_000 || !keepTrying()) return;
       if (answer.proto !== PHONE_PROTO) return;
-      mapped = sdpCandidates(answer.sdp).find((entry) => entry.foundation === "youhaness" && entry.component === 1 && entry.protocol === "udp");
       report.answerCandidates = countCandidates(sdpCandidates(answer.sdp));
       const { description, media } = splitIceSdp(answer.sdp);
       report.answerApplied = false;
@@ -486,7 +484,7 @@ export class PhoneLink {
         try {
           const stats = await Promise.race([pc.getStats(), wait(500).then(() => undefined)]);
           if (stats) {
-            const summary = summarizeIceStats(stats, mapped);
+            const summary = summarizeIceStats(stats);
             const localCandidates = gatheredCandidates.size ? {
               ...report.localCandidates,
               ipv4: Math.max(report.localCandidates.ipv4, summary.localCandidates.ipv4),
@@ -501,14 +499,13 @@ export class PhoneLink {
           ? this.sendSlow(frame).catch(() => {}) : undefined;
         if (connected) {
           const { firstScreenMs, directMs } = race;
-          const selectedMapped = report.pairs.some((pair) => pair.selected && pair.remoteMapped === true);
-          // Final pairs are sorted with the selected and mapped pairs first. Preserve the checking history.
+          // Final pairs are sorted with the selected pair first. Preserve the checking history.
           while (report.pairs.length > 1 && encodeText(JSON.stringify(frame)).byteLength > MAX_FRAME) {
             report.pairs.pop();
             report.omittedPairs++;
           }
           if (firstScreenMs !== undefined) {
-            void candidate.send({ t: "screen", firstScreenMs, directMs, mapped: selectedMapped }).catch(() => {});
+            void candidate.send({ t: "screen", firstScreenMs, directMs }).catch(() => {});
           }
           void candidate.send(frame).catch(sendSlow);
         } else void sendSlow();

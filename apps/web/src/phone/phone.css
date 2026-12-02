@@ -246,8 +246,6 @@ button.phone-connected { min-height: var(--phone-header-height); background: non
 .phone-section-head > div { display: grid; gap: 4px; }
 .phone-section-head > button { white-space: nowrap; }
 .phone-wizard, .phone-tests, .phone-device-list { display: grid; gap: 8px; }
-.phone-router { display: grid; gap: 4px; padding-block: 10px; border-block: 1px solid var(--border); }
-.phone-router > label { justify-self: start; }
 .phone-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .phone-steps[hidden] { display: none; }
 .phone-steps li, .phone-github { padding: 6px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }

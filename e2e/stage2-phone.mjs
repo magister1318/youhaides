@@ -11,10 +11,7 @@ import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 import { WebSocket } from "ws";
-import { Cipher } from "../packages/core/src/phone/protocol.ts";
 import { startMockGitHub } from "../packages/core/test/mock-github.ts";
-import { fixtureExternal, startMockIgd } from "../packages/core/test/mock-igd.ts";
-
 const shots = process.env.YOUHANESS_S2_SHOTS;
 const root = resolve("apps/web/dist-remote");
 const base = "/youhaides/";
@@ -35,7 +32,6 @@ fixturePage.listen(0, "127.0.0.1");
 await once(fixturePage, "listening");
 const pwa = `http://127.0.0.1:${fixturePage.address().port}${base}`;
 const github = await startMockGitHub();
-const igd = await startMockIgd();
 const stun = createSocket("udp4");
 let slowStun = false;
 stun.on("message", (request, sender) => {
@@ -62,7 +58,7 @@ const access = randomBytes(32).toString("base64url");
 const core = spawn(process.execPath, ["--import", "tsx", "packages/core/src/main.ts", "--desktop", "--mock"], {
   env: { ...process.env, YOUHANESS_TOKEN: access, YOUHANESS_DATA_DIR: dataDir, YOUHANESS_PORT: "0", YOUHANESS_SYSTEM_LOCALE: "ko",
     YOUHANESS_GITHUB_APP_CLIENT_ID: "fixture_device_app", YOUHANESS_GITHUB_APP_SLUG: "youhaness-fixture",
-    YOUHANESS_MOCK_GITHUB_URL: github.origin, YOUHANESS_MOCK_IGD_URL: igd.url.href, YOUHANESS_MOCK_STUN: `stun:127.0.0.1:${stun.address().port}`,
+    YOUHANESS_MOCK_GITHUB_URL: github.origin, YOUHANESS_MOCK_STUN: `stun:127.0.0.1:${stun.address().port}`,
     YOUHANESS_PWA_URL: pwa },
   stdio: ["pipe", "pipe", "inherit"], windowsHide: true,
 });
@@ -192,12 +188,6 @@ try {
       if (typeof Notification !== "undefined") Object.defineProperty(Notification, "permission", { get: () => "default" });
       if (!("PushManager" in window)) Object.defineProperty(window, "PushManager", { value: class {} });
       Object.defineProperty(navigator, "connection", { value: Object.assign(new EventTarget(), { effectiveType: "4g" }) });
-      const addCandidate = RTCPeerConnection.prototype.addIceCandidate;
-      RTCPeerConnection.prototype.addIceCandidate = async function (candidate) {
-        await addCandidate.call(this, candidate);
-        window.sawRouterCandidate ||= candidate?.sdpMid === "0" && candidate.sdpMLineIndex === 0 &&
-          /^candidate:youhaness 1 UDP 1694498815 \S+ \d+ typ srflx raddr \S+ rport \d+$/i.test(candidate.candidate);
-      };
     });
     await context.route("https://api.github.com/**", async (route) => {
       const url = new URL(route.request().url());
@@ -226,33 +216,6 @@ try {
   await picture(phone, "phone-390x844-02-add-to-home");
   await phone.getByRole("button", { name: "뒤로", exact: true }).click();
   await phoneSettings.getByRole("button", { name: "QR 표시" }).click();
-  const router = phoneSettings.getByRole("checkbox", { name: "공유기 자동 포트 열기" });
-  const mappedStatus = phoneSettings.getByText(/공유기가 포트 매핑을 등록했어요 \(외부 UDP 포트 \d+\)/);
-  await mappedStatus.waitFor();
-  assert.equal(await router.isChecked(), true);
-  assert.equal(igd.entries.size, 1);
-  const [icePort] = igd.entries.keys();
-  assert.ok(icePort >= 40000 && icePort <= 60000 && icePort !== port);
-  const stateFile = join(dataDir, "secrets", "phone.json");
-  assert.equal(JSON.parse(readFileSync(stateFile, "utf8")).icePort, icePort);
-  await phoneSettings.getByText(/Windows에서 이 네트워크가 공용/).waitFor();
-  await router.click();
-  await phoneSettings.getByText("공유기 자동 연결: 꺼짐").waitFor();
-  assert.equal(await router.isChecked(), false);
-  assert.equal(JSON.parse(readFileSync(stateFile, "utf8")).autoMap, false);
-  assert.equal(igd.entries.size, 0);
-  igd.setExternal("100.70.1.2");
-  await router.click();
-  await phoneSettings.getByText("공유기가 다른 공유기 뒤에 있어요(이중 NAT)").waitFor();
-  assert.equal(await router.isChecked(), true);
-  assert.equal(igd.entries.size, 0);
-  await router.click();
-  await phoneSettings.getByText("공유기 자동 연결: 꺼짐").waitFor();
-  igd.setExternal(fixtureExternal);
-  await router.click();
-  await mappedStatus.waitFor();
-  assert.deepEqual([...igd.entries.keys()], [icePort]);
-  pass("Router status shows the mapped UDP port, Windows Public hint and double NAT, and the toggle removes the lease");
   const pairing = phoneSettings.locator(".phone-qr");
   const qr = pairing.locator("img");
   await qr.waitFor();
@@ -342,7 +305,9 @@ try {
   await picture(desktop, "desktop-1280x800-06-test-results");
   const state = await api("status");
   assert.ok(state.attempts.some((a) => a.result === "direct-host" || a.result === "direct-ipv6"));
-  assert.equal(await phone.evaluate(() => window.sawRouterCandidate === true), true);
+  const stateFile = join(dataDir, "secrets", "phone.json");
+  const { icePort } = JSON.parse(readFileSync(stateFile, "utf8"));
+  assert.ok(icePort >= 40000 && icePort <= 60000 && icePort !== port);
   const initialDirect = state.attempts.find((a) => a.directMs > 0 && a.firstScreenMs === a.directMs);
   assert.ok(initialDirect && initialDirect.directMs < 15_000);
   assert.ok(!JSON.stringify(state).includes(github.token()));
@@ -423,7 +388,7 @@ try {
   slow.on("pageerror", (error) => pageErrors.push(error.message));
   await openPhone(slow, slowPair.link, true);
   const slowBar = await slow.locator(".thread-pane .composer-bar").boundingBox();
-  assert.ok(slowBar && slowBar.y + slowBar.height <= 844, "the slow mode composer send controls must fit");
+  assert.ok(slowBar && slowBar.y + slowBar.height <= 844, "the Data connection composer send controls must fit");
   if (await slow.locator(".phone-push").isVisible()) await slow.getByRole("button", { name: "나중에", exact: true }).click();
   const banner = slow.locator(".phone-status.slow");
   for (const colorScheme of ["light", "dark"]) {
@@ -451,7 +416,7 @@ try {
   const optionsButton = slow.locator(".phone-options");
   await optionsButton.click();
   const menu = slow.locator(".phone-menu");
-  assert.equal(await menu.locator(".phone-menu-state").textContent(), "느린 연결");
+  assert.equal(await menu.locator(".phone-menu-state").textContent(), "데이터 연결");
   const menuBox = await menu.boundingBox();
   assert.ok(menuBox && menuBox.y > box.y + box.height && menuBox.x + menuBox.width <= 390);
   assert.deepEqual(await menu.locator(".phone-menu-row").allTextContents(), ["연결 테스트 실행", "휴대폰 알림", "PC 추가", "이 PC 지우기"]);
@@ -463,17 +428,17 @@ try {
   assert.equal(await optionsButton.evaluate((el) => document.activeElement === el), true);
   assert.equal(await slow.locator(".thread-pane .composer-bar").isVisible(), true);
   await optionsButton.click();
-  await slow.getByRole("button", { name: "느린 연결 · 몇 초 늦게 보여요" }).tap();
+  await slow.getByRole("button", { name: "데이터 연결" }).tap();
   await menu.waitFor({ state: "hidden" });
   await slow.getByText(/약 30초 후 다시 시도하고, 이후에는 2분마다 시도해요/).waitFor();
   await optionsButton.click();
   assert.ok((await menu.boundingBox()).y > (await banner.boundingBox()).y + (await banner.boundingBox()).height);
   await menu.getByRole("button", { name: "이 PC 지우기" }).click();
   await slow.getByRole("dialog", { name: /연결을 지울까요/ }).getByRole("button", { name: "취소" }).click();
-  pass("Slow banner meets AA in both themes and the PC menu anchors, dismisses and confirms removal");
+  pass("Data connection banner meets AA in both themes and the PC menu anchors, dismisses and confirms removal");
   await slow.getByText(/마지막 업데이트 \d+초 전/).waitFor();
   await checkInsets(slow, ".phone-root");
-  await slow.getByRole("button", { name: "느린 연결 · 몇 초 늦게 보여요" }).click();
+  await slow.getByRole("button", { name: "데이터 연결" }).click();
   await command(slow, "/say slow-from-phone", "slow-from-phone");
   await approve(slow, "slow-phone");
   const oversized = await slow.evaluate(async (path) => {
@@ -485,8 +450,8 @@ try {
   assert.ok(slowRecord.firstScreenMs > 0 && slowRecord.firstScreenMs < 10_000);
   assert.equal(slowRecord.result, "slow");
   assert.equal(slowRecord.directMs, undefined);
-  pass(`Forced slow mode opened in ${slowRecord.firstScreenMs} ms, handled approvals, and enforced the file size limit`);
-  await phoneSettings.getByRole("table").getByText("느린 연결", { exact: true }).waitFor();
+  pass(`Forced Data connection opened in ${slowRecord.firstScreenMs} ms, handled approvals, and enforced the file size limit`);
+  await phoneSettings.getByRole("table").getByText("데이터 연결", { exact: true }).waitFor();
   await phoneSettings.getByRole("table").getByText(/첫 화면 \d+\.\d초 · 직접 연결 안 됨/).waitFor();
   await phoneSettings.getByRole("table").evaluate((table) => table.scrollIntoView({ block: "center" }));
   await picture(desktop, "desktop-1280x800-07-direct-and-slow-results");
@@ -497,7 +462,7 @@ try {
     assert.ok(!write.text.includes(github.token()));
   }
   const forcedSlowDevice = phoneSettings.locator(".phone-device").filter({ has: desktop.getByText("Android · Chrome", { exact: true }) });
-  await forcedSlowDevice.getByText("느린 연결", { exact: true }).waitFor();
+  await forcedSlowDevice.getByText("데이터 연결", { exact: true }).waitFor();
   await forcedSlowDevice.getByRole("button", { name: "연결 해제" }).click();
   await desktop.getByRole("dialog", { name: /연결을 해제할까요/ }).getByRole("button", { name: "연결 해제" }).click();
   await until("fixture branch removed", () => !github.branches.has(`d-${slowPair.deviceId}`));
@@ -508,33 +473,11 @@ try {
 
   const iceLogDir = join(dataDir, "logs");
   assert.equal(existsSync(iceLogDir), false);
-  const passiveFlag = join(dataDir, "ice-passive");
-  writeFileSync(passiveFlag, "");
-  const latePair = await api("pair", {});
-  const stunPort = stun.address().port;
-  const inOffer = `candidate:passiveoffer 1 udp 1694498815 127.0.0.2 ${stunPort} typ srflx raddr 127.0.0.1 rport ${stunPort}`;
-  const trickled = `candidate:passivetrickle 1 udp 2122260223 127.0.0.3 ${stunPort} typ host`;
+  const traceFlag = join(dataDir, "ice-debug");
+  writeFileSync(traceFlag, "");
   slowStun = true;
+  const latePair = await api("pair", {});
   const late = await context.newPage();
-  await late.addInitScript(({ inOffer, trickled }) => {
-    // Give both signaling paths a routable numeric candidate without changing the browser's ICE agent.
-    const prototype = RTCPeerConnection.prototype;
-    const { get: localDescription } = Object.getOwnPropertyDescriptor(prototype, "localDescription");
-    const listen = prototype.addEventListener;
-    Object.defineProperty(prototype, "localDescription", { get() {
-      const local = localDescription.call(this);
-      return local && { type: local.type, sdp: local.sdp.replace(/^(a=mid:0\r\n)/m, `$1a=${inOffer}\r\n`) };
-    } });
-    prototype.addEventListener = function (type, callback, options) {
-      let sent = false;
-      return listen.call(this, type, type === "icecandidate" ? function (event) {
-        callback.call(this, event);
-        if (sent || !event.candidate) return;
-        sent = true;
-        callback.call(this, { candidate: { candidate: trickled, sdpMid: event.candidate.sdpMid } });
-      } : callback, options);
-    };
-  }, { inOffer, trickled });
   let answerReads = 0;
   let answerVisibleAt = 0;
   await late.route("https://api.github.com/**", async (route) => {
@@ -557,63 +500,16 @@ try {
     await route.fulfill({ response });
   });
   await openPhone(late, latePair.link, true, false);
-  assert.equal(await late.evaluate(() => window.sawRouterCandidate === true), false);
-  const fixtureDevice = JSON.parse(readFileSync(stateFile, "utf8")).devices.find((entry) => entry.id === latePair.deviceId);
-  const cipher = new Cipher(fixtureDevice.key, latePair.deviceId);
-  const directOffer = await until("the passive fixture candidate in the offer", async () => {
-    for (const { branch, path, text } of github.writes) {
-      if (branch !== `d-${latePair.deviceId}` || !path.endsWith("/offer.json")) continue;
-      const offer = await cipher.open("phone", "offer", text);
-      if (offer?.value.sdp.includes(inOffer)) return offer;
-    }
-  });
-  const candidateSequence = await until("the passive fixture candidate in a trickle batch", async () => {
-    for (const { branch, path, text } of github.writes) {
-      if (branch !== `d-${latePair.deviceId}` || !path.endsWith("/up.json")) continue;
-      const batch = await cipher.open("phone", "up", text);
-      const index = batch?.value.frames.findIndex((frame) =>
-        frame.t === "direct-candidate" && frame.offerId === directOffer.id && frame.candidate === trickled) ?? -1;
-      if (index >= 0) return batch.value.start + index;
-    }
-  });
-  await until("the PC acknowledged the trickle batch", async () => {
-    for (const { branch, path, text } of github.writes) {
-      if (branch !== "pc" || !path.endsWith(`/${latePair.deviceId}/down.json`)) continue;
-      const batch = await cipher.open("pc", "down", text);
-      if (batch?.value.session === directOffer.value.session && batch.value.ack >= candidateSequence) return true;
-    }
-  });
-  const lateLog = await until("a local ICE attempt file naming the mux port", () => {
-    if (!existsSync(iceLogDir)) return;
-    const file = readdirSync(iceLogDir).find((name) => /^ice-\d{8}-\d{6}\.log$/.test(name));
-    return file && readFileSync(join(iceLogDir, file), "utf8").includes(`UDP mux port ${icePort}`) ? join(iceLogDir, file) : undefined;
-  });
-  // An unrecognized USERNAME takes the mux's unhandled-request branch before integrity verification.
-  const username = "unknown-fixture:phone-fixture";
-  const integrityOffset = 24 + Math.ceil(username.length / 4) * 4;
-  const binding = Buffer.alloc(integrityOffset + 24);
-  binding.writeUInt16BE(1, 0);
-  binding.writeUInt16BE(binding.length - 20, 2);
-  binding.writeUInt32BE(0x2112a442, 4);
-  randomBytes(12).copy(binding, 8);
-  binding.writeUInt16BE(6, 20);
-  binding.writeUInt16BE(username.length, 22);
-  binding.write(username, 24);
-  binding.writeUInt16BE(8, integrityOffset);
-  binding.writeUInt16BE(20, integrityOffset + 2);
-  stun.send(binding, icePort, "127.0.0.1");
   await late.locator('.phone-options[title="직접 연결됨"]').waitFor({ timeout: 38_000 }).catch(async (error) => {
-    const received = await late.evaluate(() => window.sawRouterCandidate === true);
     const attempts = (await api("status")).attempts.find((a) => a.deviceId === latePair.deviceId)?.directAttempts;
-    throw new Error(`The first delayed answer did not upgrade: reads=${answerReads}, candidate=${received}, attempts=${JSON.stringify(attempts)}`, { cause: error });
+    throw new Error(`The first delayed answer did not upgrade: reads=${answerReads}, attempts=${JSON.stringify(attempts)}`, { cause: error });
   });
   const lateRecord = await until("diagnostics for the delayed first answer", () => {
-    const state = JSON.parse(readFileSync(join(dataDir, "secrets", "phone.json"), "utf8"));
+    const state = JSON.parse(readFileSync(stateFile, "utf8"));
     return state.attempts.find((a) => a.deviceId === latePair.deviceId && a.directMs && a.directAttempts?.[0]?.phone);
   });
   assert.equal(lateRecord.directAttempts.length, 1);
   const [diagnostic] = lateRecord.directAttempts;
-  assert.equal(diagnostic.mappedCandidate, true);
   assert.ok(diagnostic.answerReceivedMs >= 25_000 && diagnostic.answerReceivedMs < lateRecord.directMs);
   assert.ok(diagnostic.pcIce.some(({ state, ms }) => state === "checking" && ms < diagnostic.answerReceivedMs));
   assert.ok(diagnostic.pcIce.some(({ state }) => state === "connected" || state === "completed"));
@@ -622,36 +518,30 @@ try {
   assert.equal(diagnostic.phone.statsAvailable, true);
   assert.ok(Array.isArray(diagnostic.phone.checkingPairs));
   assert.ok(diagnostic.phone.remoteCandidatesAdded > 0);
-  assert.equal(diagnostic.phone.answerCandidates.srflx, 1);
+  assert.equal(diagnostic.phone.answerCandidates.srflx, 0);
   const { host, srflx, prflx, relay, unknown } = diagnostic.phone.answerCandidates;
   assert.ok(diagnostic.phone.remoteCandidatesAdded > host + srflx + prflx + relay + unknown);
   assert.equal(diagnostic.phone.remoteCandidateErrorCount, 0);
   assert.ok(diagnostic.phone.statsCounts.local > 0 && diagnostic.phone.statsCounts.remote > 0);
   assert.ok(diagnostic.phone.pairs.some(({ selected, state }) => selected && state === "succeeded"));
   assert.ok(diagnostic.phone.connection.some(({ state }) => state === "connected"));
-  assert.ok(diagnostic.phone.offerCandidates.srflx > 0);
-  assert.deepEqual(diagnostic.pc.selectedPair, { localType: "host", remoteType: "prflx" });
-  assert.equal(diagnostic.pc.remotePrflxObserved, true);
-  assert.ok(diagnostic.pc.localCandidates.host > 0);
-  assert.equal(diagnostic.pc.remoteCandidates.host, 0);
-  assert.equal(diagnostic.pc.remoteCandidates.srflx, 0);
-  const trace = readFileSync(lateLog, "utf8");
-  for (const event of ["Demultiplexing incoming datagram from", "Found STUN request with unknown ICE ufrag",
-    "Found agent from ICE ufrag", "Obtained a new remote reflexive candidate", "Received STUN Binding request",
-    "Sending STUN Binding response", "ICE passive mode on"]) {
-    assert.ok(trace.includes(event), `Local ICE log is missing ${event}`);
-  }
-  const beforePhoneCheck = trace.slice(0, trace.indexOf("Received STUN Binding request"));
-  const destinations = [...beforePhoneCheck.matchAll(/Sending STUN request to (\S+)/g)].map((match) => match[1]);
-  assert.ok(destinations.length > 0 && destinations.every((destination) => destination === `127.0.0.1:${stunPort}`));
-  assert.ok(!trace.includes(`Sending STUN request to 127.0.0.2:${stunPort}`));
-  assert.ok(!trace.includes(`Sending STUN request to 127.0.0.3:${stunPort}`));
-  assert.ok(!trace.includes(username) && !trace.includes(access) && !trace.includes(github.token()));
+  assert.ok(diagnostic.pc.localCandidates.srflx > 0);
+  const trace = await until("a local ICE trace for the delayed direct connection", () => {
+    if (!existsSync(iceLogDir)) return;
+    for (const name of readdirSync(iceLogDir)) {
+      const trace = readFileSync(join(iceLogDir, name), "utf8");
+      if (trace.includes("data channel opened")) return trace;
+    }
+  });
+  assert.ok(trace.includes("ICE attempt started"));
+  assert.ok(trace.includes(`UDP mux port ${icePort}`));
+  assert.ok(trace.includes("STUN server binding successful"));
+  assert.ok(!trace.includes(access) && !trace.includes(github.token()));
   assert.ok(!/a=ice-|candidate:|setRemoteDescription|"(?:ct|iv)":/.test(trace));
   await late.close();
-  rmSync(passiveFlag);
+  rmSync(traceFlag);
   slowStun = false;
-  pass(`Passive ICE ignored offer and trickled candidates, then upgraded on the first answer with a peer-reflexive candidate at ${lateRecord.directMs} ms`);
+  pass(`Late STUN candidate reached the phone, the delayed answer upgraded to direct at ${lateRecord.directMs} ms, and the opt-in trace stayed local`);
 
   const failurePair = await api("pair", {});
   const failedDirect = await context.newPage();
@@ -691,7 +581,7 @@ try {
   });
   await failedDirect.waitForFunction(() => typeof window.rejectDirectAnswer === "function");
   await failedDirect.evaluate(() => window.rejectDirectAnswer());
-  const failure = await until("failed phone diagnostic sent via slow mode", async () => {
+  const failure = await until("failed phone diagnostic sent via the Data connection", async () => {
     const attempt = await failedAttempt();
     const diagnostic = attempt?.directAttempts?.[0];
     return diagnostic?.phone && { result: attempt.result, diagnostic };
@@ -758,7 +648,7 @@ try {
   await upgrade.locator(".thread-pane .to-bottom").click();
   await command(upgrade, "/say upgraded-phone", "upgraded-phone");
   await upgrade.close();
-  pass(`A connection change upgraded the slow session over real WebRTC (${before.firstScreenMs} ms / ${after.directMs} ms) with the same page, draft, scroll and test row`);
+  pass(`A connection change upgraded the Data connection over real WebRTC (${before.firstScreenMs} ms / ${after.directMs} ms) with the same page, draft, scroll and test row`);
 
   const iosOptions = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "ko-KR",
     userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1" };
@@ -790,7 +680,7 @@ try {
     const closed = record?.pcIce.find(({ state }) => state === "closed");
     return closed && { acknowledged: record.pc.answerAckMs, closed: closed.ms };
   }, 45_000);
-  assert.ok(closedFailure.closed - closedFailure.acknowledged >= 30_000);
+  assert.ok(closedFailure.closed - closedFailure.acknowledged >= 34_900);
   pass(`The PC ICE peer stayed open for ${closedFailure.closed - closedFailure.acknowledged} ms after acknowledging answer receipt`);
 
   await phoneSettings.getByRole("button", { name: "기록 지우기" }).click();
@@ -843,10 +733,6 @@ try {
     await ios.close();
   }
   pass("English and Japanese pairing and iPhone guides honor all four simulated safe-area insets");
-  assert.equal(igd.entries.size, 1);
-  core.stdin.end();
-  await until("app exit to delete the router lease", () => igd.entries.size === 0, 6500);
-  pass("App exit deletes the router mapping");
   console.log(`Stage 2 passed ${count} checks`);
 } finally {
   socket?.close();
@@ -857,7 +743,6 @@ try {
     await exited;
   }
   lines.close();
-  await igd.stop();
   stun.close();
   await github.stop();
   await new Promise((done) => { fixturePage.closeAllConnections(); fixturePage.close(done); });

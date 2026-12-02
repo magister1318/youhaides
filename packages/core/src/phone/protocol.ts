@@ -22,9 +22,8 @@ export interface Pairing {
 }
 
 export type Connection = "direct" | "slow";
-export type Result = "direct-host" | "direct-srflx" | "direct-ipv6" | "direct-mapped" | "slow" | "failed";
+export type Result = "direct" | "direct-host" | "direct-srflx" | "direct-ipv6" | "slow" | "failed";
 export interface DirectAttempt {
-  mappedCandidate: boolean;
   answerReceivedMs?: number;
   pcIce: IceTimeline;
   pc?: PcIceReport;
@@ -47,7 +46,7 @@ export interface Attempt {
 export type Frame =
   | { t: "hello"; proto: number; version: string; vapid?: string }
   | { t: "visibility"; visible: boolean }
-  | { t: "screen"; firstScreenMs: number; directMs?: number; mapped?: boolean; remote?: { address: string; port: number } }
+  | { t: "screen"; firstScreenMs: number; directMs?: number }
   | { t: "answer-received"; offerId: string; ms: number }
   | { t: "direct-diagnostics"; offerId: string; report: PhoneIceReport }
   | { t: "direct-candidate"; offerId: string; candidate: string; mid: string }

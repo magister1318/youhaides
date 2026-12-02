@@ -329,7 +329,7 @@ function ConnectionView({ link, devices, select, onRetry, onAdd, onForget, onGui
         <div className="phone-connection-bar">
           {slow ? <button type="button" className="phone-connected" aria-expanded={slowDetails}
             aria-controls={slowDetails ? "phone-slow-details" : undefined} onClick={() => setSlowDetails(!slowDetails)}>
-            <Wifi size={16} aria-hidden="true" /><span>{t("phone.slow_banner")}</span><ChevronDown className="phone-details-chevron" size={14} aria-hidden="true" />
+            <Wifi size={16} aria-hidden="true" /><span>{connectionLabel}</span><ChevronDown className="phone-details-chevron" size={14} aria-hidden="true" />
           </button> : <span role="status" className="phone-connected"><Check size={16} aria-hidden="true" />{connectionLabel}</span>}
         </div>
         {slow && slowDetails && <div className="phone-slow-details" id="phone-slow-details">

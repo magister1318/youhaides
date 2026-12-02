@@ -12,7 +12,6 @@ import { LOCAL_RUNNER } from "./orchestrator.ts";
 import { createLocalOrchestrator } from "./local.ts";
 import { startUiServer } from "./server.ts";
 import { TESTED_CODEX_VERSION } from "./types.ts";
-import { mapIgd } from "./phone/router-igd.ts";
 import { PhoneService } from "./phone/service.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -159,15 +158,9 @@ function manageUpdates(codex: CodexAppServer): void {
 const backup = new Backups(orch, host, !mock);
 const mockGitHub = mock && process.env.YOUHANESS_MOCK_GITHUB_URL;
 const mockOrigin = mockGitHub && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(mockGitHub) ? mockGitHub : undefined;
-const mockIgd = mock && process.env.YOUHANESS_MOCK_IGD_URL;
-const mockIgdUrl = mockIgd && /^http:\/\/127\.0\.0\.1:\d{1,5}\/igd\.xml$/.test(mockIgd) ? new URL(mockIgd) : undefined;
 const mockStun = mock && process.env.YOUHANESS_MOCK_STUN;
 const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "0.3.0", testRtc: mock,
   testStun: mockStun && /^stun:127\.0\.0\.1:\d{1,5}$/.test(mockStun) ? mockStun : undefined,
-  ...(mockIgdUrl ? { testRouter: {
-    route: async () => ({ gateway: "127.0.0.1", address: "127.0.0.1", publicNetwork: true }),
-    map: (route, port, signal) => mapIgd(route, port, [mockIgdUrl], signal),
-  } } : {}),
   ...(mock ? {
     clientId: mockOrigin ? undefined : "",
     fetcher: ((input, init) => {

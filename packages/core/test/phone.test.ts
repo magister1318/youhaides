@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
@@ -303,6 +303,33 @@ test("slow file size checks use the complete size even on a short Range", async 
   bridge.receive({ t: "request", id: randomId(), path: "/files/p/x", method: "GET", headers: [["range", "bytes=0-0"]] });
   await until(() => sent.some((frame) => frame.t === "end"));
   assert.ok(sent.some((frame) => frame.t === "response" && frame.status === 413));
+});
+
+test("saved phone state still loads with retired connection fields", async (test) => {
+  const dataDir = mkdtempSync(join(tmpdir(), "youhaness-phone-test-"));
+  test.after(() => rmSync(dataDir, { recursive: true, force: true }));
+  const { orch } = await createLocalOrchestrator(null, { dataDir, ephemeral: true, timers: false });
+  mkdirSync(join(dataDir, "secrets"));
+  const file = join(dataDir, "secrets", "phone.json");
+  writeFileSync(file, JSON.stringify({ pcId: randomId(), autoMap: false, devices: [], removed: [], writes: [], attempts: [{
+    at: 123, deviceId: randomId(), result: "direct-mapped", directMs: 5000, directAttempts: [{
+      mappedCandidate: true, answerReceivedMs: 2000, pcIce: [{ state: "checking", ms: 150 }],
+      phone: { outcome: "connected", checkingPairs: [{ state: "in-progress", remoteMapped: true }],
+        pairs: [{ selected: true, state: "succeeded", remoteMapped: true }] },
+    }],
+  }] }));
+  const service = new PhoneService({ dataDir, orch, token: key(), version: "0.2.0", clientId: user, slug: "phone-fixture" });
+  const [attempt] = service.status().attempts;
+  const diagnostic = attempt?.directAttempts?.[0];
+  assert.equal(attempt?.result, "direct");
+  assert.equal(attempt?.directMs, 5000);
+  assert.equal(diagnostic?.answerReceivedMs, 2000);
+  assert.deepEqual(diagnostic?.pcIce, [{ state: "checking", ms: 150 }]);
+  assert.equal(diagnostic?.phone?.checkingPairs?.[0]?.state, "in-progress");
+  assert.equal(diagnostic?.phone?.pairs[0]?.selected, true);
+  assert.doesNotMatch(JSON.stringify(attempt), /mapped/i);
+  await service.action("clear-attempts", {});
+  assert.equal("autoMap" in JSON.parse(readFileSync(file, "utf8")), false);
 });
 
 test("disconnect removes the key from PC state and deletes the phone branch", async (test) => {

@@ -48,8 +48,8 @@ function openLog(directory: string, now: Date) {
   }
 }
 
-export async function startIceDebug(signal: AbortSignal, directory: string, passiveIce: boolean) {
-  if (!passiveIce && !existsSync(join(directory, "ice-debug"))) return;
+export async function startIceDebug(signal: AbortSignal, directory: string) {
+  if (!existsSync(join(directory, "ice-debug"))) return;
   let fd: number | undefined;
   try {
     const native = await rtcNative();
@@ -103,10 +103,8 @@ export async function startIceDebug(signal: AbortSignal, directory: string, pass
   signal.addEventListener("abort", abort, { once: true });
   sinks.add(write);
   write("ICE attempt started (timestamps UTC, native events shared by active attempts)");
-  if (passiveIce) write("ICE passive mode on (waiting for a remote Binding request)");
   return {
     muxPort: (port: number | undefined) => write(port === undefined ? "No fixed UDP mux port" : `UDP mux port ${port}`),
-    mappedPort: (port: number) => write(`Advertised mapped UDP port ${port}`),
     connected: () => finish("data channel opened"),
   };
 }

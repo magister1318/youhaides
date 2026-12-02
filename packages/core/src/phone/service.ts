@@ -17,19 +17,15 @@ import { candidateType, countCandidates, markIceState, readIceCandidate, sanitiz
 import { IcePort } from "./ice-port.ts";
 import { installName, validInstall } from "./install.ts";
 import { Mailbox, SlowQueue, type Cursors } from "./mailbox.ts";
-import { directResult, injectMappedCandidate, sameEndpoint } from "./mapped-candidate.ts";
-import type { RouterAddress } from "./router-igd.ts";
-import { RouterMapping, type RouterNetwork, type RouterStatus } from "./router-mapping.ts";
 import { SlowEvents } from "./slow-events.ts";
 import {
-  base64url, branchFor, DEFAULT_PWA, DIRECT_ANSWER_WAIT_MS, DIRECT_ICE_MS, encodeText, PHONE_PROTO, randomId, SIGNAL_REPO, STUN, validId, validRepo, wait,
+  base64url, branchFor, DEFAULT_PWA, DIRECT_ANSWER_WAIT_MS, DIRECT_ICE_MS, encodeText, PHONE_PROTO, randomId, SIGNAL_REPO, STUN, validId, validRepo,
   type Attempt, type Connection, type DirectAttempt, type Frame, type Offer, type Pairing, type PhoneInstall, type Signal,
 } from "./protocol.ts";
 
 const PAIR_MS = 300_000;
 const PRESENT_MS = 180_000;
 const STALE_TAB_MS = 600_000;
-const ROUTER_ANSWER_WAIT_MS = 10_000;
 const negotiationFrames = new Set(["answer-received", "direct-diagnostics", "direct-candidate"]);
 const REPO_URL = "https://github.com/new?name=youhaness-signal&visibility=private&description=Youhaness%20phone%20connection";
 const SIGN_IN_URL = "https://github.com/login/device";
@@ -44,8 +40,22 @@ interface Device {
 interface State {
   pcId: string; repo?: string; repoStep?: boolean; credential?: Credential; verified?: boolean; base?: string;
   devices: Device[]; removed: string[]; attempts: Attempt[]; vapid?: webPush.VapidKeys; writes: number[]; collected?: number;
-  icePort?: number; autoMap?: boolean;
+  icePort?: number;
 }
+
+function restoreState(json: string): State {
+  type SavedAttempt = Omit<Attempt, "result"> & { result: Attempt["result"] | "direct-mapped" };
+  const { autoMap: _legacyAutoMap, attempts = [], ...state } = JSON.parse(json) as
+    Omit<State, "attempts"> & { autoMap?: unknown; attempts: SavedAttempt[] };
+  return { ...state, attempts: attempts.map((row) => ({
+    ...row,
+    result: row.result === "direct-mapped" ? "direct" : row.result,
+    directAttempts: row.directAttempts?.map(({ answerReceivedMs, pcIce, pc, phone }) => ({
+      answerReceivedMs, pcIce, pc, phone: sanitizePhoneIceReport(phone),
+    })),
+  })) };
+}
+
 type Screen = Extract<Frame, { t: "screen" }>;
 interface Live {
   mail: Mailbox; head?: string; lastTraffic: number; visible: boolean; presence: number; connected?: Connection;
@@ -66,7 +76,6 @@ export interface PhoneStatus {
   devices: Array<{ id: string; name: string; pairedAt: number; lastSeen?: number; connection?: Connection;
     notifications: boolean; hideContent: boolean; connected?: Connection; pending: boolean; staleTab?: "Safari" | "Browser" }>;
   attempts: Attempt[];
-  router: RouterStatus & { enabled: boolean };
 }
 export interface PairDisplay { deviceId: string; link: string; qr: string; expiresAt: number }
 
@@ -79,7 +88,6 @@ export class PhoneService {
   private readonly auth: PhoneAuth;
   private readonly budget: WriteBudget;
   private readonly ice: IcePort;
-  private readonly router: RouterMapping;
   private readonly live = new Map<string, Live>();
   private api?: SignalGitHub;
   private etag?: string;
@@ -98,12 +106,12 @@ export class PhoneService {
   constructor(private readonly options: {
     dataDir: string; orch: Orchestrator; token: string; version: string;
     clientId?: string; slug?: string; pwa?: string; fetcher?: typeof fetch;
-    cli?: () => Promise<string | undefined>; testRtc?: boolean; testStun?: string; testRouter?: RouterNetwork; sendPush?: typeof webPush.sendNotification;
+    cli?: () => Promise<string | undefined>; testRtc?: boolean; testStun?: string; sendPush?: typeof webPush.sendNotification;
   }) {
     this.file = join(options.dataDir, "secrets", "phone.json");
     this.protected = existsSync(this.file) && lstatSync(dirname(this.file)).isDirectory() && lstatSync(this.file).isFile();
     this.state = this.protected
-      ? JSON.parse(readFileSync(this.file, "utf8")) as State
+      ? restoreState(readFileSync(this.file, "utf8"))
       : { pcId: randomId(), devices: [], removed: [], attempts: [], writes: [] };
     const clientId = options.clientId ?? phoneGithubClientId;
     this.slug = options.slug ?? phoneGithubSlug;
@@ -112,7 +120,6 @@ export class PhoneService {
     this.budget = new WriteBudget(400, 60, this.state.writes, (writes) => { this.state.writes = writes; this.persist(); });
     this.auth = new PhoneAuth(clientId, this.budget, options.fetcher ?? fetch, options.cli);
     this.ice = new IcePort(this.state.icePort, (port) => { this.state.icePort = port; this.persist(); });
-    this.router = new RouterMapping(() => this.ice.open(this.port), options.testRouter);
   }
 
   start(port: number) {
@@ -130,7 +137,6 @@ export class PhoneService {
     this.options.orch.off("event", this.onEvent);
     this.options.orch.off("phoneNotice", this.onNotice);
     for (const live of this.live.values()) this.close(live);
-    await this.router.setActive(false);
     await this.ice.close();
   }
 
@@ -146,7 +152,6 @@ export class PhoneService {
         staleTab: this.staleTab(d),
       })),
       attempts: this.state.attempts,
-      router: { ...this.router.status(), enabled: this.state.autoMap !== false },
     };
   }
 
@@ -159,15 +164,6 @@ export class PhoneService {
   private async apply(action: string, body: Record<string, unknown>) {
     if (!this.configured) throw new Error(t("phone.unconfigured"));
     this.error = undefined;
-    if (action === "router" && typeof body.enabled === "boolean") {
-      const previous = this.state.autoMap;
-      this.state.autoMap = body.enabled;
-      try { await this.save(); }
-      catch (error) { this.state.autoMap = previous; throw error; }
-      const update = this.updateRouter();
-      if (!body.enabled) await update;
-      return this.status();
-    }
     if (action === "repository") {
       const repo = await this.auth.bootstrap();
       if (!repo && body.created !== true) return this.status();
@@ -193,7 +189,6 @@ export class PhoneService {
         this.state.repo = repo;
         this.state.credential = credential;
         this.state.verified = false;
-        void this.updateRouter();
         this.api = undefined;
         this.refreshAt = 0;
         await this.save();
@@ -267,7 +262,6 @@ export class PhoneService {
     const qr = await qrcode.toDataURL(link, { errorCorrectionLevel: "L", margin: 4, width: 320 });
     this.state.devices.push(device);
     this.persist();
-    void this.updateRouter();
     this.schedule(0);
     return { deviceId: device.id, link, qr, expiresAt: device.pendingUntil! };
   }
@@ -292,14 +286,7 @@ export class PhoneService {
     if (this.api) this.api.token = credential.token;
     else this.api = this.auth.api(credential.token, repo);
     this.etag = undefined;
-    void this.updateRouter();
     this.schedule(0);
-  }
-
-  private updateRouter() {
-    const paired = this.state.devices.some((device) => !device.pendingUntil || device.pendingUntil > Date.now());
-    return this.router.setActive(this.running && this.configured && !!this.state.verified && paired &&
-      this.state.autoMap !== false && (!this.options.testRtc || !!this.options.testRouter));
   }
 
   private schedule(ms: number) {
@@ -331,7 +318,6 @@ export class PhoneService {
           if (error instanceof SignalError && (error.retryAt || error.status >= 500)) throw error;
           this.error = safeError(error, error instanceof SignalError && error.status === 401 ? "phone.signin_again" : "phone.install_again");
           this.state.verified = false;
-          void this.updateRouter();
           this.persist();
           this.api = undefined;
           for (const live of this.live.values()) this.close(live);
@@ -489,15 +475,12 @@ export class PhoneService {
       const started = performance.now();
       const attempts = live.directAttempts ??= new Map();
       const iceDirectory = this.options.testRtc ? this.options.dataDir : join(homedir(), ".youhaness");
-      const passiveIce = existsSync(join(iceDirectory, "ice-passive"));
-      // Keep ICE credentials and let libjuice learn the remote endpoint from an authenticated Binding request.
-      const offerSdp = passiveIce ? splitIceSdp(value.sdp).description : value.sdp;
-      const remote = sdpCandidates(offerSdp);
+      const remote = sdpCandidates(value.sdp);
       const local = new Map<string, NonNullable<ReturnType<typeof readIceCandidate>>>();
       const pc: PcIceReport = { connection: [], localCandidates: countCandidates([]), remoteCandidates: countCandidates(remote),
         remotePrflxObserved: false };
       pending.markAnswerAck = () => { pc.answerAckMs = Math.round(performance.now() - started); };
-      const record: DirectAttempt = { mappedCandidate: false, pcIce: [], pc };
+      const record: DirectAttempt = { pcIce: [], pc };
       diagnostic = record;
       attempts.set(offer.id, record);
       if (attempts.size > 8) attempts.delete(attempts.keys().next().value!);
@@ -524,7 +507,6 @@ export class PhoneService {
       };
       pending.noteFailure = () => selected(true);
       const offerMids = new Set([...value.sdp.matchAll(/^a=mid:(\S+)\s*$/gm)].map((match) => match[1]));
-      let advertised: RouterAddress | undefined;
       let gatheringComplete = false;
       let answerPublished = false;
       let answerMedia: ReturnType<typeof splitIceSdp>["media"] = [];
@@ -540,11 +522,8 @@ export class PhoneService {
         for (const { candidate, mid } of localEvents.values()) {
           const section = answerMedia.find((entry) => entry.sdpMid === mid);
           if (!section || section.complete || section.candidates.includes(candidate)) continue;
-          const parsed = readIceCandidate(candidate);
-          if (parsed?.type !== "srflx" || !sameEndpoint(parsed, advertised)) {
-            section.candidates.push(candidate);
-            queue(candidate, mid);
-          }
+          section.candidates.push(candidate);
+          queue(candidate, mid);
         }
         localEvents.clear();
         if (gatheringComplete) for (const section of answerMedia) {
@@ -568,7 +547,7 @@ export class PhoneService {
         this.saveDirectAttempts(device, live, value);
       };
       pending.addCandidate = (line, mid) => {
-        if (passiveIce || stop.signal.aborted || !offerMids.has(mid) || lateKeys.size >= 32 || lateKeys.has(line)) return;
+        if (stop.signal.aborted || !offerMids.has(mid) || lateKeys.size >= 32 || lateKeys.has(line)) return;
         const parsed = readIceCandidate(line);
         if (!parsed || parsed.component !== 1 || !["udp", "tcp"].includes(parsed.protocol) || parsed.port < 1 || parsed.port > 65535) return;
         lateKeys.add(line);
@@ -585,65 +564,48 @@ export class PhoneService {
         this.saveDirectAttempts(device, live, value, live.connected !== "direct" && !record.phone);
       }, { once: true });
       try {
-        const debug = await startIceDebug(stop.signal, iceDirectory, passiveIce);
+        const debug = await startIceDebug(stop.signal, iceDirectory);
         stop.signal.throwIfAborted();
         const port = await this.ice.open(this.port);
         debug?.muxPort(port);
-        [sdp] = await Promise.all([
-          answerRtc(offerSdp, (channel, peer) => {
-            debug?.connected();
-            selected(false);
-            this.direct(device, live, channel, peer, stop, value, parallel, advertised);
-          },
-            stop.signal, { localTest: this.options.testRtc, testStun: this.options.testStun, port, onGatheringComplete: () => {
-              gatheringComplete = true;
-              if (stop.signal.aborted) return;
-              const latest = peer?.localDescription()?.sdp;
-              if (latest) for (const { sdpMid: mid, candidates } of splitIceSdp(latest).media) {
-                if (mid !== null) for (const candidate of candidates) localEvents.set(`${mid}\0${candidate}`, { candidate, mid });
-              }
-              flushLocal();
-            }, onPeer: (native) => {
-              peer = native;
-              const onState = (state: string, ice: boolean) => {
-                if (stop.signal.aborted) return;
-                if (state === "connected" || state === "completed" || state === "failed") selected(state === "failed");
-                if (markIceState(ice ? record.pcIce : pc.connection, state, performance.now() - started, ice)) {
-                  this.saveDirectAttempts(device, live, value);
-                }
-              };
-              onState(native.state(), false);
-              onState(native.iceState(), true);
-              native.onStateChange((state) => onState(state, false));
-              native.onIceStateChange((state) => onState(state, true));
-              native.onLocalCandidate((line, mid) => {
-                const parsed = readIceCandidate(line);
-                if (!parsed) return;
-                gatherLocal(parsed);
-                const candidate = line.startsWith("a=") ? line.slice(2) : line;
-                localEvents.set(`${mid}\0${candidate}`, { candidate, mid });
-                flushLocal();
-              });
-              if (late.length) queueMicrotask(addLate);
-            } }),
-          port && this.router.status().state === "checking"
-            ? Promise.race([this.updateRouter(), wait(ROUTER_ANSWER_WAIT_MS, stop.signal)]) : undefined,
-        ]);
-        // A simultaneous router check may have outlasted the initial ICE gathering wait.
-        sdp = peer?.localDescription()?.sdp ?? sdp;
-        for (const candidate of sdpCandidates(sdp)) gatherLocal(candidate);
-        const candidate = this.router.candidate;
-        if (candidate && port === candidate.internalPort) {
-          const mapped = injectMappedCandidate(sdp, candidate, port, candidate.internalAddress);
-          if (mapped !== sdp) {
-            advertised = candidate;
-            debug?.mappedPort(candidate.port);
+        sdp = await answerRtc(value.sdp, (channel, peer) => {
+          debug?.connected();
+          selected(false);
+          this.direct(device, live, channel, peer, stop, value, parallel);
+        }, stop.signal, { localTest: this.options.testRtc, testStun: this.options.testStun, port, onGatheringComplete: () => {
+          gatheringComplete = true;
+          if (stop.signal.aborted) return;
+          const latest = peer?.localDescription()?.sdp;
+          if (latest) for (const { sdpMid: mid, candidates } of splitIceSdp(latest).media) {
+            if (mid !== null) for (const candidate of candidates) localEvents.set(`${mid}\0${candidate}`, { candidate, mid });
           }
-          sdp = mapped;
-        }
+          flushLocal();
+        }, onPeer: (native) => {
+          peer = native;
+          const onState = (state: string, ice: boolean) => {
+            if (stop.signal.aborted) return;
+            if (state === "connected" || state === "completed" || state === "failed") selected(state === "failed");
+            if (markIceState(ice ? record.pcIce : pc.connection, state, performance.now() - started, ice)) {
+              this.saveDirectAttempts(device, live, value);
+            }
+          };
+          onState(native.state(), false);
+          onState(native.iceState(), true);
+          native.onStateChange((state) => onState(state, false));
+          native.onIceStateChange((state) => onState(state, true));
+          native.onLocalCandidate((line, mid) => {
+            const parsed = readIceCandidate(line);
+            if (!parsed) return;
+            gatherLocal(parsed);
+            const candidate = line.startsWith("a=") ? line.slice(2) : line;
+            localEvents.set(`${mid}\0${candidate}`, { candidate, mid });
+            flushLocal();
+          });
+          if (late.length) queueMicrotask(addLate);
+        } });
+        for (const candidate of sdpCandidates(sdp)) gatherLocal(candidate);
         answerMedia = splitIceSdp(sdp).media;
         publishLocalCandidates = () => { answerPublished = true; flushLocal(); };
-        record.mappedCandidate = !!advertised;
         this.saveDirectAttempts(device, live, value);
       } catch { /* unavailable direct path */ }
     }
@@ -709,7 +671,7 @@ export class PhoneService {
   }
 
   private direct(device: Device, live: Live, channel: DataChannel, peer: PeerConnection, stop: AbortController, offer: Offer,
-    parallel: boolean, advertised?: RouterAddress) {
+    parallel: boolean) {
     let bridge: TunnelBridge;
     let visible = live.visible;
     const channelStop = new AbortController();
@@ -731,7 +693,8 @@ export class PhoneService {
       this.visibility(device, live, visible);
       this.seen(device, live, "direct");
       const pair = peer.getSelectedCandidatePair();
-      const result = directResult(pair, advertised, screen?.mapped === true ? advertised : screen?.remote, this.router.candidate);
+      const result = pair?.local.address.includes(":") || pair?.remote.address.includes(":") ? "direct-ipv6" :
+        pair?.local.type === "host" && pair.remote.type === "host" ? "direct-host" : "direct-srflx";
       this.attempt(device, offer, result, screen, pair?.local.type, pair?.remote.type);
     };
     bridge = this.bridge(device, live, send, false, promote);
@@ -858,7 +821,7 @@ export class PhoneService {
 
   private attempt(device: Device, offer: Offer, result: Attempt["result"], screen?: Screen, local?: string, remote?: string) {
     const previous = this.state.attempts.find((entry) => entry.session === offer.session && entry.deviceId === device.id);
-    if (previous?.result.startsWith("direct-") && result === "slow") return;
+    if (previous?.result.startsWith("direct") && result === "slow") return;
     if (screen && !Number.isSafeInteger(screen.firstScreenMs)) return;
     const now = Date.now();
     const started = Number(offer.started);
@@ -870,7 +833,7 @@ export class PhoneService {
       network, directAttempts: diagnostics ? [...diagnostics.values()] : previous?.directAttempts };
     if (screen) {
       row.firstScreenMs = previous?.firstScreenMs ?? Math.max(0, screen.firstScreenMs);
-      if (result.startsWith("direct-")) row.directMs = Number.isSafeInteger(screen.directMs) ? Math.max(row.firstScreenMs, screen.directMs!) : row.firstScreenMs;
+      if (result.startsWith("direct")) row.directMs = Number.isSafeInteger(screen.directMs) ? Math.max(row.firstScreenMs, screen.directMs!) : row.firstScreenMs;
     } else if (Number.isFinite(started)) row.setupMs = Math.max(0, Math.min(120_000, now - started));
     this.state.attempts = [row, ...this.state.attempts.filter((entry) => entry !== previous)].slice(0, 120);
     this.persist();
@@ -948,7 +911,6 @@ export class PhoneService {
     this.state.devices = this.state.devices.filter((d) => d !== device);
     this.state.removed.push(device.id);
     this.persist();
-    await this.updateRouter();
     await this.deleteBranch(device.id).catch(() => {});
   }
 

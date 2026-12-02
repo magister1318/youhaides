@@ -24,7 +24,7 @@
 
 ### 휴대폰 연결
 
-PC에서 유하네스를 켜 두고 **설정 → 휴대폰**에서 연결하면 밖에서도 작업을 보고 지시와 승인을 보낼 수 있습니다. 내 GitHub 계정에 비공개 신호 저장소가 필요합니다. [연결 방법](docs/PHONE.md)
+PC에서 유하네스를 켜 두고 **설정 → 휴대폰**에서 연결하면 밖에서도 작업을 보고 지시와 승인을 보낼 수 있습니다. 내 GitHub 계정에 비공개 신호 저장소가 필요합니다. 모바일 데이터에서는 보통 GitHub를 거치는 **데이터 연결**을 사용합니다. [연결 방법](docs/PHONE.md)
 
 ### 하네스 명세
 
@@ -38,7 +38,7 @@ Youhaness is a "project chat + task threads" workspace that runs on **your own C
 
 - **You need**: a Windows 10 or 11 PC and a ChatGPT plan that includes Codex. Phone connection and backup require a GitHub account.
 - **Cost**: Youhaness is free (Apache-2.0). AI usage comes out of your own ChatGPT plan.
-- **Your data**: Your PC stores chats, files and sign-ins. **Youha Labs receives nothing.** Optional backups go to a private repository in your GitHub account. The phone feature exchanges encrypted data and can temporarily open one WebRTC UDP port on your router.
+- **Your data**: Your PC stores chats, files and sign-ins. **Youha Labs receives nothing.** Optional backups go to a private repository in your GitHub account. Your PC and phone exchange encrypted data.
 
 ### Install
 
@@ -56,7 +56,7 @@ Connect GitHub in Settings › Backup. Youhaness backs up once a day (and when y
 
 ### Connect a phone
 
-Keep Youhaness running on your PC and pair from **Settings → Phone** to check work, send instructions and handle approvals from anywhere. Phone connection uses a private signal repository in your GitHub account. [Setup guide (Korean)](docs/PHONE.md)
+Keep Youhaness running on your PC and pair from **Settings → Phone** to check work, send instructions and handle approvals from anywhere. Phone connection uses a private signal repository in your GitHub account. On mobile data, the phone usually uses the **Data connection** through GitHub. [Setup guide (Korean)](docs/PHONE.md)
 
 ### Harness specification
 
@@ -88,7 +88,7 @@ The project-and-thread behaviour Youhaness follows is written down in plain word
 
 ### スマートフォンを接続
 
-PCでユハネスを起動し、**設定 → スマートフォン**から接続すると、外出先でも進行状況を確認し、指示や承認を送れます。ご自身のGitHubアカウントに非公開のシグナル用リポジトリが必要です。[接続ガイド（韓国語）](docs/PHONE.md)
+PCでユハネスを起動し、**設定 → スマートフォン**から接続すると、外出先でも進行状況を確認し、指示や承認を送れます。ご自身のGitHubアカウントに非公開のシグナル用リポジトリが必要です。モバイルデータ通信では、通常はGitHubを経由する**データ接続**を使います。[接続ガイド（韓国語）](docs/PHONE.md)
 
 ### ハーネス仕様
 

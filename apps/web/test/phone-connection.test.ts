@@ -23,14 +23,14 @@ test("only the first failed attempt gets a 30-second retry", () => {
   assert.deepEqual([1, 2, 3].map(directRetryDelay), [30_000, 120_000, 120_000]);
 });
 
-test("ICE summary compares mapped endpoints and reports only counts, states and booleans", () => {
+test("ICE summary reports counts and states and preserves checking history", () => {
   const stats = new Map([
     ["transport", { type: "transport", selectedCandidatePairId: "selected", usernameFragment: "private-fragment" }],
+    ["hidden-pair", { type: "candidate-pair", localCandidateId: "v6", remoteCandidateId: "hidden", state: "in-progress" }],
     ["selected", { type: "candidate-pair", localCandidateId: "v4", remoteCandidateId: "remote",
       state: "succeeded", requestsSent: 7, responsesReceived: 3, requestsReceived: 2, responsesSent: 2,
       nominated: true, currentRoundTripTime: 0 }],
-    ["hidden-pair", { type: "candidate-pair", localCandidateId: "v6", remoteCandidateId: "hidden", state: "in-progress" }],
-    ["wrong-port", { type: "candidate-pair", localCandidateId: "mdns", remoteCandidateId: "other", state: "failed" }],
+    ["failed-pair", { type: "candidate-pair", localCandidateId: "mdns", remoteCandidateId: "other", state: "failed" }],
     ["v4", { type: "local-candidate", candidateType: "srflx", ip: "198.51.100.13" }],
     ["v6", { type: "local-candidate", candidateType: "host", address: "2001:db8::1" }],
     ["mdns", { type: "local-candidate", candidateType: "host", address: "unique-name.local" }],
@@ -38,37 +38,33 @@ test("ICE summary compares mapped endpoints and reports only counts, states and 
     ["other", { type: "remote-candidate", candidateType: "host", protocol: "udp", address: "203.0.113.15", port: 51234 }],
     ["hidden", { type: "remote-candidate", candidateType: "host", port: 52345 }],
   ]);
-  const mapped = { address: "203.0.113.15", port: 52345 };
   const checkingPairs = new Map<string, CheckingPair>();
-  const summary = summarizeIceStats(stats, mapped, checkingPairs);
+  const summary = summarizeIceStats(stats, checkingPairs);
   assert.deepEqual(summary.statsCounts, { local: 3, remote: 3, pairs: 3 });
   assert.deepEqual(summary.localCandidates, { host: 2, srflx: 1, prflx: 0, relay: 0, unknown: 0, ipv4: 1, ipv6: 1 });
   assert.deepEqual(summary.pairs[0], {
-    localType: "srflx", remoteType: "srflx", remoteMapped: true, selected: true, state: "succeeded", nominated: true,
+    localType: "srflx", remoteType: "srflx", selected: true, state: "succeeded", nominated: true,
     requestsSent: 7, responsesReceived: 3, requestsReceived: 2, responsesSent: 2,
   });
-  assert.equal(summary.pairs[1]?.remoteMapped, null);
-  assert.equal(summary.pairs[2]?.remoteMapped, false);
   assert.doesNotMatch(JSON.stringify(summary), /203\.0\.113|198\.51\.100|2001:db8|unique-name|private-fragment|52345|CandidateId/);
 
   stats.delete("remote");
   stats.set("selected", { type: "candidate-pair", localCandidateId: "v4", remoteCandidateId: "remote",
     state: "failed", requestsSent: 9, responsesReceived: 0, responsesSent: 0, nominated: false });
-  summarizeIceStats(stats, mapped, checkingPairs);
-  assert.equal(summarizeIceStats(new Map(), mapped, checkingPairs).pairs.length, 0);
+  summarizeIceStats(stats, checkingPairs);
+  assert.equal(summarizeIceStats(new Map(), checkingPairs).pairs.length, 0);
   assert.deepEqual(checkingPairs.get("selected"), {
-    localType: "srflx", remoteType: "srflx", localFamily: "ipv4", remoteFamily: "ipv4", remoteMapped: true, state: "failed",
+    localType: "srflx", remoteType: "srflx", localFamily: "ipv4", remoteFamily: "ipv4", state: "failed",
     requestsSent: 9, responsesReceived: 3, requestsReceived: 2, responsesSent: 2, nominated: true, hasCurrentRoundTripTime: true,
   });
   assert.equal(checkingPairs.get("hidden-pair")?.localFamily, "ipv6");
   assert.equal(checkingPairs.get("hidden-pair")?.remoteFamily, "unknown");
-  assert.equal(checkingPairs.get("wrong-port")?.remoteMapped, false);
   assert.doesNotMatch(JSON.stringify([...checkingPairs.values()]), /203\.0\.113|198\.51\.100|2001:db8|unique-name|private-fragment|52345|CandidateId/);
 });
 
 test("the answer keeps BUNDLE and ICE credentials while candidates retain their media index and MID", () => {
   const host = "candidate:1 1 UDP 2114977791 192.0.2.1 51234 typ host";
-  const srflx = "candidate:youhaness 1 UDP 1694498815 203.0.113.15 52345 typ srflx raddr 0.0.0.0 rport 0 generation 0 ufrag fixture";
+  const srflx = "candidate:2 1 UDP 1694498815 203.0.113.15 52345 typ srflx raddr 192.0.2.1 rport 51234 generation 0 ufrag fixture";
   const metadata = ["v=0", "a=group:BUNDLE audio data", "a=ice-options:ice2 trickle"];
   const audio = ["m=audio 9 UDP/TLS/RTP/SAVPF 111", "a=mid:audio"];
   const data = ["m=application 9 UDP/DTLS/SCTP webrtc-datachannel", "a=mid:data", "a=ice-ufrag:fixture", "a=ice-pwd:fixture-password"];
@@ -89,9 +85,9 @@ test("PC checks the telemetry schema before writing it to phone.json", () => {
     localCandidates: { host: 2, srflx: "203.0.113.15", ipv4: 1 }, statsCounts: { local: 2, remote: 0, pairs: 0 },
     remoteCandidatesAdded: 5, remoteCandidateErrorCount: 2,
     remoteCandidateErrors: ["Bad candidate from 203.0.113.15", candidateErrorMessage(new Error("Invalid port for 203.0.113.15"))],
-    checkingPairs: [{ localType: "host", localFamily: "ipv6", remoteFamily: "203.0.113.15", remoteMapped: true,
+    checkingPairs: [{ localType: "host", localFamily: "ipv6", remoteFamily: "203.0.113.15",
       requestsSent: 3, state: "in-progress", currentRoundTripTime: 0.04, hasCurrentRoundTripTime: true, id: "fixture-secret" }],
-    pairs: [{ localType: "host", remoteType: "203.0.113.15", remoteMapped: true, requestsSent: 2, port: 52345 }] });
+    pairs: [{ localType: "host", remoteType: "203.0.113.15", requestsSent: 2, port: 52345 }] });
   assert.deepEqual(report?.connection, [{ state: "failed", ms: 1234 }]);
   assert.equal(report?.localCandidates.srflx, 0);
   assert.equal(report?.pairs[0]?.remoteType, "unknown");

@@ -18,10 +18,10 @@ type PhonePairDetails = CandidatePairTypes & {
   state: typeof pairStates[number];
   requestsSent?: number; responsesReceived?: number; requestsReceived?: number; responsesSent?: number; nominated?: boolean;
 };
-type PhonePair = PhonePairDetails & { remoteMapped: boolean | null; selected: boolean };
+type PhonePair = PhonePairDetails & { selected: boolean };
 export type CheckingPair = PhonePairDetails & {
   localFamily: typeof ipFamilies[number]; remoteFamily: typeof ipFamilies[number];
-  remoteMapped: boolean; hasCurrentRoundTripTime: boolean;
+  hasCurrentRoundTripTime: boolean;
 };
 export type PhoneIceReport = {
   outcome: typeof outcomes[number]; ice: IceTimeline; connection: IceTimeline;
@@ -41,10 +41,10 @@ export function candidateType(value: unknown): CandidateType {
 }
 
 export function readIceCandidate(line: string) {
-  const match = /^(?:a=)?candidate:([\w+/]+)\s+(\d+)\s+(\w+)\s+(\d+)\s+(\S+)\s+(\d+)\s+typ\s+(\w+)\b/i.exec(line);
+  const match = /^(?:a=)?candidate:[\w+/]+\s+(\d+)\s+(\w+)\s+\d+\s+(\S+)\s+(\d+)\s+typ\s+(\w+)\b/i.exec(line);
   if (!match) return;
-  const [, foundation, component, protocol, priority, address, port, type] = match;
-  return { foundation, component: Number(component), protocol: protocol!.toLowerCase(), priority: Number(priority),
+  const [, component, protocol, address, port, type] = match;
+  return { component: Number(component), protocol: protocol!.toLowerCase(),
     address: address!, port: Number(port), type: candidateType(type!.toLowerCase()) };
 }
 
@@ -144,7 +144,7 @@ function pairDetails(pair: Record<string, unknown>): PhonePairDetails {
 export function sanitizeCheckingPair(value: unknown): CheckingPair {
   const pair = object(value);
   return { ...pairDetails(pair), localFamily: oneOf(pair.localFamily, ipFamilies) ?? "unknown",
-    remoteFamily: oneOf(pair.remoteFamily, ipFamilies) ?? "unknown", remoteMapped: pair.remoteMapped === true,
+    remoteFamily: oneOf(pair.remoteFamily, ipFamilies) ?? "unknown",
     hasCurrentRoundTripTime: pair.hasCurrentRoundTripTime === true };
 }
 
@@ -166,7 +166,7 @@ export function sanitizePhoneIceReport(value: unknown): PhoneIceReport | undefin
     statsAvailable: source.statsAvailable === true, omittedPairs: counter(source.omittedPairs) ?? 0,
     pairs: (Array.isArray(source.pairs) ? source.pairs.slice(0, MAX_ICE_PAIRS) : []).map((item) => {
       const pair = object(item);
-      return { ...pairDetails(pair), remoteMapped: bool(pair.remoteMapped) ?? null, selected: pair.selected === true };
+      return { ...pairDetails(pair), selected: pair.selected === true };
     }),
   };
 }
