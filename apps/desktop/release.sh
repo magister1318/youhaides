@@ -33,7 +33,8 @@ if [[ ! -s "$node_cache/LICENSE" ]]; then
 fi
 cp "$node_cache/node.exe" "$node_cache/LICENSE" src-tauri/resources/node/
 if [[ "${1:-}" == "--prepare-node" ]]; then exit 0; fi
-npm run bundle
+npm run bundle:core -- --windows
+npm run bundle:web
 target_triple=x86_64-pc-windows-msvc
 if [[ "$(uname -s)" == Linux ]]; then
   npx tauri build --runner cargo-xwin --target "$target_triple" --bundles nsis

@@ -131,7 +131,7 @@ export function useAppWorkspace() {
         const i = workers.findIndex((t) => t.id === open?.id);
         const next = e.key === "ArrowDown" ? (i + 1) % workers.length : (i <= 0 ? workers.length : i) - 1;
         select(workers[next]!.id);
-      } else if (e.key === "Escape" && open && !document.querySelector('[role="dialog"], .menu')) {
+      } else if (e.key === "Escape" && open && !document.querySelector('[role="dialog"], .menu, .phone-menu')) {
         setOpenId(null);
       }
     };

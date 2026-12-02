@@ -8,6 +8,7 @@ import { useNotificationPermission } from "./notify.ts";
 import { RunnerAccount } from "./Runners.tsx";
 import { IconButton } from "./ui.tsx";
 import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
+import { isRemote } from "./phone/link.ts";
 
 type Send = (cmd: PageCommand) => void;
 
@@ -50,7 +51,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
     <aside className="sidebar">
       <div className="sidebar-head">
         <div className="brand">
-          <img className="logo" src="/logo.svg" alt="" />{translate("sidebar.youhaness")}{" "}<span className="brand-sub">{translate("sidebar.for_codex")}</span>
+          <img className="logo" src={`${import.meta.env.BASE_URL}logo.svg`} alt="" />{translate("sidebar.youhaness")}{" "}<span className="brand-sub">{translate("sidebar.for_codex")}</span>
         </div>
         <IconButton label={translate("sidebar.collapse_sidebar")} shortcut="Ctrl B" onClick={onCollapse}>
           <PanelLeftClose size={17} />
@@ -106,7 +107,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
         })}
       </nav>
 
-      {notif.supported && notif.permission === "default" && (
+      {!isRemote && notif.supported && notif.permission === "default" && (
         <button className="side-btn notice" onClick={notif.ask}>
           <Bell size={16} />{translate("sidebar.enable_desktop_notifications")}{" "}</button>
       )}

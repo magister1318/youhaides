@@ -8,6 +8,7 @@
 ;    defined in the language files; folders, shortcuts and registry keys keep ${PRODUCTNAME}.
 ;    The welcome page uses its own short text, $(welcomeText).
 ; 5. "Delete app data" also removes ~/.youhaness, where Youhaness keeps projects, threads and settings.
+; 6. Request elevation only for the bundled Node's inbound UDP rule on Private networks.
 Unicode true
 ManifestDPIAware true
 ; Add in `dpiAwareness` `PerMonitorV2` to manifest for Windows 10 1607+ (note this should not affect lower versions since they should be able to ignore this and pick up `dpiAware` `true` set by `ManifestDPIAware true`)
@@ -41,6 +42,48 @@ ManifestDPIAwareness PerMonitorV2
 !include "StrFunc.nsh"
 ${StrCase}
 ${StrLoc}
+${StrRep}
+${UnStrRep}
+
+!macro YouhanessFirewall InstallRule
+  StrCpy $R8 "$INSTDIR\resources\node\node.exe"
+  ; Escape the path before placing it inside a PowerShell single-quoted string.
+  !if "${InstallRule}" == "yes"
+    ${StrRep} $R8 $R8 "%" "%25"
+    ${StrRep} $R8 $R8 "'" "%27"
+    ${StrRep} $R8 $R8 "‘" "%E2%80%98"
+    ${StrRep} $R8 $R8 "’" "%E2%80%99"
+    ${StrRep} $R8 $R8 "‚" "%E2%80%9A"
+    ${StrRep} $R8 $R8 "‛" "%E2%80%9B"
+  !else
+    ${UnStrRep} $R8 $R8 "%" "%25"
+    ${UnStrRep} $R8 $R8 "'" "%27"
+    ${UnStrRep} $R8 $R8 "‘" "%E2%80%98"
+    ${UnStrRep} $R8 $R8 "’" "%E2%80%99"
+    ${UnStrRep} $R8 $R8 "‚" "%E2%80%9A"
+    ${UnStrRep} $R8 $R8 "‛" "%E2%80%9B"
+  !endif
+  StrCpy $R9 `$$p=[Uri]::UnescapeDataString('$R8'); $$n='Youhaness WebRTC UDP'; $$netsh=[Environment]::SystemDirectory+'\netsh.exe'; & $$netsh advfirewall firewall delete rule ('name='+$$n) ('program='+$$p) dir=in protocol=UDP profile=private;`
+  !if "${InstallRule}" == "yes"
+    StrCpy $R9 `$R9 & $$netsh advfirewall firewall add rule ('name='+$$n) ('program='+$$p) dir=in action=allow protocol=UDP profile=private enable=yes;`
+  !endif
+  ; Changing the firewall needs administrator rights, which means a Windows prompt. Ask only when the
+  ; rule is missing (or must be removed) and never during silent auto-updates.
+  nsExec::ExecToStack `"$SYSDIR\netsh.exe" advfirewall firewall show rule name="Youhaness WebRTC UDP" dir=in`
+  Pop $R7
+  Pop $R6
+  !if "${InstallRule}" == "yes"
+    ${IfNot} ${Silent}
+    ${AndIf} $R7 != 0
+      ExecShellWait "runas" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" `-NoProfile -NonInteractive -WindowStyle Hidden -Command "$R9"` SW_HIDE
+    ${EndIf}
+  !else
+    ${If} $R7 == 0
+      ExecShellWait "runas" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" `-NoProfile -NonInteractive -WindowStyle Hidden -Command "$R9"` SW_HIDE
+    ${EndIf}
+  !endif
+  ClearErrors
+!macroend
 
 {{#if installer_hooks}}
 !include "{{installer_hooks}}"
@@ -698,6 +741,10 @@ Section Install
     File /a "/oname={{this.[1]}}" "{{no-escape @key}}"
   {{/each}}
 
+  ${If} ${FileExists} "$INSTDIR\resources\node\node.exe"
+    !insertmacro YouhanessFirewall yes
+  ${EndIf}
+
   ; Copy external binaries
   {{#each binaries}}
     File /a "/oname={{this}}" "{{no-escape @key}}"
@@ -826,6 +873,7 @@ Section Uninstall
 
   ; Delete the app directory and its content from disk
   ; Copy main executable
+  !insertmacro YouhanessFirewall no
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
 
   ; Delete resources

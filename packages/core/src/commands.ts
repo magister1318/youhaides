@@ -122,7 +122,7 @@ export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (
     case "send":
     case "spawnThread":
       try {
-        if (cmd.type === "send") await orch.sendUserMessage(cmd.threadId, cmd.text, cmd.uploads, cmd.clientId);
+        if (cmd.type === "send") await orch.sendUserMessage(cmd.threadId, cmd.text, cmd.uploads, cmd.clientId, cmd.steer === true);
         else await orch.spawnFromUser(cmd.projectId, cmd.text, cmd.uploads, cmd.clientId);
       } catch (err) {
         if (!cmd.clientId) throw err;

@@ -489,8 +489,8 @@ export type UiCommand =
   /** A sign-in finished on another device: the localhost address its page ended at, for the PC to open. */
   | { type: "finishLogin"; runnerId: string; url: string }
   | { type: "deleteProject"; projectId: string }
-  /** `clientId`: the page's id for the message; a message sent twice with it arrives once. */
-  | { type: "send"; threadId: string; text: string; uploads?: Upload[]; clientId?: string }
+  /** `clientId` deduplicates delivery. `steer` sends immediately to an active turn. */
+  | { type: "send"; threadId: string; text: string; uploads?: Upload[]; clientId?: string; steer?: boolean }
   | { type: "spawnThread"; projectId: string; text: string; uploads?: Upload[]; clientId?: string }
   | { type: "setThreadModel"; threadId: string; model: string | null; effort: string | null }
   | { type: "interrupt"; threadId: string }

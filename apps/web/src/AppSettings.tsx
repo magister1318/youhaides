@@ -9,6 +9,8 @@ import type { Snapshot, UiCommand } from "../../../packages/core/src/types.ts";
 import { SavedPromptsSettings } from "./SavedPrompts.tsx";
 import { BackupSection } from "./Backup.tsx";
 import { focusSettingsSection, type SettingsSection } from "./settingsNavigation.ts";
+import { PhoneSettings } from "./phone/PhoneSettings.tsx";
+import { isRemote } from "./phone/link.ts";
 
 /** Settings of this app on this computer (not of a project). */
 export function AppSettingsDialog({ open, onOpenChange, onDiagnose, state, send, section, onOnboarding }: { open: boolean; onOpenChange: (v: boolean) => void; onDiagnose: (() => void) | null; state: Snapshot; send: (cmd: UiCommand) => void; section?: SettingsSection; onOnboarding: () => void }) {
@@ -40,7 +42,10 @@ export function AppSettingsDialog({ open, onOpenChange, onDiagnose, state, send,
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content title={translate("appSettings.settings")} className="dialog wide" aria-describedby={undefined} onOpenAutoFocus={(e) => {
+        <Dialog.Content title={translate("appSettings.settings")} className="dialog wide" aria-describedby={undefined}
+          onEscapeKeyDown={(e) => {
+            if (e.target instanceof HTMLInputElement && e.target.closest(".phone-device-name")) e.preventDefault();
+          }} onOpenAutoFocus={(e) => {
           if (section) e.preventDefault();
         }}>
           <section className="settings-section">
@@ -51,7 +56,7 @@ export function AppSettingsDialog({ open, onOpenChange, onDiagnose, state, send,
           <ThemeSection />
           <NotificationSettings state={state} send={send} />
           <SavedPromptsSettings prompts={state.savedPrompts ?? []} projects={state.projects} send={send} />
-          <BackupSection />
+          {!isRemote && <><PhoneSettings /><BackupSection /></>}
           <section className="settings-section">
             <div className="field-label">{translate("appSettings.cached_files")}</div>
             <p className="muted small">{translate("appSettings.videos_audio_and_pdfs_you_open_are")}{" "}</p>

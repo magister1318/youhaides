@@ -1,7 +1,7 @@
 {
   "name": "@youhaness/desktop",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Youhaness for Windows: the local Codex workspace in a Tauri window",
   "scripts": {
@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.12.1",
-    "esbuild": "^0.24.0"
+    "esbuild": "0.28.2",
+    "tar": "7.5.21"
   }
 }

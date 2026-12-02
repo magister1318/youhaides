@@ -21,6 +21,9 @@
   --brand: #0b2a6b;
   --working: #2f6fdb;
   --warn: #c7811a;
+  --phone-slow-bg: #f4ebce;
+  --phone-slow-text: #30250f;
+  --phone-slow-border: #e3d5ad;
   --danger: #cf3f3f;
   --code-bg: #f4f5f3;
 
@@ -55,6 +58,8 @@
     --on-accent: #0a1c4a;
     --brand: #bacbff;
     --working: #6b9cf0;
+    --phone-slow-bg: #d6c597;
+    --phone-slow-border: #b6a578;
     --code-bg: #171918;
     --shadow: 0 2px 8px rgb(0 0 0 / 30%), 0 0 0 1px rgb(255 255 255 / 4%);
     --shadow-lg: 0 16px 48px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 6%);
@@ -79,6 +84,8 @@
     --on-accent: #0a1c4a;
     --brand: #bacbff;
     --working: #6b9cf0;
+    --phone-slow-bg: #d6c597;
+    --phone-slow-border: #b6a578;
     --code-bg: #171918;
     --shadow: 0 2px 8px rgb(0 0 0 / 30%), 0 0 0 1px rgb(255 255 255 / 4%);
     --shadow-lg: 0 16px 48px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 6%);

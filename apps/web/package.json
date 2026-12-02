@@ -1,11 +1,12 @@
 {
   "name": "@youhaness/web",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite --configLoader runner",
     "build": "vite build --configLoader runner",
+    "build:remote": "vite build --configLoader runner --mode remote",
     "typecheck": "tsc -p .",
     "test": "node --import tsx --test test/*.test.ts"
   },
@@ -15,6 +16,7 @@
     "@radix-ui/react-tooltip": "1.1.3",
     "@tanstack/react-virtual": "3.10.8",
     "highlight.js": "11.10.0",
+    "jsqr": "1.4.0",
     "jszip": "3.10.1",
     "lucide-react": "0.460.0",
     "mammoth": "1.13.0",

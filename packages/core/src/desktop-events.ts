@@ -29,9 +29,11 @@ export function forwardDesktopEvents(orch: Orchestrator, write?: (line: string) 
     orch.emit("event", { type: "desktopNotice", notice });
   };
   const notify = (kind: NotificationKind, thread: string, routine = false) => {
-    if (!orch.preferences.notifications[kind] || [...focused.values()].includes(thread)) return;
+    if (!orch.preferences.notifications[kind]) return;
     const [title, body] = labels[kind];
-    emit({ kind, title: t(routine ? "desktop.routine_done" : title), body: Array.from(t(body)).slice(0, 120).join(""), thread });
+    const notice = { kind, title: t(routine ? "desktop.routine_done" : title), body: Array.from(t(body)).slice(0, 120).join(""), thread };
+    orch.emit("phoneNotice", notice);
+    if (![...focused.values()].includes(thread)) emit(notice);
   };
   const done = (thread: Thread) => {
     if (completed.has(thread.id)) return;

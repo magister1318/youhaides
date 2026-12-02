@@ -15,6 +15,7 @@ import { mimeOf } from "../../../packages/core/src/mime.ts";
 import { PromptPicker } from "./SavedPrompts.tsx";
 import { QueuedInputs } from "./QueuedInputs.tsx";
 import { insertPrompt, opensPromptPicker } from "./workspaceLogic.ts";
+import { isRemote } from "./phone/link.ts";
 
 interface Pending extends Upload {
   id: string;
@@ -198,13 +199,14 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
   }, [draft]);
 
   const ready = !adding && (!!draft.trim() || files.length > 0);
-  const submit = (asThread = false) => {
+  const submit = (asThread = false, steer = false) => {
     if (!ready) return;
     const typed = draft.trim() || (files.length === 1 ? translate("composer.please_look_at_the_attached_file") : translate("composer.please_look_at_the_attached_files"));
     const text = context ? `${context}\n${typed}` : typed;
     const uploads = files.filter((f) => !f.file).map(({ name, mime, data, thumb }) => ({ name, mime, data, thumb }));
     const big = files.flatMap((f) => (f.file ? [{ file: f.file, thumb: f.thumb }] : []));
-    send(asThread ? { type: "spawnThread", projectId: project.id, text, uploads, files: big } : { type: "send", threadId: thread.id, text, uploads, files: big });
+    send(asThread ? { type: "spawnThread", projectId: project.id, text, uploads, files: big }
+      : { type: "send", threadId: thread.id, text, uploads, files: big, ...(steer ? { steer } : {}) });
     for (const f of files) if (f.preview) URL.revokeObjectURL(f.preview);
     setDraft("");
     setFiles([]);
@@ -238,7 +240,9 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
       >
         {busy && (
           <div className="composer-note">
-            <span className="spinner" />{translate("composer.sends_when_the_current_work_finishes")}{" "}</div>
+            <span className="spinner" />{translate("composer.sends_when_the_current_work_finishes")}
+            {isRemote && !isCoord && <button className="btn sm" onClick={() => submit(false, true)} disabled={!ready}>{translate("phone.steer_now")}</button>}
+          </div>
         )}
         {files.length > 0 && (
           <div className="attach-row">

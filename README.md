@@ -6,9 +6,9 @@
 
 내 PC의 Codex로 돌리는 "프로젝트 채팅 + 작업 스레드" 작업 환경입니다. 프로젝트 채팅에서 코디네이터에게 말하면, 코디네이터가 일을 나눠 작업 스레드 여러 개에 맡기고 동시에 진행합니다. 일하는 도중인 스레드에 바로 지시를 보낼 수 있고, 각 스레드는 체크리스트로 진행 상황을 보여 줍니다.
 
-- **필요한 것**: Windows 10 또는 11 PC, Codex를 쓸 수 있는 ChatGPT 요금제. 백업을 쓰려면 GitHub 계정.
+- **필요한 것**: Windows 10 또는 11 PC, Codex를 쓸 수 있는 ChatGPT 요금제. 백업이나 휴대폰 연결을 쓰려면 GitHub 계정.
 - **비용**: 유하네스는 무료(Apache-2.0)입니다. AI 사용량은 내 ChatGPT 요금제 안에서 처리됩니다.
-- **내 데이터**: 대화·파일·로그인 정보는 모두 내 PC에만 저장됩니다. **유하랩스는 아무것도 받지 않습니다.** 백업을 켜면 내 GitHub 비공개 저장소에만 올라갑니다. 앱이 바깥에 접속하는 곳은 업데이트 확인(GitHub Releases), Codex 설치, 그리고 내가 켠 GitHub 백업뿐입니다.
+- **내 데이터**: 대화·파일·로그인 정보는 내 PC에 저장됩니다. **유하랩스는 아무것도 받지 않습니다.** 선택한 백업은 내 GitHub 비공개 저장소에 올라갑니다. 휴대폰을 연결하면 내 PC와 휴대폰이 암호화해서 데이터를 주고받습니다.
 
 ### 설치
 
@@ -22,6 +22,10 @@
 
 설정 › 백업에서 GitHub를 연결하면 하루 한 번(그리고 "지금 백업"을 누를 때) 내 비공개 저장소 `youhaness-backup`에 올립니다. 첨부 파일은 기본으로 빼고 올립니다. 새 PC에서는 처음 안내의 "GitHub에서 불러오기"로 그대로 가져옵니다. 형식은 [docs/BACKUP.md](docs/BACKUP.md)에 있습니다.
 
+### 휴대폰 연결
+
+PC에서 유하네스를 켜 두고 **설정 → 휴대폰**에서 연결하면 밖에서도 작업을 보고 지시와 승인을 보낼 수 있습니다. 내 GitHub 계정에 비공개 신호 저장소가 필요합니다. 모바일 데이터에서는 보통 GitHub를 거치는 **데이터 연결**을 사용합니다. [연결 방법](docs/PHONE.md)
+
 ### 하네스 명세
 
 유하네스가 따르는 "프로젝트·스레드 방식"은 [docs/HARNESS.md](docs/HARNESS.md)에 사용자 말로 적어 두었습니다. 동작을 바꿀 때는 이 문서를 먼저 고칩니다.
@@ -32,9 +36,9 @@
 
 Youhaness is a "project chat + task threads" workspace that runs on **your own Codex** on your PC. You talk to a coordinator in the project chat; it splits the work into task threads that run in parallel. You can steer a thread while it is working, and each thread shows its progress as a checklist.
 
-- **You need**: a Windows 10 or 11 PC and a ChatGPT plan that includes Codex. A GitHub account if you want backups.
+- **You need**: a Windows 10 or 11 PC and a ChatGPT plan that includes Codex. Phone connection and backup require a GitHub account.
 - **Cost**: Youhaness is free (Apache-2.0). AI usage comes out of your own ChatGPT plan.
-- **Your data**: chats, files and sign-ins stay on your PC. **Youha Labs receives nothing.** If you turn on backup, it goes only to a private repository in your own GitHub. The app only connects out to check for updates (GitHub Releases), to install Codex, and to the GitHub backup you turned on.
+- **Your data**: Your PC stores chats, files and sign-ins. **Youha Labs receives nothing.** Optional backups go to a private repository in your GitHub account. Your PC and phone exchange encrypted data.
 
 ### Install
 
@@ -50,6 +54,10 @@ Youhaness is a "project chat + task threads" workspace that runs on **your own C
 
 Connect GitHub in Settings › Backup. Youhaness backs up once a day (and when you press "Back up now") to your private repository `youhaness-backup`, without attachments by default. On a new PC, choose "Bring in from GitHub" in the first-run guide. The format is described in [docs/BACKUP.md](docs/BACKUP.md).
 
+### Connect a phone
+
+Keep Youhaness running on your PC and pair from **Settings → Phone** to check work, send instructions and handle approvals from anywhere. Phone connection uses a private signal repository in your GitHub account. On mobile data, the phone usually uses the **Data connection** through GitHub. [Setup guide (Korean)](docs/PHONE.md)
+
 ### Harness specification
 
 The project-and-thread behaviour Youhaness follows is written down in plain words in [docs/HARNESS.md](docs/HARNESS.md). When the behaviour changes, that document changes first.
@@ -60,9 +68,9 @@ The project-and-thread behaviour Youhaness follows is written down in plain word
 
 ユハネスは、自分の PC の **Codex** で動く「プロジェクトチャット＋作業スレッド」型のワークスペースです。プロジェクトチャットでコーディネーターに話しかけると、仕事を複数の作業スレッドに分けて同時に進めます。作業中のスレッドにもその場で指示を送れ、各スレッドはチェックリストで進み具合を表示します。
 
-- **必要なもの**: Windows 10 または 11 の PC、Codex が使える ChatGPT プラン。バックアップを使う場合は GitHub アカウント。
+- **必要なもの**: Windows 10 または 11 の PC、Codex が使える ChatGPT プラン。バックアップやスマートフォン接続には GitHub アカウントが必要です。
 - **費用**: ユハネスは無料（Apache-2.0）です。AI の利用分はご自身の ChatGPT プランに含まれます。
-- **データ**: 会話・ファイル・ログイン情報はすべて PC の中に保存されます。**Youha Labs には何も送られません。** バックアップを有効にした場合も、送り先はご自身の GitHub の非公開リポジトリだけです。アプリが外部に接続するのは、更新の確認（GitHub Releases）、Codex のインストール、有効にした GitHub バックアップだけです。
+- **データ**: 会話・ファイル・ログイン情報はPCに保存されます。**Youha Labsには何も送られません。** バックアップを有効にすると、ご自身のGitHubの非公開リポジトリに保存されます。スマートフォンを接続すると、PCとスマートフォンの間で暗号化したデータをやり取りします。
 
 ### インストール
 
@@ -77,6 +85,10 @@ The project-and-thread behaviour Youhaness follows is written down in plain word
 ### バックアップと別の PC への移行
 
 設定 › バックアップ で GitHub を接続すると、1 日 1 回（と「今すぐバックアップ」を押したとき）、非公開リポジトリ `youhaness-backup` に保存します。添付ファイルは初期設定では含めません。新しい PC では、初回ガイドの「GitHub から取り込む」でそのまま移せます。形式は [docs/BACKUP.md](docs/BACKUP.md) にあります。
+
+### スマートフォンを接続
+
+PCでユハネスを起動し、**設定 → スマートフォン**から接続すると、外出先でも進行状況を確認し、指示や承認を送れます。ご自身のGitHubアカウントに非公開のシグナル用リポジトリが必要です。モバイルデータ通信では、通常はGitHubを経由する**データ接続**を使います。[接続ガイド（韓国語）](docs/PHONE.md)
 
 ### ハーネス仕様
 
@@ -96,4 +108,4 @@ npm run dev        # your installed Codex (stop the mock first)
 
 The core prints a local URL with a per-launch access token. Open it once: it sets a session cookie and redirects to the clean URL. Scripts can send the token as an `Authorization: Bearer` header.
 
-**상태 / Status**: stage 1, not released yet · [Apache-2.0](LICENSE) · © 2026 Youha Labs (유하랩스)
+**상태 / Status**: stage 2, not released yet · [Apache-2.0](LICENSE) · © 2026 Youha Labs (유하랩스)

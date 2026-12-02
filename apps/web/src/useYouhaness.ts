@@ -3,6 +3,8 @@ import { t as translate } from "./i18n/index.ts";
 import { useEffect, useReducer, useRef, useCallback } from "react";
 import type { FolderListing, McpServerView, McpStatus, Project, RunnerInfo, Snapshot, Thread, LibraryItem, ThreadReview, SearchHit, UiCommand, UiEvent, Diagnostics, UploadThumbnail, ThreadMoveInfo } from "../../../packages/core/src/types.ts";
 import { base64Size, checkUploadSizes } from "../../../packages/core/src/files.ts";
+import { appFetch, openAppSocket, tunnelUrl, type AppSocket } from "./phone/transport.ts";
+import { activeLink, isRemote } from "./phone/link.ts";
 
 type Sendable = Extract<UiCommand, { type: "send" | "spawnThread" }>;
 
@@ -89,7 +91,7 @@ const empty: YouhanessState = {
   picked: null,
   mcp: null,
   mcpLogin: null,
-  outbox: loadOutbox(),
+  outbox: [],
   runners: [],
   projects: [],
   threads: [],
@@ -109,6 +111,7 @@ function upsert<T extends { id: string }>(list: T[], item: T): T[] {
 
 type Action =
   | UiEvent
+  | { type: "transportSnapshot"; snapshot: Snapshot }
   | { type: "connected"; value: boolean }
   | { type: "clearError" }
   | { type: "clearNotice"; message: string }
@@ -118,10 +121,11 @@ type Action =
 const OUTBOX_KEY = "youhaness.outbox";
 /** Held messages survive a reload when they are small enough to keep. */
 const OUTBOX_KEEP = 2 * 1024 * 1024;
+const outboxKey = () => isRemote && activeLink() ? `${OUTBOX_KEY}.${activeLink()!.pair.pcId}` : OUTBOX_KEY;
 
 function loadOutbox(): Outgoing[] {
   try {
-    const list = JSON.parse(localStorage.getItem(OUTBOX_KEY) ?? "[]") as Outgoing[];
+    const list = JSON.parse(localStorage.getItem(outboxKey()) ?? "[]") as Outgoing[];
     return list.map((o) => (o.status === "failed" ? o : { ...o, status: "waiting" as const }));
   } catch {
     return [];
@@ -131,8 +135,8 @@ function loadOutbox(): Outgoing[] {
 function saveOutbox(list: Outgoing[]): void {
   try {
     const small = list.filter((o) => !o.files && JSON.stringify(o.cmd).length < OUTBOX_KEEP);
-    if (small.length) localStorage.setItem(OUTBOX_KEY, JSON.stringify(small));
-    else localStorage.removeItem(OUTBOX_KEY);
+    if (small.length) localStorage.setItem(outboxKey(), JSON.stringify(small));
+    else localStorage.removeItem(outboxKey());
   } catch {
     /* a private window or a full disk: held messages last until the page closes */
   }
@@ -202,6 +206,23 @@ export function reduceState(s: YouhanessState, e: Action): YouhanessState {
       return { ...s, picked: { runnerId: e.runnerId, path: e.path, at: Date.now() } };
     case "snapshot":
       return e.snapshot ? { ...s, ...e.snapshot, savedPrompts: e.snapshot.savedPrompts ?? [], fileHistory: {}, outbox: withoutArrived(s.outbox, clientIds(e.snapshot.messages)) } : s;
+    case "transportSnapshot": {
+      const snapshot = e.snapshot;
+      const threads = new Set(snapshot.threads.map((thread) => thread.id));
+      const earliest = new Map<string, number>();
+      const current = new Map<string, Snapshot["messages"][number]>();
+      for (const message of s.messages) {
+        if (!threads.has(message.threadId)) continue;
+        current.set(message.id, message);
+        earliest.set(message.threadId, Math.min(earliest.get(message.threadId) ?? Infinity, message.ts));
+      }
+      for (const message of snapshot.messages) {
+        // History paging owns the rows above the current window and preserves its scroll anchor.
+        if (message.ts >= (earliest.get(message.threadId) ?? -Infinity)) current.set(message.id, message);
+      }
+      const olderMessages = (snapshot.olderMessages ?? []).filter((id) => (s.olderMessages ?? []).includes(id) || !s.historyReceived[id]);
+      return { ...s, ...snapshot, messages: [...current.values()], olderMessages, outbox: withoutArrived(s.outbox, clientIds(snapshot.messages)) };
+    }
     case "runner":
       return { ...s, runners: upsert(s.runners, { ...e.runner }) };
     case "runnerRemoved":
@@ -266,8 +287,8 @@ const CONFIRM_MS = 120_000;
  * wait for the connection too.
  */
 export function useYouhaness() {
-  const [state, dispatch] = useReducer(reduce, empty);
-  const ws = useRef<WebSocket | null>(null);
+  const [state, dispatch] = useReducer(reduce, empty, (value) => ({ ...value, outbox: loadOutbox() }));
+  const ws = useRef<AppSocket | null>(null);
   const latest = useRef(state);
   latest.current = state;
   const held = useRef<UiCommand[]>([]);
@@ -320,7 +341,7 @@ export function useYouhaness() {
     let stop = false;
     let retry: ReturnType<typeof setTimeout>;
     const connect = () => {
-      const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+      const sock = openAppSocket();
       ws.current = sock;
       sock.onopen = () => {
         sock.send(JSON.stringify({ type: "systemLanguage", system: systemLocale(navigator.language) }));
@@ -328,7 +349,10 @@ export function useYouhaness() {
         for (const cmd of held.current.splice(0)) sock.send(JSON.stringify(cmd));
         for (const o of latest.current.outbox) if (o.status === "waiting" || o.status === "sending") advance(o);
       };
-      sock.onmessage = (m) => dispatch(JSON.parse(m.data) as UiEvent);
+      sock.onmessage = (m) => {
+        const event = JSON.parse(m.data, isRemote ? (key, value) => key === "url" && typeof value === "string" ? tunnelUrl(value) : value : undefined) as UiEvent;
+        dispatch(m.resync && event.type === "snapshot" ? { type: "transportSnapshot", snapshot: event.snapshot } : event);
+      };
       sock.onclose = () => {
         dispatch({ type: "connected", value: false });
         for (const o of latest.current.outbox) if (o.status === "sending") dispatch({ type: "outboxPut", item: { ...o, status: "waiting" } });
@@ -411,7 +435,7 @@ async function uploadFile(cmd: Sendable, f: BigFile, onProgress: () => void, can
   let chunk = INLINE_LIMIT;
   let tries = 0;
   const call = async (input: string, init: RequestInit) => {
-    const res = await fetch(input, init);
+    const res = await appFetch(input, init);
     if (!res.ok) throw Object.assign(new Error((await res.text()) || `HTTP ${res.status}`), { status: res.status });
     return res.json();
   };
