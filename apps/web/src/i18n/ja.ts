@@ -688,7 +688,7 @@ export const ja = {
   "phone.router_explain": "LTEなど外部のネットワークからスマートフォンがPCに直接接続できるよう、ルーターのポートを1つ開きます。ペアリング済みの端末からの暗号化された接続だけを受け付けます。",
   "phone.router_idle": "スマートフォンをペアリングすると、ルーターの自動接続を確認します。",
   "phone.router_checking": "ルーターの自動接続を確認しています。",
-  "phone.router_mapped": "ルーターの自動接続：オン（外部ポート {port}）",
+  "phone.router_mapped": "ルーターにポート転送が登録されました（外部UDPポート {port}）。",
   "phone.router_unsupported": "お使いのルーターは自動ポート開放に対応していません。LTEでは低速接続に切り替わります。",
   "phone.router_double-nat": "ルーターが別のルーターの内側にあります（二重NAT）。",
   "phone.router_off": "ルーターの自動接続：オフ",

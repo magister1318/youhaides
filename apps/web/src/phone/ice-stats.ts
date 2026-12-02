@@ -16,9 +16,11 @@ export function summarizeIceStats(stats: ReadonlyMap<string, BrowserStat>, mappe
     if (stat.type === "transport" && stat.selectedCandidatePairId) selected.add(stat.selectedCandidatePairId);
   }
   const local = [];
+  let remoteCount = 0;
   const pairs: PairStats[] = [];
   for (const [id, stat] of stats) {
     if (stat.type === "local-candidate") local.push({ type: stat.candidateType, address: stat.address ?? stat.ip });
+    if (stat.type === "remote-candidate") remoteCount++;
     if (stat.type !== "candidate-pair") continue;
     const localCandidate = stats.get(stat.localCandidateId ?? "");
     const remote = stats.get(stat.remoteCandidateId ?? "");
@@ -36,5 +38,6 @@ export function summarizeIceStats(stats: ReadonlyMap<string, BrowserStat>, mappe
   const weight = (pair: PairStats) => Number(pair.selected) * 2 + Number(pair.remoteMapped === true);
   pairs.sort((a, b) => weight(b) - weight(a));
   const safe = sanitizePhoneIceReport({ outcome: "given-up", pairs, localCandidates: countCandidates(local) })!;
-  return { pairs: safe.pairs, omittedPairs: Math.max(0, pairs.length - MAX_ICE_PAIRS), localCandidates: safe.localCandidates };
+  return { pairs: safe.pairs, omittedPairs: Math.max(0, pairs.length - MAX_ICE_PAIRS), localCandidates: safe.localCandidates,
+    statsCounts: { local: local.length, remote: remoteCount, pairs: pairs.length } };
 }

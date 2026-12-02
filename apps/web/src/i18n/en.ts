@@ -688,7 +688,7 @@ export const en = {
   "phone.router_explain": "Open one router port so your phone can connect directly to your PC from networks like LTE. Only encrypted connections from paired phones can get through.",
   "phone.router_idle": "Router connection will be checked when you pair a phone.",
   "phone.router_checking": "Checking automatic router connection…",
-  "phone.router_mapped": "Automatic router connection: on (external port {port})",
+  "phone.router_mapped": "Router mapping registered (external UDP port {port}).",
   "phone.router_unsupported": "Your router doesn’t support automatic port mapping. On LTE, the app will use the slower connection.",
   "phone.router_double-nat": "Your router is behind another router (double NAT).",
   "phone.router_off": "Automatic router connection: off",

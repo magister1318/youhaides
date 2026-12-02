@@ -9,17 +9,24 @@ export const MAX_ICE_PAIRS = 48;
 export type IceTimeline = { state: string; ms: number }[];
 export type CandidateCounts = Record<CandidateType | "ipv4" | "ipv6", number>;
 export type CandidatePairTypes = { localType: CandidateType; remoteType: CandidateType };
+export type IceStatsCounts = { local: number; remote: number; pairs: number };
+const candidateErrors = ["Candidate syntax is invalid", "Candidate media section is invalid", "Candidate ICE username does not match",
+  "Remote description is missing", "Peer connection is closed", "Browser rejected the candidate"] as const;
+type CandidateError = typeof candidateErrors[number];
 type PhonePair = CandidatePairTypes & {
   remoteMapped: boolean | null; selected: boolean; state: typeof pairStates[number];
   requestsSent?: number; responsesReceived?: number; requestsReceived?: number; responsesSent?: number; nominated?: boolean;
 };
 export type PhoneIceReport = {
   outcome: typeof outcomes[number]; ice: IceTimeline; connection: IceTimeline;
-  offerGatheringComplete?: boolean; offerCandidates?: CandidateCounts; answerApplied?: boolean;
+  offerGatheringComplete?: boolean; offerCandidates?: CandidateCounts; answerApplied?: boolean; answerCandidates?: CandidateCounts;
+  statsCounts?: IceStatsCounts; checkingStats?: IceStatsCounts;
+  remoteCandidatesAdded?: number; remoteCandidateErrorCount?: number; remoteCandidateErrors?: CandidateError[];
   localCandidates: CandidateCounts; statsAvailable: boolean; pairs: PhonePair[]; omittedPairs: number;
 };
 export type PcIceReport = {
   connection: IceTimeline; localCandidates: CandidateCounts; remoteCandidates: CandidateCounts;
+  answerAckMs?: number;
   remotePrflxObserved: boolean; selectedPair?: CandidatePairTypes; selectedPairAtFailure?: CandidatePairTypes | null;
 };
 
@@ -37,6 +44,32 @@ export function readIceCandidate(line: string) {
 
 export function sdpCandidates(sdp: string) {
   return sdp.split(/\r?\n/).flatMap((line) => readIceCandidate(line) ?? []);
+}
+
+export function splitIceSdp(sdp: string) {
+  const newline = sdp.includes("\r\n") ? "\r\n" : "\n";
+  const sections = sdp.split(/^(?=m=)/m);
+  const session = sections.shift() ?? "";
+  const media = sections.map((section, index) => {
+    const lines = section.split(newline);
+    const sdpMid = lines.find((line) => line.startsWith("a=mid:"))?.slice(6) ?? null;
+    return { sdpMid, sdpMLineIndex: index,
+      candidates: lines.filter((line) => line.startsWith("a=candidate:")).map((line) => line.slice(2)),
+      complete: lines.includes("a=end-of-candidates"),
+      description: lines.filter((line) => !line.startsWith("a=candidate:") && line !== "a=end-of-candidates").join(newline) };
+  });
+  return { description: session + media.map((entry) => entry.description).join(""), media };
+}
+
+export function candidateErrorMessage(error: unknown): CandidateError {
+  const { name, message } = object(error);
+  const reason = typeof message === "string" ? message : "";
+  if (name === "SyntaxError" || /parse|syntax|malformed|invalid (?:port|priority|protocol)/i.test(reason)) return candidateErrors[0];
+  if (/media|m-?line|\bmid\b/i.test(reason)) return candidateErrors[1];
+  if (/ufrag|username fragment/i.test(reason)) return candidateErrors[2];
+  if (/remote description/i.test(reason)) return candidateErrors[3];
+  if (/closed/i.test(reason)) return candidateErrors[4];
+  return candidateErrors[5];
 }
 
 export function countCandidates(candidates: Iterable<{ type: unknown; address?: unknown }>): CandidateCounts {
@@ -84,16 +117,26 @@ function counts(value: unknown): CandidateCounts {
   return safe;
 }
 
-// Rebuild reports at the persistence boundary. Never retain browser-specific fields or string values.
+function statsCounts(value: unknown): IceStatsCounts | undefined {
+  const source = object(value);
+  const local = counter(source.local), remote = counter(source.remote), pairs = counter(source.pairs);
+  if (local !== undefined && remote !== undefined && pairs !== undefined) return { local, remote, pairs };
+}
+
+// Rebuild reports at the persistence boundary. Keep only predefined diagnostic strings.
 export function sanitizePhoneIceReport(value: unknown): PhoneIceReport | undefined {
   const source = object(value);
   const outcome = oneOf(source.outcome, outcomes);
   if (!outcome) return;
+  const errors = source.remoteCandidateErrors;
   return {
     outcome, ice: timeline(source.ice, iceStates), connection: timeline(source.connection, connectionStates),
     offerGatheringComplete: bool(source.offerGatheringComplete),
     offerCandidates: source.offerCandidates ? counts(source.offerCandidates) : undefined,
-    answerApplied: bool(source.answerApplied), localCandidates: counts(source.localCandidates),
+    answerApplied: bool(source.answerApplied), answerCandidates: source.answerCandidates ? counts(source.answerCandidates) : undefined,
+    localCandidates: counts(source.localCandidates), statsCounts: statsCounts(source.statsCounts), checkingStats: statsCounts(source.checkingStats),
+    remoteCandidatesAdded: counter(source.remoteCandidatesAdded), remoteCandidateErrorCount: counter(source.remoteCandidateErrorCount),
+    remoteCandidateErrors: Array.isArray(errors) ? candidateErrors.filter((message) => errors.includes(message)) : undefined,
     statsAvailable: source.statsAvailable === true, omittedPairs: counter(source.omittedPairs) ?? 0,
     pairs: (Array.isArray(source.pairs) ? source.pairs.slice(0, MAX_ICE_PAIRS) : []).map((item) => {
       const pair = object(item);

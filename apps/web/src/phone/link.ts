@@ -1,6 +1,6 @@
 import { WriteBudget, SignalError, SignalGitHub } from "../../../../packages/core/src/phone/github.ts";
 import { FrameWriter, parseFrame, sendWs, WsReader, type SendFrame } from "../../../../packages/core/src/phone/framing.ts";
-import { countCandidates, markIceState, readIceCandidate, sdpCandidates, type PhoneIceReport } from "../../../../packages/core/src/phone/ice-diagnostics.ts";
+import { candidateErrorMessage, countCandidates, markIceState, readIceCandidate, sdpCandidates, splitIceSdp, type PhoneIceReport } from "../../../../packages/core/src/phone/ice-diagnostics.ts";
 import { phoneInstall } from "../../../../packages/core/src/phone/install.ts";
 import { Mailbox, SlowQueue } from "../../../../packages/core/src/phone/mailbox.ts";
 import { branchFor, combineSignals, PHONE_PROTO, randomId, STUN, validToken, wait, type Answer, type Connection, type Frame, type Offer } from "../../../../packages/core/src/phone/protocol.ts";
@@ -14,6 +14,7 @@ type Listener = (frame: Frame) => void;
 type AppListener = (data: string, resync: boolean) => void;
 type NetworkInformation = EventTarget & { effectiveType?: string; type?: string };
 type Candidate = { pc: RTCPeerConnection; send: SendFrame; stop: AbortController; reader: WsReader; hello: boolean; network: string };
+type DirectCandidate = Extract<Frame, { t: "direct-candidate" }>;
 const DIRECT_MS = 20_000;
 const PRESENCE_MS = 120_000;
 const slowReplyTypes = new Set(["history", "fileHistory", "projectCreated", "moveInfo", "review", "library", "diagnostics", "searchResults", "memory",
@@ -48,7 +49,8 @@ export class PhoneLink {
   private attempt?: AbortController;
   private directFailures = 0;
   private etag?: string;
-  private pendingAnswer?: { id: string; found?: { value: Answer; at: number; ms: number }; bootstrap?: boolean };
+  private pendingAnswer?: { id: string; found?: { value: Answer; at: number; ms: number }; bootstrap?: boolean;
+    addCandidate?: (frame: DirectCandidate) => void };
   private setup?: Offer;
   private slowEnabled = false;
   private legacyStarted = false;
@@ -297,8 +299,11 @@ export class PhoneLink {
     let attempted = false;
     let failed = false;
     let mapped: ReturnType<typeof readIceCandidate>;
+    let checkingTimer: ReturnType<typeof setInterval> | undefined;
+    let finished = false;
+    const remoteCandidateErrors = new Set<ReturnType<typeof candidateErrorMessage>>();
     const report: PhoneIceReport = { outcome: "given-up", ice: [], connection: [], localCandidates: countCandidates([]),
-      statsAvailable: false, pairs: [], omittedPairs: 0 };
+      statsAvailable: false, pairs: [], omittedPairs: 0, remoteCandidatesAdded: 0, remoteCandidateErrorCount: 0 };
     const gatheredCandidates = new Map<string, NonNullable<ReturnType<typeof readIceCandidate>>>();
     const race = this.race;
     try {
@@ -336,6 +341,8 @@ export class PhoneLink {
       pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") gathered.abort(); });
       const candidates = new Map<string, string>();
       const signaled = new Set<string>();
+      const lateRemote = new Map<string, DirectCandidate>();
+      let applyLate: ((frame: DirectCandidate) => void) | undefined;
       let offerPublished = false;
       const sendLateCandidates = () => {
         if (!offerPublished || !answering || this.candidate !== current || signal.aborted || !this.slowEnabled) return;
@@ -365,7 +372,14 @@ export class PhoneLink {
         if (line.startsWith("a=candidate:")) signaled.add(line.slice(2));
       }
       await this.mailbox.write("offer", { ...setup, network, sdp }, (id) => {
-        this.pendingAnswer = answering = { id };
+        this.pendingAnswer = answering = { id, addCandidate: (frame) => {
+          if (finished || signal.aborted || lateRemote.size >= 64 || typeof frame.mid !== "string" || frame.mid.length > 80 ||
+            typeof frame.candidate !== "string" || frame.candidate.length > 1024 || /[\r\n\0]/.test(frame.candidate)) return;
+          const key = `${frame.mid}\0${frame.candidate}`;
+          if (lateRemote.has(key)) return;
+          lateRemote.set(key, frame);
+          applyLate?.(frame);
+        } };
         this.etag = undefined;
         this.pollWake?.();
       });
@@ -381,9 +395,48 @@ export class PhoneLink {
       if (!answer.sdp || answer.sdp.length >= 100_000 || !keepTrying()) return;
       if (answer.proto !== PHONE_PROTO) return;
       mapped = sdpCandidates(answer.sdp).find((entry) => entry.foundation === "youhaness" && entry.component === 1 && entry.protocol === "udp");
+      report.answerCandidates = countCandidates(sdpCandidates(answer.sdp));
+      const { description, media } = splitIceSdp(answer.sdp);
       report.answerApplied = false;
-      await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
+      await pc.setRemoteDescription({ type: "answer", sdp: description });
       report.answerApplied = true;
+      const candidateError = (error: unknown) => {
+        report.remoteCandidateErrorCount = (report.remoteCandidateErrorCount ?? 0) + 1;
+        remoteCandidateErrors.add(candidateErrorMessage(error));
+      };
+      const add = async (line: string, section: typeof media[number]) => {
+        if (finished || signal.aborted) return;
+        try {
+          await pc.addIceCandidate({ candidate: line, sdpMid: section.sdpMid, sdpMLineIndex: section.sdpMLineIndex });
+          if (line) report.remoteCandidatesAdded = (report.remoteCandidatesAdded ?? 0) + 1;
+        } catch (error) { candidateError(error); }
+      };
+      for (const section of media) {
+        for (const line of section.candidates) await add(line, section);
+        if (section.complete) await add("", section);
+      }
+      let additions = Promise.resolve();
+      applyLate = ({ mid, candidate }) => {
+        const section = media.find((entry) => entry.sdpMid === mid);
+        if (!section) { candidateError(new Error("Candidate media section is invalid")); return; }
+        if (section.complete || section.candidates.includes(candidate)) return;
+        if (!candidate) section.complete = true;
+        additions = additions.then(() => add(candidate, section));
+      };
+      for (const frame of lateRemote.values()) applyLate(frame);
+      let sampling = false;
+      checkingTimer = setInterval(() => {
+        if (finished || sampling || pc.iceConnectionState !== "checking") return;
+        sampling = true;
+        void pc.getStats().then((stats) => {
+          const { statsCounts } = summarizeIceStats(stats, mapped);
+          const previous = report.checkingStats;
+          if (!finished && (!previous || statsCounts.pairs > previous.pairs ||
+            (statsCounts.pairs === previous.pairs && statsCounts.remote + statsCounts.local > previous.remote + previous.local))) {
+            report.checkingStats = statsCounts;
+          }
+        }).catch(() => {}).finally(() => { sampling = false; });
+      }, 1000);
       while (channel.readyState !== "open" && keepTrying()) await wait(50, signal);
       if (!keepTrying()) return;
       await this.hello(current.send);
@@ -403,6 +456,8 @@ export class PhoneLink {
       }
     } catch { failed = !signal.aborted; }
     finally {
+      finished = true;
+      clearInterval(checkingTimer);
       if (candidate && answering) {
         const { pc } = candidate;
         const connected = this.direct === candidate;
@@ -411,6 +466,7 @@ export class PhoneLink {
         report.outcome = connected ? "connected" :
           failed || pc.iceConnectionState === "failed" || pc.connectionState === "failed" ? "failed" : "given-up";
         report.localCandidates = countCandidates(gatheredCandidates.values());
+        report.remoteCandidateErrors = [...remoteCandidateErrors];
         try {
           const stats = await Promise.race([pc.getStats(), wait(500).then(() => undefined)]);
           if (stats) {
@@ -461,6 +517,10 @@ export class PhoneLink {
   }
 
   private receive(frame: Frame, candidate?: Candidate) {
+    if (frame.t === "direct-candidate") {
+      if (!candidate && this.pendingAnswer?.id === frame.offerId) this.pendingAnswer.addCandidate?.(frame);
+      return;
+    }
     if (frame.t === "retired") { this.retire(); return; }
     if (frame.t === "pong") { this.latestPong = frame.stamp; return; }
     if (frame.t === "credential") {

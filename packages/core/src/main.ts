@@ -161,7 +161,9 @@ const mockGitHub = mock && process.env.YOUHANESS_MOCK_GITHUB_URL;
 const mockOrigin = mockGitHub && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(mockGitHub) ? mockGitHub : undefined;
 const mockIgd = mock && process.env.YOUHANESS_MOCK_IGD_URL;
 const mockIgdUrl = mockIgd && /^http:\/\/127\.0\.0\.1:\d{1,5}\/igd\.xml$/.test(mockIgd) ? new URL(mockIgd) : undefined;
+const mockStun = mock && process.env.YOUHANESS_MOCK_STUN;
 const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "0.3.0", testRtc: mock,
+  testStun: mockStun && /^stun:127\.0\.0\.1:\d{1,5}$/.test(mockStun) ? mockStun : undefined,
   ...(mockIgdUrl ? { testRouter: {
     route: async () => ({ gateway: "127.0.0.1", address: "127.0.0.1", publicNetwork: true }),
     map: (route, port, signal) => mapIgd(route, port, [mockIgdUrl], signal),

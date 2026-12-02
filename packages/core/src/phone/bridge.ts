@@ -229,11 +229,11 @@ export class TunnelBridge {
 }
 
 export async function answerRtc(sdp: string, onChannel: (channel: DataChannel, peer: PeerConnection) => void, signal: AbortSignal,
-  options: { localTest?: boolean; port?: number; onPeer?: (peer: PeerConnection) => void } = {}) {
+  options: { localTest?: boolean; testStun?: string; port?: number; onPeer?: (peer: PeerConnection) => void; onGatheringComplete?: () => void } = {}) {
   const native = await rtcNative();
   signal.throwIfAborted();
   const peer = new native.PeerConnection("Youhaness", {
-    iceServers: options.localTest ? [] : [...STUN], maxMessageSize: 64 * 1024,
+    iceServers: options.localTest ? (options.testStun ? [options.testStun] : []) : [...STUN], maxMessageSize: 64 * 1024,
     ...(options.port ? { portRangeBegin: options.port, portRangeEnd: options.port, enableIceUdpMux: true } : {}),
   });
   const close = () => { try { peer.close(); } catch {} };
@@ -241,7 +241,12 @@ export async function answerRtc(sdp: string, onChannel: (channel: DataChannel, p
   try {
     const gathering = new AbortController();
     options.onPeer?.(peer);
-    peer.onGatheringStateChange((state) => { if (state === "complete") gathering.abort(); });
+    peer.onGatheringStateChange((state) => {
+      if (state === "complete") {
+        gathering.abort();
+        options.onGatheringComplete?.();
+      }
+    });
     peer.onDataChannel((channel) => {
       if (channel.getLabel() !== "app" || signal.aborted) channel.close();
       else onChannel(channel, peer);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { createSocket } from "node:dgram";
 import { once } from "node:events";
 import { createReadStream, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -34,13 +35,34 @@ await once(fixturePage, "listening");
 const pwa = `http://127.0.0.1:${fixturePage.address().port}${base}`;
 const github = await startMockGitHub();
 const igd = await startMockIgd();
+const stun = createSocket("udp4");
+let slowStun = false;
+stun.on("message", (request, sender) => {
+  const cookie = 0x2112a442;
+  if (request.length < 20 || request.readUInt16BE() !== 1 || request.readUInt32BE(4) !== cookie) return;
+  const reply = Buffer.alloc(32);
+  request.copy(reply, 0, 0, 20);
+  reply.writeUInt16BE(0x101);
+  reply.writeUInt16BE(12, 2);
+  reply.writeUInt16BE(0x20, 20);
+  reply.writeUInt16BE(8, 22);
+  reply[25] = 1;
+  reply.writeUInt16BE(sender.port ^ (cookie >>> 16), 26);
+  reply.writeUInt32BE((0xc6336407 ^ cookie) >>> 0, 28);
+  void delay(slowStun ? 4500 : 0, undefined, { ref: false }).then(() => {
+    try { stun.send(reply, sender.port, sender.address); } catch { /* socket closed during cleanup */ }
+  });
+});
+stun.bind(0, "127.0.0.1");
+await once(stun, "listening");
 const temp = resolve(tmpdir());
 const dataDir = mkdtempSync(join(temp, "youhaness-s2-"));
 const access = randomBytes(32).toString("base64url");
 const core = spawn(process.execPath, ["--import", "tsx", "packages/core/src/main.ts", "--desktop", "--mock"], {
   env: { ...process.env, YOUHANESS_TOKEN: access, YOUHANESS_DATA_DIR: dataDir, YOUHANESS_PORT: "0", YOUHANESS_SYSTEM_LOCALE: "ko",
     YOUHANESS_GITHUB_APP_CLIENT_ID: "fixture_device_app", YOUHANESS_GITHUB_APP_SLUG: "youhaness-fixture",
-    YOUHANESS_MOCK_GITHUB_URL: github.origin, YOUHANESS_MOCK_IGD_URL: igd.url.href, YOUHANESS_PWA_URL: pwa },
+    YOUHANESS_MOCK_GITHUB_URL: github.origin, YOUHANESS_MOCK_IGD_URL: igd.url.href, YOUHANESS_MOCK_STUN: `stun:127.0.0.1:${stun.address().port}`,
+    YOUHANESS_PWA_URL: pwa },
   stdio: ["pipe", "pipe", "inherit"], windowsHide: true,
 });
 const exited = new Promise((done) => { core.once("exit", done); core.once("error", done); });
@@ -169,10 +191,11 @@ try {
       if (typeof Notification !== "undefined") Object.defineProperty(Notification, "permission", { get: () => "default" });
       if (!("PushManager" in window)) Object.defineProperty(window, "PushManager", { value: class {} });
       Object.defineProperty(navigator, "connection", { value: Object.assign(new EventTarget(), { effectiveType: "4g" }) });
-      const setRemote = RTCPeerConnection.prototype.setRemoteDescription;
-      RTCPeerConnection.prototype.setRemoteDescription = function (description) {
-        window.sawRouterCandidate ||= /^a=candidate:youhaness 1 UDP 1694498815 \S+ \d+ typ srflx raddr \S+ rport \d+\r?$/im.test(description?.sdp ?? "");
-        return setRemote.call(this, description);
+      const addCandidate = RTCPeerConnection.prototype.addIceCandidate;
+      RTCPeerConnection.prototype.addIceCandidate = async function (candidate) {
+        await addCandidate.call(this, candidate);
+        window.sawRouterCandidate ||= candidate?.sdpMid === "0" && candidate.sdpMLineIndex === 0 &&
+          /^candidate:youhaness 1 UDP 1694498815 \S+ \d+ typ srflx raddr \S+ rport \d+$/i.test(candidate.candidate);
       };
     });
     await context.route("https://api.github.com/**", async (route) => {
@@ -203,7 +226,7 @@ try {
   await phone.getByRole("button", { name: "뒤로", exact: true }).click();
   await phoneSettings.getByRole("button", { name: "QR 표시" }).click();
   const router = phoneSettings.getByRole("checkbox", { name: "공유기 자동 포트 열기" });
-  const mappedStatus = phoneSettings.getByText(/공유기 자동 연결: 켜짐 \(외부 포트 \d+\)/);
+  const mappedStatus = phoneSettings.getByText(/공유기가 포트 매핑을 등록했어요 \(외부 UDP 포트 \d+\)/);
   await mappedStatus.waitFor();
   assert.equal(await router.isChecked(), true);
   assert.equal(igd.entries.size, 1);
@@ -483,6 +506,7 @@ try {
   pass("Signals were encrypted, refs used 304, and disconnect deleted the device branch");
 
   const latePair = await api("pair", {});
+  slowStun = true;
   const late = await context.newPage();
   await late.addInitScript(() => {
     // Force the incoming-check path: the PC has no signaled phone candidates for this offer.
@@ -538,6 +562,12 @@ try {
   assert.equal(diagnostic.phone.outcome, "connected");
   assert.equal(diagnostic.phone.answerApplied, true);
   assert.equal(diagnostic.phone.statsAvailable, true);
+  assert.ok(diagnostic.phone.remoteCandidatesAdded > 0);
+  assert.equal(diagnostic.phone.answerCandidates.srflx, 1);
+  const { host, srflx, prflx, relay, unknown } = diagnostic.phone.answerCandidates;
+  assert.ok(diagnostic.phone.remoteCandidatesAdded > host + srflx + prflx + relay + unknown);
+  assert.equal(diagnostic.phone.remoteCandidateErrorCount, 0);
+  assert.ok(diagnostic.phone.statsCounts.local > 0 && diagnostic.phone.statsCounts.remote > 0);
   assert.ok(diagnostic.phone.pairs.some(({ selected, state }) => selected && state === "succeeded"));
   assert.ok(diagnostic.phone.connection.some(({ state }) => state === "connected"));
   assert.equal(diagnostic.phone.offerCandidates.host, 0);
@@ -545,6 +575,7 @@ try {
   assert.equal(diagnostic.pc.remotePrflxObserved, true);
   assert.ok(diagnostic.pc.localCandidates.host > 0);
   await late.close();
+  slowStun = false;
   pass(`A delayed PC answer upgraded on the first offer with a peer-reflexive candidate at ${lateRecord.directMs} ms`);
 
   const failurePair = await api("pair", {});
@@ -598,9 +629,10 @@ try {
   assert.ok(failure.diagnostic.phone.localCandidates.host > 0);
   assert.ok(failure.diagnostic.pc.remoteCandidates.host > 0);
   assert.deepEqual(failure.diagnostic.pc.selectedPairAtFailure, { localType: "host", remoteType: "host" });
+  assert.ok(!failure.diagnostic.pcIce.some(({ state }) => state === "closed"));
   assert.doesNotMatch(JSON.stringify(failure.diagnostic), /address|ufrag|ice-pwd|\.local\b|sdp|candidate:/i);
   await failedDirect.close();
-  pass("Late phone candidates reached the PC and a rejected browser answer reported diagnostics over slow mode");
+  pass("Late phone candidates reached the PC and a rejected answer reported diagnostics while the PC peer stayed open");
 
   const longReply = "스크롤 위치를 확인하는 문장입니다. ".repeat(130).trim();
   send({ type: "send", threadId: worker.id, text: `/say ${longReply}`, clientId: "fixture-upgrade-transcript" });
@@ -678,6 +710,14 @@ try {
   await homeContext.close();
   pass("Safari guided a second QR scan and released the connection when the separately installed iPhone app connected");
 
+  const closedFailure = await until("PC to close the failed direct attempt after its full window", async () => {
+    const record = (await failedAttempt())?.directAttempts?.[0];
+    const closed = record?.pcIce.find(({ state }) => state === "closed");
+    return closed && { acknowledged: record.pc.answerAckMs, closed: closed.ms };
+  }, 45_000);
+  assert.ok(closedFailure.closed - closedFailure.acknowledged >= 30_000);
+  pass(`The PC ICE peer stayed open for ${closedFailure.closed - closedFailure.acknowledged} ms after acknowledging answer receipt`);
+
   await phoneSettings.getByRole("button", { name: "기록 지우기" }).click();
   await phoneSettings.getByText("아직 연결 기록이 없어요.").waitFor();
   assert.equal((await api("status")).attempts.length, 0);
@@ -743,6 +783,7 @@ try {
   }
   lines.close();
   await igd.stop();
+  stun.close();
   await github.stop();
   await new Promise((done) => { fixturePage.closeAllConnections(); fixturePage.close(done); });
   if (resolve(dataDir).startsWith(temp + sep)) rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });

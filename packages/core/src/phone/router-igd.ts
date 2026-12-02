@@ -119,7 +119,10 @@ class SoapFault extends Error {
   constructor(readonly code: number) { super("IGD SOAP fault"); }
 }
 
-function igdService(url: URL, service: string, route: RouterRoute, internalPort: number) {
+type IgdOptions = { description?: string; seconds?: number };
+
+function igdService(url: URL, service: string, route: RouterRoute, internalPort: number, options: IgdOptions) {
+  const { description = DESCRIPTION, seconds = LEASE_SECONDS } = options;
   const call = async (action: string, args: Record<string, string | number> = {}, signal?: AbortSignal) => {
     const { status, xml } = await routerHttp(url, route.address, signal, soapRequest(service, action, args));
     const code = Number(xmlValue(xml, "errorCode"));
@@ -129,15 +132,20 @@ function igdService(url: URL, service: string, route: RouterRoute, internalPort:
   };
   const getAddress = async (signal: AbortSignal) => xmlValue(await call("GetExternalIPAddress", {}, signal), "NewExternalIPAddress") ?? "";
   const entry = (port: number) => ({ NewRemoteHost: "", NewExternalPort: port, NewProtocol: "UDP" });
-  const owner = async (port: number, signal?: AbortSignal) => {
+  const read = async (port: number, signal?: AbortSignal) => {
     try {
       const xml = await call("GetSpecificPortMappingEntry", entry(port), signal);
-      return xmlValue(xml, "NewInternalClient") === route.address && Number(xmlValue(xml, "NewInternalPort")) === internalPort
-        && xmlValue(xml, "NewPortMappingDescription") === DESCRIPTION ? "ours" : "busy";
+      return { internalClient: xmlValue(xml, "NewInternalClient"), internalPort: Number(xmlValue(xml, "NewInternalPort")),
+        enabled: xmlValue(xml, "NewEnabled"), description: xmlValue(xml, "NewPortMappingDescription"), protocol: "UDP" as const };
     } catch (error) {
-      if (error instanceof SoapFault && error.code === NO_ENTRY) return "free";
+      if (error instanceof SoapFault && error.code === NO_ENTRY) return;
       throw error;
     }
+  };
+  const owner = async (port: number, signal?: AbortSignal) => {
+    const entry = await read(port, signal);
+    if (!entry) return "free";
+    return entry.internalClient === route.address && entry.internalPort === internalPort && entry.description === description ? "ours" : "busy";
   };
   const remove = async (port: number) => {
     if (await owner(port) === "ours") await call("DeletePortMapping", entry(port));
@@ -148,13 +156,13 @@ function igdService(url: URL, service: string, route: RouterRoute, internalPort:
     // Let a mutating request finish even if stopped so its lease can be deleted.
     try {
       await call("AddPortMapping", { ...entry(port), NewInternalPort: internalPort, NewInternalClient: route.address,
-        NewEnabled: 1, NewPortMappingDescription: DESCRIPTION, NewLeaseDuration: LEASE_SECONDS });
+        NewEnabled: 1, NewPortMappingDescription: description, NewLeaseDuration: seconds });
     } catch (error) {
       if (error instanceof SoapFault && error.code === CONFLICT) return;
       await remove(port).catch(() => {});
       throw error;
     }
-    return { address, port, seconds: LEASE_SECONDS, remove: () => remove(port), renew: async (renewSignal) => {
+    return { address, port, seconds, remove: () => remove(port), renew: async (renewSignal) => {
       const next = await getAddress(renewSignal);
       if (externalAddress(next) !== "public") throw new Error("IGD external address changed");
       const lease = await add(next, port, renewSignal);
@@ -162,7 +170,7 @@ function igdService(url: URL, service: string, route: RouterRoute, internalPort:
       return lease;
     } };
   };
-  return async (signal: AbortSignal): Promise<RouterResult> => {
+  const map = async (signal: AbortSignal): Promise<RouterResult> => {
     const address = await getAddress(signal);
     const kind = externalAddress(address);
     if (kind === "double-nat") return kind;
@@ -173,10 +181,10 @@ function igdService(url: URL, service: string, route: RouterRoute, internalPort:
       if (lease) return lease;
     }
   };
+  return { read, map };
 }
 
-export async function mapIgd(route: RouterRoute, port: number, locations: URL[], signal: AbortSignal): Promise<RouterResult> {
-  let doubleNat = false;
+async function* igdServices(route: RouterRoute, port: number, locations: URL[], signal: AbortSignal, options: IgdOptions) {
   for (const location of locations) {
     signal.throwIfAborted();
     const url = routerUrl(location.href, route.gateway);
@@ -192,10 +200,29 @@ export async function mapIgd(route: RouterRoute, port: number, locations: URL[],
       if (!SERVICE.test(service) || !control) continue;
       const endpoint = routerUrl(control, route.gateway, base);
       if (!endpoint) continue;
-      const result = await igdService(endpoint, service, route, port)(signal).catch(() => undefined);
-      if (result === "double-nat") doubleNat = true;
-      else if (result) return result;
+      yield igdService(endpoint, service, route, port, options);
     }
+  }
+}
+
+export async function readIgdMapping(route: RouterRoute, port: number, locations: URL[], signal: AbortSignal) {
+  let read = false;
+  for await (const service of igdServices(route, port, locations, signal, {})) {
+    try {
+      const entry = await service.read(port, signal);
+      if (entry) return { state: "present", entry } as const;
+      read = true;
+    } catch { signal.throwIfAborted(); }
+  }
+  return { state: read ? "missing" : "unavailable" } as const;
+}
+
+export async function mapIgd(route: RouterRoute, port: number, locations: URL[], signal: AbortSignal, options: IgdOptions = {}): Promise<RouterResult> {
+  let doubleNat = false;
+  for await (const service of igdServices(route, port, locations, signal, options)) {
+    const result = await service.map(signal).catch(() => undefined);
+    if (result === "double-nat") doubleNat = true;
+    else if (result) return result;
   }
   if (doubleNat) return "double-nat";
 }

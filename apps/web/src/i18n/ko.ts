@@ -688,7 +688,7 @@ export const ko = {
   "phone.router_explain": "LTE 같은 바깥 네트워크에서 휴대폰이 PC로 바로 연결되도록 공유기에 연결 통로 하나를 열어요. 짝지은 휴대폰의 암호화 연결만 들어올 수 있어요.",
   "phone.router_idle": "휴대폰을 짝지으면 공유기 자동 연결을 확인해요.",
   "phone.router_checking": "공유기 자동 연결을 확인하고 있어요.",
-  "phone.router_mapped": "공유기 자동 연결: 켜짐 (외부 포트 {port})",
+  "phone.router_mapped": "공유기가 포트 매핑을 등록했어요 (외부 UDP 포트 {port}).",
   "phone.router_unsupported": "공유기가 자동 포트 열기를 지원하지 않아요. LTE에서는 느린 연결로 이어져요",
   "phone.router_double-nat": "공유기가 다른 공유기 뒤에 있어요(이중 NAT)",
   "phone.router_off": "공유기 자동 연결: 꺼짐",
