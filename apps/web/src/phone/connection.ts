@@ -14,21 +14,6 @@ export function directRetryDelay(failures: number) {
   return failures === 1 ? 30_000 : 120_000;
 }
 
-export async function selectedRemoteCandidate(pc: RTCPeerConnection) {
-  try {
-    const stats = await pc.getStats();
-    for (const transport of stats.values()) {
-      if (transport.type !== "transport" || !transport.selectedCandidatePairId) continue;
-      const pair = stats.get(transport.selectedCandidatePairId);
-      const remote = stats.get(pair?.remoteCandidateId);
-      const address = remote?.address ?? remote?.ip;
-      if (typeof address === "string" && remote?.protocol === "udp" && Number.isInteger(remote.port)) {
-        return { address, port: remote.port as number };
-      }
-    }
-  } catch { /* candidate statistics may be unavailable */ }
-}
-
 export class ParallelConnection {
   mode?: Connection;
   firstScreenMs?: number;

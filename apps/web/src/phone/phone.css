@@ -160,6 +160,7 @@
 .phone-connection-bar { display: flex; align-items: center; min-height: var(--phone-header-height); padding: 0 56px 0 14px; }
 .phone-connected { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 650; }
 button.phone-connected { min-height: var(--phone-header-height); background: none; border: 0; text-align: start; padding: 5px 0; }
+.phone-status.slow .phone-connected { appearance: none; color: var(--phone-slow-text); -webkit-text-fill-color: currentColor; }
 .phone-connected svg { flex: none; }
 .phone-connected[aria-expanded="true"] .phone-details-chevron { transform: rotate(180deg); }
 .phone-slow-details { margin: 0; padding: 0 14px 11px; font-size: 13px; line-height: 1.45; }

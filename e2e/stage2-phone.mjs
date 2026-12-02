@@ -171,7 +171,7 @@ try {
       Object.defineProperty(navigator, "connection", { value: Object.assign(new EventTarget(), { effectiveType: "4g" }) });
       const setRemote = RTCPeerConnection.prototype.setRemoteDescription;
       RTCPeerConnection.prototype.setRemoteDescription = function (description) {
-        window.sawRouterCandidate ||= /^a=candidate:youhaness 1 UDP /im.test(description?.sdp ?? "");
+        window.sawRouterCandidate ||= /^a=candidate:youhaness 1 UDP 1694498815 \S+ \d+ typ srflx raddr \S+ rport \d+\r?$/im.test(description?.sdp ?? "");
         return setRemote.call(this, description);
       };
     });
@@ -402,6 +402,24 @@ try {
   assert.ok(slowBar && slowBar.y + slowBar.height <= 844, "the slow mode composer send controls must fit");
   if (await slow.locator(".phone-push").isVisible()) await slow.getByRole("button", { name: "나중에", exact: true }).click();
   const banner = slow.locator(".phone-status.slow");
+  for (const colorScheme of ["light", "dark"]) {
+    await slow.emulateMedia({ colorScheme });
+    const ratios = await banner.evaluate((bar) => {
+      const button = bar.querySelector(".phone-connected");
+      const luminance = (color) => {
+        const rgb = color.match(/[\d.]+/g).map(Number).slice(0, 3).map((value) => {
+          const channel = value / 255;
+          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+      };
+      const background = luminance(getComputedStyle(bar).backgroundColor);
+      return [getComputedStyle(button).webkitTextFillColor, getComputedStyle(button.querySelector("svg")).stroke]
+        .map((color) => (background + 0.05) / (luminance(color) + 0.05));
+    });
+    assert.ok(ratios.every((ratio) => ratio >= 4.5), `The ${colorScheme} banner text and icon meet AA`);
+  }
+  await slow.emulateMedia({ colorScheme: "light" });
   const box = await banner.boundingBox();
   assert.ok(box && box.y + box.height <= (await slow.locator(".phone-workspace").boundingBox()).y);
   assert.match(await banner.evaluate((el) => getComputedStyle(el).backgroundColor), /^rgb\(/);
@@ -428,7 +446,7 @@ try {
   assert.ok((await menu.boundingBox()).y > (await banner.boundingBox()).y + (await banner.boundingBox()).height);
   await menu.getByRole("button", { name: "이 PC 지우기" }).click();
   await slow.getByRole("dialog", { name: /연결을 지울까요/ }).getByRole("button", { name: "취소" }).click();
-  pass("Slow banner takes up its own space and the PC menu anchors below it, dismisses and confirms removal");
+  pass("Slow banner meets AA in both themes and the PC menu anchors, dismisses and confirms removal");
   await slow.getByText(/마지막 업데이트 \d+초 전/).waitFor();
   await checkInsets(slow, ".phone-root");
   await slow.getByRole("button", { name: "느린 연결 · 몇 초 늦게 보여요" }).click();
@@ -466,6 +484,19 @@ try {
 
   const latePair = await api("pair", {});
   const late = await context.newPage();
+  await late.addInitScript(() => {
+    // Force the incoming-check path: the PC has no signaled phone candidates for this offer.
+    const prototype = RTCPeerConnection.prototype;
+    const { get: localDescription } = Object.getOwnPropertyDescriptor(prototype, "localDescription");
+    const listen = prototype.addEventListener;
+    Object.defineProperty(prototype, "localDescription", { get() {
+      const local = localDescription.call(this);
+      return local && { type: local.type, sdp: local.sdp.replace(/^a=(?:candidate:.*|end-of-candidates)\r?\n/gm, "") };
+    } });
+    prototype.addEventListener = function (type, callback, options) {
+      if (type !== "icecandidate") listen.call(this, type, callback, options);
+    };
+  });
   let answerReads = 0;
   let answerVisibleAt = 0;
   await late.route("https://api.github.com/**", async (route) => {
@@ -496,17 +527,80 @@ try {
   });
   const lateRecord = await until("diagnostics for the delayed first answer", () => {
     const state = JSON.parse(readFileSync(join(dataDir, "secrets", "phone.json"), "utf8"));
-    return state.attempts.find((a) => a.deviceId === latePair.deviceId && a.directMs && a.directAttempts?.[0]?.answerReceivedMs);
+    return state.attempts.find((a) => a.deviceId === latePair.deviceId && a.directMs && a.directAttempts?.[0]?.phone);
   });
   assert.equal(lateRecord.directAttempts.length, 1);
   const [diagnostic] = lateRecord.directAttempts;
-  assert.deepEqual(Object.keys(diagnostic).sort(), ["answerReceivedMs", "mappedCandidate", "pcIce"]);
   assert.equal(diagnostic.mappedCandidate, true);
   assert.ok(diagnostic.answerReceivedMs >= 25_000 && diagnostic.answerReceivedMs < lateRecord.directMs);
   assert.ok(diagnostic.pcIce.some(({ state, ms }) => state === "checking" && ms < diagnostic.answerReceivedMs));
   assert.ok(diagnostic.pcIce.some(({ state }) => state === "connected" || state === "completed"));
+  assert.equal(diagnostic.phone.outcome, "connected");
+  assert.equal(diagnostic.phone.answerApplied, true);
+  assert.equal(diagnostic.phone.statsAvailable, true);
+  assert.ok(diagnostic.phone.pairs.some(({ selected, state }) => selected && state === "succeeded"));
+  assert.ok(diagnostic.phone.connection.some(({ state }) => state === "connected"));
+  assert.equal(diagnostic.phone.offerCandidates.host, 0);
+  assert.deepEqual(diagnostic.pc.selectedPair, { localType: "host", remoteType: "prflx" });
+  assert.equal(diagnostic.pc.remotePrflxObserved, true);
+  assert.ok(diagnostic.pc.localCandidates.host > 0);
   await late.close();
-  pass(`A delayed PC answer upgraded on the first offer at ${lateRecord.directMs} ms and persisted its ICE diagnostics`);
+  pass(`A delayed PC answer upgraded on the first offer with a peer-reflexive candidate at ${lateRecord.directMs} ms`);
+
+  const failurePair = await api("pair", {});
+  const failedDirect = await context.newPage();
+  await failedDirect.addInitScript(() => {
+    const prototype = RTCPeerConnection.prototype;
+    const { get: localDescription } = Object.getOwnPropertyDescriptor(prototype, "localDescription");
+    const { get: gatheringState } = Object.getOwnPropertyDescriptor(prototype, "iceGatheringState");
+    const listen = prototype.addEventListener;
+    const setRemote = prototype.setRemoteDescription;
+    let release = false;
+    Object.defineProperty(prototype, "localDescription", { get() {
+      const local = localDescription.call(this);
+      return local && !release ? { type: local.type, sdp: local.sdp.replace(/^a=(?:candidate:.*|end-of-candidates)\r?\n/gm, "") } : local;
+    } });
+    Object.defineProperty(prototype, "iceGatheringState", { get() {
+      return release ? gatheringState.call(this) : "gathering";
+    } });
+    prototype.addEventListener = function (type, callback, options) {
+      return listen.call(this, type, type === "icecandidate" ? (event) => setTimeout(() => {
+        release = true;
+        callback.call(this, event);
+      }, 4500) : callback, options);
+    };
+    prototype.setRemoteDescription = async function (description) {
+      if (description.type === "answer") {
+        await new Promise((resolve) => { window.rejectDirectAnswer = resolve; });
+        return setRemote.call(this, { type: "answer", sdp: "invalid fixture SDP" });
+      }
+      return setRemote.call(this, description);
+    };
+  });
+  await openPhone(failedDirect, failurePair.link, true, false);
+  const failedAttempt = async () => (await api("status")).attempts.find((entry) => entry.deviceId === failurePair.deviceId);
+  await until("controlled PC checked the late candidate before the phone applied the answer", async () => {
+    const pc = (await failedAttempt())?.directAttempts?.[0]?.pc;
+    return pc?.remoteCandidates.host > 0 && pc.selectedPair?.remoteType === "host";
+  });
+  await failedDirect.waitForFunction(() => typeof window.rejectDirectAnswer === "function");
+  await failedDirect.evaluate(() => window.rejectDirectAnswer());
+  const failure = await until("failed phone diagnostic sent via slow mode", async () => {
+    const attempt = await failedAttempt();
+    const diagnostic = attempt?.directAttempts?.[0];
+    return diagnostic?.phone && { result: attempt.result, diagnostic };
+  });
+  assert.equal(failure.result, "slow");
+  assert.equal(failure.diagnostic.phone.outcome, "failed");
+  assert.equal(failure.diagnostic.phone.answerApplied, false);
+  assert.equal(failure.diagnostic.phone.offerGatheringComplete, false);
+  assert.equal(failure.diagnostic.phone.offerCandidates.host, 0);
+  assert.ok(failure.diagnostic.phone.localCandidates.host > 0);
+  assert.ok(failure.diagnostic.pc.remoteCandidates.host > 0);
+  assert.deepEqual(failure.diagnostic.pc.selectedPairAtFailure, { localType: "host", remoteType: "host" });
+  assert.doesNotMatch(JSON.stringify(failure.diagnostic), /address|ufrag|ice-pwd|\.local\b|sdp|candidate:/i);
+  await failedDirect.close();
+  pass("Late phone candidates reached the PC and a rejected browser answer reported diagnostics over slow mode");
 
   const longReply = "스크롤 위치를 확인하는 문장입니다. ".repeat(130).trim();
   send({ type: "send", threadId: worker.id, text: `/say ${longReply}`, clientId: "fixture-upgrade-transcript" });

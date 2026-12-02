@@ -1,3 +1,5 @@
+import type { IceTimeline, PcIceReport, PhoneIceReport } from "./ice-diagnostics.ts";
+
 export const PHONE_PROTO = 1;
 export const SIGNAL_REPO = "youhaness-signal";
 export const DEFAULT_PWA = "https://magister1318.github.io/youhaides/";
@@ -24,7 +26,9 @@ export type Result = "direct-host" | "direct-srflx" | "direct-ipv6" | "direct-ma
 export interface DirectAttempt {
   mappedCandidate: boolean;
   answerReceivedMs?: number;
-  pcIce: { state: string; ms: number }[];
+  pcIce: IceTimeline;
+  pc?: PcIceReport;
+  phone?: PhoneIceReport;
 }
 export interface Attempt {
   at: number;
@@ -43,8 +47,10 @@ export interface Attempt {
 export type Frame =
   | { t: "hello"; proto: number; version: string; vapid?: string }
   | { t: "visibility"; visible: boolean }
-  | { t: "screen"; firstScreenMs: number; directMs?: number; remote?: { address: string; port: number } }
+  | { t: "screen"; firstScreenMs: number; directMs?: number; mapped?: boolean; remote?: { address: string; port: number } }
   | { t: "answer-received"; offerId: string; ms: number }
+  | { t: "direct-diagnostics"; offerId: string; report: PhoneIceReport }
+  | { t: "direct-candidate"; offerId: string; candidate: string; mid: string }
   | { t: "retired" }
   | { t: "ping" | "pong"; stamp: number }
   | { t: "push"; subscription: unknown }

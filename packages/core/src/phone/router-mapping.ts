@@ -40,8 +40,8 @@ export class RouterMapping {
   }) {}
 
   get candidate() {
-    if (this.run && this.state === "mapped" && this.lease && this.internalPort && Date.now() < this.expiresAt) {
-      return { address: this.lease.address, port: this.lease.port, internalPort: this.internalPort };
+    if (this.run && this.state === "mapped" && this.lease && this.internalPort && this.route && Date.now() < this.expiresAt) {
+      return { address: this.lease.address, port: this.lease.port, internalPort: this.internalPort, internalAddress: this.route.address };
     }
   }
 

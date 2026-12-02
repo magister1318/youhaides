@@ -1,9 +1,11 @@
 import { WriteBudget, SignalError, SignalGitHub } from "../../../../packages/core/src/phone/github.ts";
 import { FrameWriter, parseFrame, sendWs, WsReader, type SendFrame } from "../../../../packages/core/src/phone/framing.ts";
+import { countCandidates, markIceState, readIceCandidate, sdpCandidates, type PhoneIceReport } from "../../../../packages/core/src/phone/ice-diagnostics.ts";
 import { phoneInstall } from "../../../../packages/core/src/phone/install.ts";
 import { Mailbox, SlowQueue } from "../../../../packages/core/src/phone/mailbox.ts";
 import { branchFor, combineSignals, PHONE_PROTO, randomId, STUN, validToken, wait, type Answer, type Connection, type Frame, type Offer } from "../../../../packages/core/src/phone/protocol.ts";
-import { DirectAttemptWindow, directRetryDelay, ParallelConnection, rememberDirect, selectedRemoteCandidate } from "./connection.ts";
+import { DirectAttemptWindow, directRetryDelay, ParallelConnection, rememberDirect } from "./connection.ts";
+import { summarizeIceStats } from "./ice-stats.ts";
 import { installed } from "./push.ts";
 import { browserInstallId, savePhone, type SavedPair } from "./storage.ts";
 
@@ -11,8 +13,7 @@ export type LinkState = "looking" | "connecting" | "direct" | "slow" | "off" | "
 type Listener = (frame: Frame) => void;
 type AppListener = (data: string, resync: boolean) => void;
 type NetworkInformation = EventTarget & { effectiveType?: string; type?: string };
-type Candidate = { pc: RTCPeerConnection; send: SendFrame; stop: AbortController; reader: WsReader; hello: boolean; network: string;
-  routerCandidate?: boolean };
+type Candidate = { pc: RTCPeerConnection; send: SendFrame; stop: AbortController; reader: WsReader; hello: boolean; network: string };
 const DIRECT_MS = 20_000;
 const PRESENCE_MS = 120_000;
 const slowReplyTypes = new Set(["history", "fileHistory", "projectCreated", "moveInfo", "review", "library", "diagnostics", "searchResults", "memory",
@@ -294,6 +295,12 @@ export class PhoneLink {
     let candidate: Candidate | undefined;
     let answering: typeof this.pendingAnswer;
     let attempted = false;
+    let failed = false;
+    let mapped: ReturnType<typeof readIceCandidate>;
+    const report: PhoneIceReport = { outcome: "given-up", ice: [], connection: [], localCandidates: countCandidates([]),
+      statsAvailable: false, pairs: [], omittedPairs: 0 };
+    const gatheredCandidates = new Map<string, NonNullable<ReturnType<typeof readIceCandidate>>>();
+    const race = this.race;
     try {
       if (setup.forceSlow || typeof RTCPeerConnection === "undefined") {
         await boot;
@@ -311,7 +318,13 @@ export class PhoneLink {
       const fail = () => { if (this.direct === current) this.lostDirect(); };
       channel.addEventListener("close", fail);
       channel.addEventListener("error", fail);
+      const markIce = () => markIceState(report.ice, pc.iceConnectionState, race.elapsed(), true);
+      const markConnection = () => markIceState(report.connection, pc.connectionState, race.elapsed(), false);
+      markIce();
+      markConnection();
+      pc.addEventListener("iceconnectionstatechange", markIce);
       pc.addEventListener("connectionstatechange", () => {
+        markConnection();
         if (pc.connectionState === "failed" || pc.connectionState === "closed") fail();
         if (pc.connectionState === "disconnected") setTimeout(() => { if (pc.connectionState === "disconnected") fail(); }, 3500);
       });
@@ -321,17 +334,45 @@ export class PhoneLink {
       });
       const gathered = new AbortController();
       pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") gathered.abort(); });
+      const candidates = new Map<string, string>();
+      const signaled = new Set<string>();
+      let offerPublished = false;
+      const sendLateCandidates = () => {
+        if (!offerPublished || !answering || this.candidate !== current || signal.aborted || !this.slowEnabled) return;
+        for (const [line, mid] of candidates) {
+          if (signaled.has(line)) continue;
+          signaled.add(line);
+          void this.sendSlow({ t: "direct-candidate", offerId: answering.id, candidate: line, mid }).catch(() => {});
+        }
+      };
+      pc.addEventListener("icecandidate", ({ candidate }) => {
+        if (!candidate?.candidate) return;
+        const parsed = readIceCandidate(candidate.candidate);
+        if (!parsed) return;
+        gatheredCandidates.set(candidate.candidate, parsed);
+        if (typeof candidate.sdpMid === "string") candidates.set(candidate.candidate, candidate.sdpMid);
+        sendLateCandidates();
+      });
       await pc.setLocalDescription(await pc.createOffer());
       if (pc.iceGatheringState !== "complete") await wait(3000, combineSignals(signal, gathered.signal)).catch(() => {});
       await boot;
       signal.throwIfAborted();
       const timing = new DirectAttemptWindow(performance.now());
-      await this.mailbox.write("offer", { ...setup, network, sdp: pc.localDescription?.sdp ?? "" }, (id) => {
+      const sdp = pc.localDescription?.sdp ?? "";
+      report.offerGatheringComplete = pc.iceGatheringState === "complete";
+      report.offerCandidates = countCandidates(sdpCandidates(sdp));
+      for (const line of sdp.split(/\r?\n/)) {
+        if (line.startsWith("a=candidate:")) signaled.add(line.slice(2));
+      }
+      await this.mailbox.write("offer", { ...setup, network, sdp }, (id) => {
         this.pendingAnswer = answering = { id };
         this.etag = undefined;
         this.pollWake?.();
       });
-      const keepTrying = () => timing.active(performance.now()) && !signal.aborted && !stop.signal.aborted && this.slowEnabled;
+      offerPublished = true;
+      sendLateCandidates();
+      const keepTrying = () => timing.active(performance.now()) && !signal.aborted && !stop.signal.aborted && this.slowEnabled &&
+        pc.iceConnectionState !== "failed" && pc.connectionState !== "failed" && channel.readyState !== "closed";
       while (!answering?.found && keepTrying()) await wait(50, signal);
       const receipt = answering?.found;
       if (!receipt) return;
@@ -339,8 +380,10 @@ export class PhoneLink {
       const answer = receipt.value;
       if (!answer.sdp || answer.sdp.length >= 100_000 || !keepTrying()) return;
       if (answer.proto !== PHONE_PROTO) return;
-      candidate.routerCandidate = /^a=candidate:youhaness 1 UDP /im.test(answer.sdp);
+      mapped = sdpCandidates(answer.sdp).find((entry) => entry.foundation === "youhaness" && entry.component === 1 && entry.protocol === "udp");
+      report.answerApplied = false;
       await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
+      report.answerApplied = true;
       while (channel.readyState !== "open" && keepTrying()) await wait(50, signal);
       if (!keepTrying()) return;
       await this.hello(current.send);
@@ -358,8 +401,41 @@ export class PhoneLink {
         this.handoff = undefined;
         release();
       }
-    } catch { /* slow mode continues independently */ }
+    } catch { failed = !signal.aborted; }
     finally {
+      if (candidate && answering) {
+        const { pc } = candidate;
+        const connected = this.direct === candidate;
+        markIceState(report.ice, pc.iceConnectionState, race.elapsed(), true);
+        markIceState(report.connection, pc.connectionState, race.elapsed(), false);
+        report.outcome = connected ? "connected" :
+          failed || pc.iceConnectionState === "failed" || pc.connectionState === "failed" ? "failed" : "given-up";
+        report.localCandidates = countCandidates(gatheredCandidates.values());
+        try {
+          const stats = await Promise.race([pc.getStats(), wait(500).then(() => undefined)]);
+          if (stats) {
+            const summary = summarizeIceStats(stats, mapped);
+            const localCandidates = gatheredCandidates.size ? {
+              ...report.localCandidates,
+              ipv4: Math.max(report.localCandidates.ipv4, summary.localCandidates.ipv4),
+              ipv6: Math.max(report.localCandidates.ipv6, summary.localCandidates.ipv6),
+              prflx: summary.localCandidates.prflx,
+            } : summary.localCandidates;
+            Object.assign(report, summary, { localCandidates, statsAvailable: true });
+          }
+        } catch { /* WebKit may reject stats after an ICE or document failure. */ }
+        const frame = { t: "direct-diagnostics", offerId: answering.id, report } as const;
+        const sendSlow = () => this.session === setup.session && this.slowEnabled
+          ? this.sendSlow(frame).catch(() => {}) : undefined;
+        if (connected) {
+          const { firstScreenMs, directMs } = race;
+          const selectedMapped = report.pairs.some((pair) => pair.selected && pair.remoteMapped === true);
+          if (firstScreenMs !== undefined) {
+            void candidate.send({ t: "screen", firstScreenMs, directMs, mapped: selectedMapped }).catch(() => {});
+          }
+          void candidate.send(frame).catch(sendSlow);
+        } else void sendSlow();
+      }
       if (candidate && this.direct !== candidate) {
         candidate.stop.abort();
         candidate.pc.close();
@@ -442,12 +518,6 @@ export class PhoneLink {
     this.recordDirect(candidate.network, true);
     this.status("direct");
     this.deliver(snapshot, upgrading);
-    const { firstScreenMs, directMs } = this.race;
-    if (firstScreenMs === undefined) return;
-    const remote = candidate.routerCandidate
-      ? Promise.race([selectedRemoteCandidate(candidate.pc), wait(300, candidate.stop.signal).then(() => undefined)])
-      : Promise.resolve(undefined);
-    void remote.then((selected) => candidate.send({ t: "screen", firstScreenMs, directMs, remote: selected })).catch(() => {});
   }
 
   private acceptVersion(info: Pick<Answer, "proto" | "version">) {

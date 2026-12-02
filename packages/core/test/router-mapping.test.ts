@@ -46,6 +46,7 @@ test("external IPv4 distinguishes RFC1918 and CGNAT boundaries", () => {
 
 test("SDP adds one public UDP ICE candidate before the data section's end marker", () => {
   const internal = 51234;
+  const local = "192.168.0.32";
   const endpoint = { address: fixtureExternal, port: 52345 };
   const core = [
     "v=0", "m=application 9 UDP/DTLS/SCTP webrtc-datachannel", "a=mid:0",
@@ -55,14 +56,16 @@ test("SDP adds one public UDP ICE candidate before the data section's end marker
   ];
   for (const newline of ["\r\n", "\n"]) {
     const sdp = core.join(newline);
-    const mapped = injectMappedCandidate(sdp, endpoint, internal);
+    const mapped = injectMappedCandidate(sdp, endpoint, internal, local);
     const lines = mapped.split(newline);
-    assert.match(lines[4]!, /^a=candidate:youhaness 1 UDP \d+ 203\.0\.113\.15 52345 typ host$/);
+    assert.equal(lines[4], "a=candidate:youhaness 1 UDP 1694498815 203.0.113.15 52345 typ srflx raddr 192.168.0.32 rport 51234");
+    assert.equal(lines[2], "a=mid:0");
     assert.equal(lines[5], "a=end-of-candidates");
     assert.equal(lines.filter((line) => line.includes(endpoint.address)).length, 1);
-    assert.equal(injectMappedCandidate(mapped, endpoint, internal), mapped);
-    assert.equal(injectMappedCandidate(sdp, endpoint, 51235), sdp);
-    assert.equal(injectMappedCandidate(sdp, { ...endpoint, address: "100.70.1.2" }, internal), sdp);
+    assert.equal(injectMappedCandidate(mapped, endpoint, internal, local), mapped);
+    assert.equal(injectMappedCandidate(sdp, endpoint, 51235, local), sdp);
+    assert.equal(injectMappedCandidate(sdp, { ...endpoint, address: "100.70.1.2" }, internal, local), sdp);
+    assert.match(injectMappedCandidate(sdp, endpoint, internal, "192.168.1.42"), /typ srflx raddr 0\.0\.0\.0 rport 9/);
   }
   assert.equal(sameEndpoint(endpoint, { ...endpoint }), true);
   assert.equal(sameEndpoint(endpoint, { ...endpoint, port: internal }), false);

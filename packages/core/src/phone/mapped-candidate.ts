@@ -1,3 +1,4 @@
+import { readIceCandidate } from "./ice-diagnostics.ts";
 import { externalAddress, type RouterAddress } from "./router-igd.ts";
 import type { Result } from "./protocol.ts";
 
@@ -16,9 +17,7 @@ export function directResult(pair: { local: CandidateEndpoint; remote: Candidate
   return pair?.local.type === "host" && pair.remote.type === "host" ? "direct-host" : "direct-srflx";
 }
 
-const UDP_CANDIDATE = /^a=candidate:[\w+/]+ 1 udp \d+ (\S+) (\d+) typ (\w+)/i;
-
-export function injectMappedCandidate(sdp: string, candidate: RouterAddress, internalPort: number): string {
+export function injectMappedCandidate(sdp: string, candidate: RouterAddress, internalPort: number, internalAddress: string): string {
   if (externalAddress(candidate.address) !== "public" || !Number.isInteger(candidate.port) || candidate.port < 1 || candidate.port > 65535) return sdp;
   const newline = sdp.includes("\r\n") ? "\r\n" : "\n";
   const lines = sdp.split(newline);
@@ -27,17 +26,18 @@ export function injectMappedCandidate(sdp: string, candidate: RouterAddress, int
   const next = lines.findIndex((line, index) => index > start && line.startsWith("m="));
   const end = next < 0 ? lines.length - Number(lines.at(-1) === "") : next;
   const media = lines.slice(start, end);
-  if (!media.some((line) => {
-    const [, , port, type] = UDP_CANDIDATE.exec(line) ?? [];
-    return type?.toLowerCase() === "host" && Number(port) === internalPort;
-  })) return sdp;
+  const udp = media.flatMap((line) => readIceCandidate(line) ?? []).filter((entry) => entry.component === 1 && entry.protocol === "udp");
+  const hosts = udp.filter((entry) => entry.type === "host" && entry.port === internalPort);
+  if (!hosts.length || hosts.some((entry) => sameEndpoint(entry, candidate))) return sdp;
+  const base = hosts.find((entry) => entry.address === internalAddress);
   const filtered = media.filter((line) => {
-    const [, address, port] = UDP_CANDIDATE.exec(line) ?? [];
-    return address !== candidate.address || Number(port) !== candidate.port;
+    const entry = readIceCandidate(line);
+    return entry?.component !== 1 || entry.protocol !== "udp" || !sameEndpoint(entry, candidate);
   });
   const marker = filtered.indexOf("a=end-of-candidates");
-  // Prefer the real LAN host candidate and prioritize the explicit mapping over STUN.
+  // Use the router's LAN base when the native answer advertises it.
+  // RFC 8839 uses 0.0.0.0:9 when the base is unavailable to signal.
   filtered.splice(marker < 0 ? filtered.length : marker, 0,
-    `a=candidate:youhaness 1 UDP 1862270975 ${candidate.address} ${candidate.port} typ host`);
+    `a=candidate:youhaness 1 UDP 1694498815 ${candidate.address} ${candidate.port} typ srflx raddr ${base?.address ?? "0.0.0.0"} rport ${base?.port ?? 9}`);
   return [...lines.slice(0, start), ...filtered, ...lines.slice(end)].join(newline);
 }

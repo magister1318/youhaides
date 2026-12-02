@@ -1,0 +1,107 @@
+const candidateTypes = ["host", "srflx", "prflx", "relay", "unknown"] as const;
+type CandidateType = typeof candidateTypes[number];
+const iceStates = ["new", "checking", "connected", "completed", "disconnected", "failed", "closed"] as const;
+const connectionStates = ["new", "connecting", "connected", "disconnected", "failed", "closed"] as const;
+const pairStates = ["frozen", "waiting", "in-progress", "failed", "succeeded", "unknown"] as const;
+const outcomes = ["connected", "failed", "given-up"] as const;
+export const MAX_ICE_PAIRS = 48;
+
+export type IceTimeline = { state: string; ms: number }[];
+export type CandidateCounts = Record<CandidateType | "ipv4" | "ipv6", number>;
+export type CandidatePairTypes = { localType: CandidateType; remoteType: CandidateType };
+type PhonePair = CandidatePairTypes & {
+  remoteMapped: boolean | null; selected: boolean; state: typeof pairStates[number];
+  requestsSent?: number; responsesReceived?: number; requestsReceived?: number; responsesSent?: number; nominated?: boolean;
+};
+export type PhoneIceReport = {
+  outcome: typeof outcomes[number]; ice: IceTimeline; connection: IceTimeline;
+  offerGatheringComplete?: boolean; offerCandidates?: CandidateCounts; answerApplied?: boolean;
+  localCandidates: CandidateCounts; statsAvailable: boolean; pairs: PhonePair[]; omittedPairs: number;
+};
+export type PcIceReport = {
+  connection: IceTimeline; localCandidates: CandidateCounts; remoteCandidates: CandidateCounts;
+  remotePrflxObserved: boolean; selectedPair?: CandidatePairTypes; selectedPairAtFailure?: CandidatePairTypes | null;
+};
+
+export function candidateType(value: unknown): CandidateType {
+  return oneOf(value, candidateTypes) ?? "unknown";
+}
+
+export function readIceCandidate(line: string) {
+  const match = /^(?:a=)?candidate:([\w+/]+)\s+(\d+)\s+(\w+)\s+(\d+)\s+(\S+)\s+(\d+)\s+typ\s+(\w+)\b/i.exec(line);
+  if (!match) return;
+  const [, foundation, component, protocol, priority, address, port, type] = match;
+  return { foundation, component: Number(component), protocol: protocol!.toLowerCase(), priority: Number(priority),
+    address: address!, port: Number(port), type: candidateType(type!.toLowerCase()) };
+}
+
+export function sdpCandidates(sdp: string) {
+  return sdp.split(/\r?\n/).flatMap((line) => readIceCandidate(line) ?? []);
+}
+
+export function countCandidates(candidates: Iterable<{ type: unknown; address?: unknown }>): CandidateCounts {
+  const counts: CandidateCounts = { host: 0, srflx: 0, prflx: 0, relay: 0, unknown: 0, ipv4: 0, ipv6: 0 };
+  for (const { type, address } of candidates) {
+    counts[candidateType(type)]++;
+    if (typeof address !== "string") continue;
+    if (address.includes(":")) counts.ipv6++;
+    else if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)) counts.ipv4++;
+  }
+  return counts;
+}
+
+export function markIceState(timeline: IceTimeline, state: string, ms: number, ice: boolean) {
+  if (!oneOf(state, ice ? iceStates : connectionStates) || timeline.at(-1)?.state === state) return false;
+  if (timeline.length === 16) timeline.splice(1, 1);
+  timeline.push({ state, ms: Math.round(ms) });
+  return true;
+}
+
+function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
+  return allowed.find((entry) => entry === value);
+}
+function object(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" ? value as Record<string, unknown> : {};
+}
+function counter(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+function bool(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
+}
+function timeline(value: unknown, states: readonly string[]): IceTimeline {
+  return (Array.isArray(value) ? value.slice(0, 16) : []).flatMap((item) => {
+    const entry = object(item);
+    const state = oneOf(entry.state, states);
+    const ms = counter(entry.ms);
+    return state && ms !== undefined ? [{ state, ms }] : [];
+  });
+}
+function counts(value: unknown): CandidateCounts {
+  const safe = countCandidates([]);
+  const source = object(value);
+  for (const key of Object.keys(safe) as (keyof CandidateCounts)[]) safe[key] = counter(source[key]) ?? 0;
+  return safe;
+}
+
+// Rebuild reports at the persistence boundary. Never retain browser-specific fields or string values.
+export function sanitizePhoneIceReport(value: unknown): PhoneIceReport | undefined {
+  const source = object(value);
+  const outcome = oneOf(source.outcome, outcomes);
+  if (!outcome) return;
+  return {
+    outcome, ice: timeline(source.ice, iceStates), connection: timeline(source.connection, connectionStates),
+    offerGatheringComplete: bool(source.offerGatheringComplete),
+    offerCandidates: source.offerCandidates ? counts(source.offerCandidates) : undefined,
+    answerApplied: bool(source.answerApplied), localCandidates: counts(source.localCandidates),
+    statsAvailable: source.statsAvailable === true, omittedPairs: counter(source.omittedPairs) ?? 0,
+    pairs: (Array.isArray(source.pairs) ? source.pairs.slice(0, MAX_ICE_PAIRS) : []).map((item) => {
+      const pair = object(item);
+      return { localType: candidateType(pair.localType), remoteType: candidateType(pair.remoteType),
+        remoteMapped: bool(pair.remoteMapped) ?? null, selected: pair.selected === true,
+        state: oneOf(pair.state, pairStates) ?? "unknown", nominated: bool(pair.nominated),
+        requestsSent: counter(pair.requestsSent), responsesReceived: counter(pair.responsesReceived),
+        requestsReceived: counter(pair.requestsReceived), responsesSent: counter(pair.responsesSent) };
+    }),
+  };
+}
