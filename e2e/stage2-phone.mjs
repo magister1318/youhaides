@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 import { WebSocket } from "ws";
+import { Cipher } from "../packages/core/src/phone/protocol.ts";
 import { startMockGitHub } from "../packages/core/test/mock-github.ts";
 import { fixtureExternal, startMockIgd } from "../packages/core/test/mock-igd.ts";
 
@@ -507,23 +508,33 @@ try {
 
   const iceLogDir = join(dataDir, "logs");
   assert.equal(existsSync(iceLogDir), false);
-  writeFileSync(join(dataDir, "ice-debug"), "");
+  const passiveFlag = join(dataDir, "ice-passive");
+  writeFileSync(passiveFlag, "");
   const latePair = await api("pair", {});
+  const stunPort = stun.address().port;
+  const inOffer = `candidate:passiveoffer 1 udp 1694498815 127.0.0.2 ${stunPort} typ srflx raddr 127.0.0.1 rport ${stunPort}`;
+  const trickled = `candidate:passivetrickle 1 udp 2122260223 127.0.0.3 ${stunPort} typ host`;
   slowStun = true;
   const late = await context.newPage();
-  await late.addInitScript(() => {
-    // Force the incoming-check path: the PC has no signaled phone candidates for this offer.
+  await late.addInitScript(({ inOffer, trickled }) => {
+    // Give both signaling paths a routable numeric candidate without changing the browser's ICE agent.
     const prototype = RTCPeerConnection.prototype;
     const { get: localDescription } = Object.getOwnPropertyDescriptor(prototype, "localDescription");
     const listen = prototype.addEventListener;
     Object.defineProperty(prototype, "localDescription", { get() {
       const local = localDescription.call(this);
-      return local && { type: local.type, sdp: local.sdp.replace(/^a=(?:candidate:.*|end-of-candidates)\r?\n/gm, "") };
+      return local && { type: local.type, sdp: local.sdp.replace(/^(a=mid:0\r\n)/m, `$1a=${inOffer}\r\n`) };
     } });
     prototype.addEventListener = function (type, callback, options) {
-      if (type !== "icecandidate") listen.call(this, type, callback, options);
+      let sent = false;
+      return listen.call(this, type, type === "icecandidate" ? function (event) {
+        callback.call(this, event);
+        if (sent || !event.candidate) return;
+        sent = true;
+        callback.call(this, { candidate: { candidate: trickled, sdpMid: event.candidate.sdpMid } });
+      } : callback, options);
     };
-  });
+  }, { inOffer, trickled });
   let answerReads = 0;
   let answerVisibleAt = 0;
   await late.route("https://api.github.com/**", async (route) => {
@@ -547,6 +558,31 @@ try {
   });
   await openPhone(late, latePair.link, true, false);
   assert.equal(await late.evaluate(() => window.sawRouterCandidate === true), false);
+  const fixtureDevice = JSON.parse(readFileSync(stateFile, "utf8")).devices.find((entry) => entry.id === latePair.deviceId);
+  const cipher = new Cipher(fixtureDevice.key, latePair.deviceId);
+  const directOffer = await until("the passive fixture candidate in the offer", async () => {
+    for (const { branch, path, text } of github.writes) {
+      if (branch !== `d-${latePair.deviceId}` || !path.endsWith("/offer.json")) continue;
+      const offer = await cipher.open("phone", "offer", text);
+      if (offer?.value.sdp.includes(inOffer)) return offer;
+    }
+  });
+  const candidateSequence = await until("the passive fixture candidate in a trickle batch", async () => {
+    for (const { branch, path, text } of github.writes) {
+      if (branch !== `d-${latePair.deviceId}` || !path.endsWith("/up.json")) continue;
+      const batch = await cipher.open("phone", "up", text);
+      const index = batch?.value.frames.findIndex((frame) =>
+        frame.t === "direct-candidate" && frame.offerId === directOffer.id && frame.candidate === trickled) ?? -1;
+      if (index >= 0) return batch.value.start + index;
+    }
+  });
+  await until("the PC acknowledged the trickle batch", async () => {
+    for (const { branch, path, text } of github.writes) {
+      if (branch !== "pc" || !path.endsWith(`/${latePair.deviceId}/down.json`)) continue;
+      const batch = await cipher.open("pc", "down", text);
+      if (batch?.value.session === directOffer.value.session && batch.value.ack >= candidateSequence) return true;
+    }
+  });
   const lateLog = await until("a local ICE attempt file naming the mux port", () => {
     if (!existsSync(iceLogDir)) return;
     const file = readdirSync(iceLogDir).find((name) => /^ice-\d{8}-\d{6}\.log$/.test(name));
@@ -593,20 +629,29 @@ try {
   assert.ok(diagnostic.phone.statsCounts.local > 0 && diagnostic.phone.statsCounts.remote > 0);
   assert.ok(diagnostic.phone.pairs.some(({ selected, state }) => selected && state === "succeeded"));
   assert.ok(diagnostic.phone.connection.some(({ state }) => state === "connected"));
-  assert.equal(diagnostic.phone.offerCandidates.host, 0);
+  assert.ok(diagnostic.phone.offerCandidates.srflx > 0);
   assert.deepEqual(diagnostic.pc.selectedPair, { localType: "host", remoteType: "prflx" });
   assert.equal(diagnostic.pc.remotePrflxObserved, true);
   assert.ok(diagnostic.pc.localCandidates.host > 0);
+  assert.equal(diagnostic.pc.remoteCandidates.host, 0);
+  assert.equal(diagnostic.pc.remoteCandidates.srflx, 0);
   const trace = readFileSync(lateLog, "utf8");
   for (const event of ["Demultiplexing incoming datagram from", "Found STUN request with unknown ICE ufrag",
-    "Found agent from ICE ufrag", "Obtained a new remote reflexive candidate", "Received STUN Binding request", "Sending STUN Binding response"]) {
+    "Found agent from ICE ufrag", "Obtained a new remote reflexive candidate", "Received STUN Binding request",
+    "Sending STUN Binding response", "ICE passive mode on"]) {
     assert.ok(trace.includes(event), `Local ICE log is missing ${event}`);
   }
+  const beforePhoneCheck = trace.slice(0, trace.indexOf("Received STUN Binding request"));
+  const destinations = [...beforePhoneCheck.matchAll(/Sending STUN request to (\S+)/g)].map((match) => match[1]);
+  assert.ok(destinations.length > 0 && destinations.every((destination) => destination === `127.0.0.1:${stunPort}`));
+  assert.ok(!trace.includes(`Sending STUN request to 127.0.0.2:${stunPort}`));
+  assert.ok(!trace.includes(`Sending STUN request to 127.0.0.3:${stunPort}`));
   assert.ok(!trace.includes(username) && !trace.includes(access) && !trace.includes(github.token()));
   assert.ok(!/a=ice-|candidate:|setRemoteDescription|"(?:ct|iv)":/.test(trace));
   await late.close();
+  rmSync(passiveFlag);
   slowStun = false;
-  pass(`A delayed PC answer upgraded on the first offer with a peer-reflexive candidate at ${lateRecord.directMs} ms`);
+  pass(`Passive ICE ignored offer and trickled candidates, then upgraded on the first answer with a peer-reflexive candidate at ${lateRecord.directMs} ms`);
 
   const failurePair = await api("pair", {});
   const failedDirect = await context.newPage();

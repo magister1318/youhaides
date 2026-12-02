@@ -1,6 +1,5 @@
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { isIP } from "node:net";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { rtcNative } from "./ice-port.ts";
 
@@ -32,6 +31,10 @@ function iceEvent(message: string) {
   if (failure) return failure[1];
   const endpoint = /^(Demultiplexing incoming datagram from|Received STUN datagram from|Received STUN Binding success response from) ([^\s]+):(\d{1,5})$/.exec(body);
   if (endpoint && isIP(endpoint[2]!) && Number(endpoint[3]) <= 65_535) return body;
+  const destination = /^STUN entry \d{1,5}: Sending request to ([^\s]+):(\d{1,5}) \((?:no retransmission|\d{1,3} retransmissions? left)\)$/.exec(body);
+  if (destination && isIP(destination[1]!) && Number(destination[2]) <= 65_535) {
+    return `Sending STUN request to ${destination[1]}:${destination[2]}`;
+  }
 }
 
 function openLog(directory: string, now: Date) {
@@ -45,8 +48,8 @@ function openLog(directory: string, now: Date) {
   }
 }
 
-export async function startIceDebug(signal: AbortSignal, directory = join(homedir(), ".youhaness")) {
-  if (!existsSync(join(directory, "ice-debug"))) return;
+export async function startIceDebug(signal: AbortSignal, directory: string, passiveIce: boolean) {
+  if (!passiveIce && !existsSync(join(directory, "ice-debug"))) return;
   let fd: number | undefined;
   try {
     const native = await rtcNative();
@@ -100,6 +103,7 @@ export async function startIceDebug(signal: AbortSignal, directory = join(homedi
   signal.addEventListener("abort", abort, { once: true });
   sinks.add(write);
   write("ICE attempt started (timestamps UTC, native events shared by active attempts)");
+  if (passiveIce) write("ICE passive mode on (waiting for a remote Binding request)");
   return {
     muxPort: (port: number | undefined) => write(port === undefined ? "No fixed UDP mux port" : `UDP mux port ${port}`),
     mappedPort: (port: number) => write(`Advertised mapped UDP port ${port}`),

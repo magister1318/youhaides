@@ -1,4 +1,4 @@
-import { hostname } from "node:os";
+import { homedir, hostname } from "node:os";
 import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DataChannel, PeerConnection } from "node-datachannel";
@@ -488,7 +488,11 @@ export class PhoneService {
     if (value.sdp && !value.forceSlow) {
       const started = performance.now();
       const attempts = live.directAttempts ??= new Map();
-      const remote = sdpCandidates(value.sdp);
+      const iceDirectory = this.options.testRtc ? this.options.dataDir : join(homedir(), ".youhaness");
+      const passiveIce = existsSync(join(iceDirectory, "ice-passive"));
+      // Keep ICE credentials and let libjuice learn the remote endpoint from an authenticated Binding request.
+      const offerSdp = passiveIce ? splitIceSdp(value.sdp).description : value.sdp;
+      const remote = sdpCandidates(offerSdp);
       const local = new Map<string, NonNullable<ReturnType<typeof readIceCandidate>>>();
       const pc: PcIceReport = { connection: [], localCandidates: countCandidates([]), remoteCandidates: countCandidates(remote),
         remotePrflxObserved: false };
@@ -564,7 +568,7 @@ export class PhoneService {
         this.saveDirectAttempts(device, live, value);
       };
       pending.addCandidate = (line, mid) => {
-        if (stop.signal.aborted || !offerMids.has(mid) || lateKeys.size >= 32 || lateKeys.has(line)) return;
+        if (passiveIce || stop.signal.aborted || !offerMids.has(mid) || lateKeys.size >= 32 || lateKeys.has(line)) return;
         const parsed = readIceCandidate(line);
         if (!parsed || parsed.component !== 1 || !["udp", "tcp"].includes(parsed.protocol) || parsed.port < 1 || parsed.port > 65535) return;
         lateKeys.add(line);
@@ -581,12 +585,12 @@ export class PhoneService {
         this.saveDirectAttempts(device, live, value, live.connected !== "direct" && !record.phone);
       }, { once: true });
       try {
-        const debug = await startIceDebug(stop.signal, this.options.testRtc ? this.options.dataDir : undefined);
+        const debug = await startIceDebug(stop.signal, iceDirectory, passiveIce);
         stop.signal.throwIfAborted();
         const port = await this.ice.open(this.port);
         debug?.muxPort(port);
         [sdp] = await Promise.all([
-          answerRtc(value.sdp, (channel, peer) => {
+          answerRtc(offerSdp, (channel, peer) => {
             debug?.connected();
             selected(false);
             this.direct(device, live, channel, peer, stop, value, parallel, advertised);
