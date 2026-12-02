@@ -1,0 +1,101 @@
+name: Release
+# Push a tag v<version> (the version in apps/desktop/src-tauri/tauri.conf.json).
+# Checks run first; then Windows builds the installer and a draft release is made
+# with the installer, its .sha256 and latest.json. Publishing the draft is done by hand,
+# and only a published release reaches the app's automatic update.
+# Tags with a "-" (v1.0.0-dev.1) stop after the build and keep it as a run artifact.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Tag matches the app version
+        run: |
+          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          tag="${GITHUB_REF_NAME#v}"
+          if [[ "${tag%%-*}" != "$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match app version $version" >&2
+            exit 1
+          fi
+      - name: Public check
+        run: node scripts/check-public.mjs
+        env:
+          PUBLIC_CHECK_EXTRA: ${{ secrets.PUBLIC_CHECK_EXTRA }}
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  build:
+    needs: check
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - run: npm ci
+      - run: bash apps/desktop/release.sh "$GITHUB_WORKSPACE/dist/release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: youhaness-windows-${{ github.ref_name }}
+          path: dist/release
+          retention-days: 14
+
+  release:
+    needs: build
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: youhaness-windows-${{ github.ref_name }}
+          path: dist
+      - name: Check the files
+        run: |
+          cd dist
+          version="${GITHUB_REF_NAME#v}"
+          asset="Youhaness-setup-${version}.exe"
+          sha256sum --check "$asset.sha256"
+          node -e '
+            const m = require("./latest.json");
+            const [version, asset] = process.argv.slice(1);
+            const sha = require("fs").readFileSync(asset + ".sha256", "utf8").split(" ")[0];
+            const url = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/v${version}/${asset}`;
+            if (m.version !== version || m.url !== url || m.sha256 !== sha) { console.error("latest.json does not match", m); process.exit(1); }
+          ' "$version" "$asset"
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Youhaness $version" --generate-notes \
+            "dist/Youhaness-setup-${version}.exe" "dist/Youhaness-setup-${version}.exe.sha256" dist/latest.json

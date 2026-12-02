@@ -1,7 +1,7 @@
 {
   "name": "@youhaness/desktop",
   "private": true,
-  "version": "0.3.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Youhaness for Windows: the local Codex workspace in a Tauri window",
   "scripts": {
