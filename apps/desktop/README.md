@@ -8,4 +8,13 @@ Run `bash apps/desktop/release.sh` to build the Windows NSIS installer. The scri
 
 The desktop checks the latest `latest.json` from GitHub Releases. The release manifest refers to the asset under tag `v<version>`.
 
+## Releasing
+
+1. Set the same version in `package.json`, the three workspace `package.json` files, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`.
+2. Run `node scripts/check-public.mjs` from the repository root. Add your own PC names and other private words with `PUBLIC_CHECK_EXTRA` (comma separated). The same list can be stored as the repository secret `PUBLIC_CHECK_EXTRA` so CI checks it too.
+3. Push the tag `v<version>`. The Release workflow checks the tag against the app version, runs the public check, gitleaks, typecheck and tests, builds the installer on Windows, and makes a **draft** release with `Youhaness-setup-<version>.exe`, its `.sha256` and `latest.json`.
+4. Install the draft's installer on a clean PC, then publish the draft. Only a published release is seen by `releases/latest`, so installed apps update after this step.
+
+Tags with a `-` (for example `v1.1.0-dev.1`) build the installer as a run artifact and make no release.
+
 The installed program is `Youhaness.exe`. The installer and Windows notification identity keep the existing product name and application identifier. On startup, an enabled start-at-sign-in entry is refreshed with the installed executable path.

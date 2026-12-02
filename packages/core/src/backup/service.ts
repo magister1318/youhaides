@@ -30,7 +30,7 @@ export class Backups {
 
   constructor(private readonly orch: Orchestrator, private readonly host: LocalHost, private readonly allowGitHub: boolean) {
     this.auth = new GitHubAuth(host.dataDir, githubClientId);
-    this.appVersion = process.env.YOUHANESS_APP_VERSION ?? "0.3.0";
+    this.appVersion = process.env.YOUHANESS_APP_VERSION ?? "1.0.0";
   }
 
   private get stored(): StoredStatus {
