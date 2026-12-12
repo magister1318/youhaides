@@ -26,3 +26,9 @@
 .thread-pane .messages { padding: 12px 16px 20px; }
 .thread-pane .composer-wrap { padding: 0 12px 12px; }
 
+
+.thread-search, .review-search { min-width: 0; width: 100%; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); background: var(--bg); }
+.lt-top > .small, .lt-top > svg { flex: none; white-space: nowrap; }
+.lt-sub > span:first-child { min-width: 0; }
+.diff-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.library-filters .seg { flex-wrap: wrap; }

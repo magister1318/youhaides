@@ -83,10 +83,13 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
         await ctx.interrupt(t.id);
         return ok(`Interrupted ${t.id}.`);
       }
-      case "update_checklist":
-        thread.checklist = String(args.text);
+      case "update_checklist": {
+        const next = normalizeSteps(args.text) ?? normalizeSteps(args.checklist);
+        if (!next) return fail("No valid steps. Send a list with ✓, ✱ or ○. Previous checklist retained.");
+        thread.checklist = next;
         ctx.touchThread(thread);
         return ok("Checklist updated.");
+      }
       case "start_new_thread": {
         if (thread.kind !== "worker") return fail("only threads can use start_new_thread; use spawn_thread");
         const coord = ctx.mustThread(project.coordinatorThreadId);
@@ -220,4 +223,25 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
   } catch (err) {
     return fail(errMsg(err));
   }
+}
+
+// Keep malformed tool calls from erasing a worker's last valid progress.
+function normalizeSteps(input: unknown): string | undefined {
+  if (typeof input !== "string") return;
+  const lines = input.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const steps: string[] = [];
+  let header = "";
+  for (const line of lines) {
+    const item = line.replace(/^(?:[-*•]|\d+[.)])\s+/, "");
+    const step = /^(✓|✔|✱|▶|○|\[[xX ~-]\])\s*(\S.*)$/.exec(item);
+    if (step) {
+      const mark = /[✓✔xX]/.test(step[1]!) ? "✓" : /[✱▶~-]/.test(step[1]!) ? "✱" : "○";
+      steps.push(mark + " " + step[2]);
+    } else if (item !== line && !/^[✓✔✱▶○\[]/.test(item)) {
+      steps.push("○ " + item);
+    } else if (!header && !steps.length && !/^[✓✔✱▶○\[]/.test(item)) {
+      header = line.replace(/^#{1,6}\s+/, "");
+    }
+  }
+  return steps.length ? [header, ...steps].filter(Boolean).join("\n") : undefined;
 }

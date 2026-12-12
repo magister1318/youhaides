@@ -1,5 +1,5 @@
 import { t as translate } from "./i18n/index.ts";
-import type { PendingInput, SavedPrompt, Snapshot, Thread } from "../../../packages/core/src/types.ts";
+import type { LibraryItem, PendingInput, SavedPrompt, Snapshot, Thread } from "../../../packages/core/src/types.ts";
 
 export function filterPrompts(prompts: readonly SavedPrompt[], projectId: string, query: string): SavedPrompt[] {
   const q = query.trim().toLocaleLowerCase();
@@ -19,7 +19,8 @@ export function queuedInputPreview(input: PendingInput): string {
 }
 
 export function sortThreads(a: Thread, b: Thread): number {
-  return Number(!!b.pinnedAt) - Number(!!a.pinnedAt) || (a.pinnedAt && b.pinnedAt ? a.pinnedAt - b.pinnedAt : b.updatedAt - a.updatedAt);
+  const pinOrder = (a.pinnedAt || Infinity) - (b.pinnedAt || Infinity);
+  return pinOrder || b.createdAt - a.createdAt || a.id.localeCompare(b.id);
 }
 
 export const boardGroups = () => [translate("workspaceLogic.awaiting_approval"), translate("conversation.working"), translate("threadList.in_review"), translate("ui.waiting"), translate("workspaceLogic.recently_completed")] as const;
@@ -76,4 +77,15 @@ export function replyPreview(text: string): string {
     .replace(/\\([\\`*_{}\[\]()#+.!>~-])/g, "$1")
     .replace(/[*_`~]/g, "")
     .split(/\r?\n/).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean).at(-1) ?? "";
+}
+
+export function matchesQuery(query: string, ...values: (string | undefined)[]) {
+  const term = query.trim().toLowerCase();
+  return !term || values.some(value => typeof value === "string" && value.toLowerCase().includes(term));
+}
+
+export function libraryRows(items: LibraryItem[], keys: string[], pinnedOnly: boolean) {
+  const ranks = new Map(keys.map((key, index) => [key, index]));
+  const rank = (item: LibraryItem) => ranks.get(item.url) ?? keys.length;
+  return items.filter(item => !pinnedOnly || ranks.has(item.url)).sort((a, b) => rank(a) - rank(b));
 }

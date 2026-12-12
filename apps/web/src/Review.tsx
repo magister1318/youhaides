@@ -2,6 +2,7 @@ import { t as translate } from "./i18n/index.ts";
 import { useEffect, useMemo, useState } from "react";
 import { ExternalLink, File, GitMerge, GitPullRequest, Link2, RefreshCw } from "lucide-react";
 import type { Thread, ThreadReview, UiCommand } from "../../../packages/core/src/types.ts";
+import { matchesQuery } from "./workspaceLogic.ts";
 import { Ago } from "./ui.tsx";
 import { openFile } from "./Outputs.tsx";
 import { reviewFileView } from "./fileViews.ts";
@@ -10,6 +11,8 @@ type Send = (cmd: UiCommand) => void;
 
 /** The "changes / results" tab of a thread: diff, merge and PR for code threads, files and links for all. */
 export function ReviewPanel({ thread, review, send }: { thread: Thread; review: ThreadReview | undefined; send: Send }) {
+  const [query, setQuery] = useState("");
+  useEffect(() => setQuery(""), [thread.id]);
   const [busy, setBusy] = useState(false);
   const load = () => send({ type: "loadReview", threadId: thread.id });
   useEffect(load, [thread.id, thread.state]);
@@ -17,6 +20,8 @@ export function ReviewPanel({ thread, review, send }: { thread: Thread; review: 
 
   if (!review) return <div className="review"><div className="muted small pad">{translate("library.loading")}</div></div>;
   const d = review.diff;
+  const files = review.files.filter(f => matchesQuery(query, f.path));
+  const links = review.links.filter(link => matchesQuery(query, link));
   return (
     <div className="review">
       <div className="review-bar">
@@ -58,19 +63,22 @@ export function ReviewPanel({ thread, review, send }: { thread: Thread; review: 
         )}
       </div>
       <div className="review-body">
+        <input className="review-search" type="search" aria-label={translate("review.search")} placeholder={translate("review.search")}
+          value={query} onChange={e => setQuery(e.target.value)} />
+        {!d && query && !files.length && !links.length && <p role="status">{translate("statusBoard.none")}</p>}
         {d && d.commits.length > 0 && (
           <section>
             <h3>{translate("review.commits")}{" "}{d.commits.length}{translate("inbox.items")}</h3>
             {d.commits.map((c) => <div key={c} className="commit"><code>{c.slice(0, 7)}</code> {c.slice(8)}</div>)}
           </section>
         )}
-        {d && d.files.length > 0 && <Diff patch={d.patch} truncated={d.truncated} />}
+        {d && d.files.length > 0 && <Diff query={query} patch={d.patch} truncated={d.truncated} />}
         {d && d.files.length === 0 && <div className="muted small pad">{translate("review.no_files_have_changed")}</div>}
         {!d && (
           <section>
             <h3>{translate("conversation.files")}</h3>
             {review.files.length === 0 && <div className="muted small">{translate("review.this_thread_hasnt_created_any_files")}</div>}
-            {review.files.map((f) => (
+            {files.map((f) => (
               <button key={f.path} className="file-row" onClick={() => openFile(reviewFileView(f, thread.id))}>
                 <File size={14} /> <span className="ellipsis">{f.path}</span>
                 <span className="muted small">{fmtSize(f.size)} · <Ago ts={f.mtime} /></span>
@@ -78,10 +86,10 @@ export function ReviewPanel({ thread, review, send }: { thread: Thread; review: 
             ))}
           </section>
         )}
-        {review.links.length > 0 && (
+        {links.length > 0 && (
           <section>
             <h3>{translate("review.links_2")}</h3>
-            {review.links.map((l) => (
+            {links.map((l) => (
               <a key={l} className="file-row" href={l} target="_blank" rel="noreferrer" title={l}>
                 <Link2 size={14} /> <span className="ellipsis">{l.replace(/^https?:\/\//, "")}</span> <ExternalLink size={12} className="muted" />
               </a>
@@ -94,7 +102,7 @@ export function ReviewPanel({ thread, review, send }: { thread: Thread; review: 
 }
 
 /** Unified diff, one block per file, folded per file. */
-export function Diff({ patch, truncated }: { patch: string; truncated: boolean }) {
+export function Diff({ patch, truncated, query = "" }: { query?: string; patch: string; truncated: boolean }) {
   const files = useMemo(() => {
     const out: Array<{ name: string; lines: string[] }> = [];
     for (const line of patch.split("\n")) {
@@ -103,13 +111,19 @@ export function Diff({ patch, truncated }: { patch: string; truncated: boolean }
     }
     return out;
   }, [patch]);
+  const visible = files.filter(f => matchesQuery(query, f.name) || f.lines.some(line => matchesQuery(query, line)));
   const [closed, setClosed] = useState<Set<string>>(new Set());
   return (
     <section>
-      {files.map((f) => (
+      {query && !visible.length && <p role="status">{translate("statusBoard.none")}</p>}
+      {visible.length > 0 && <div className="diff-actions">
+        <button className="btn sm" onClick={() => setClosed(prev => new Set([...prev, ...visible.map(f => f.name)]))}>{translate("review.fold")}</button>
+        <button className="btn sm" onClick={() => setClosed(prev => new Set([...prev].filter(name => !visible.some(f => f.name === name))))}>{translate("review.expand")}</button>
+      </div>}
+      {visible.map((f) => (
         <div key={f.name} className="diff-file">
           <button
-            className="diff-name"
+            className="diff-name" aria-expanded={!closed.has(f.name)}
             onClick={() => setClosed((c) => {
               const n = new Set(c);
               if (n.has(f.name)) n.delete(f.name);

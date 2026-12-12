@@ -444,7 +444,7 @@ export class Orchestrator extends EventEmitter {
   archiveThread(threadId: string, archived: boolean): void { return threads.archiveThread(this.context, threadId, archived); }
   pinThread(threadId: string, pinned: boolean): void { return threads.pinThread(this.context, threadId, pinned); }
   resumeThread(threadId: string): Promise<void> { return threads.resumeThread(this.context, threadId); }
-  updateProject(projectId: string, patch: { name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Routine[] }): void { return threads.updateProject(this.context, projectId, patch); }
+  updateProject(projectId: string, patch: { filePin?: { key: string; pinned: boolean }; name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Routine[] }): void { return threads.updateProject(this.context, projectId, patch); }
   reorderProjects(ids: string[]): void { return threads.reorderProjects(this.context, ids); }
   moveProject(projectId: string, to: { repoPath?: string; repoUrl?: string }): Promise<void> { return threads.moveProject(this.context, projectId, to); }
   search(q: string, limit: number | undefined = undefined): SearchHit[] { return stateModule.search(this.context, q, limit); }

@@ -1,7 +1,8 @@
 import { t as translate } from "./i18n/index.ts";
 import { useEffect, useMemo, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
-import { FolderX, RefreshCw, Search, Trash2 } from "lucide-react";
+import { libraryRows, matchesQuery } from "./workspaceLogic.ts";
+import { Pin, FolderX, RefreshCw, Search, Trash2 } from "lucide-react";
 import type { LibraryItem, Project, Thread } from "../../../packages/core/src/types.ts";
 import { FileCard } from "./Outputs.tsx";
 import { libraryFileView } from "./fileViews.ts";
@@ -24,6 +25,8 @@ export function LibraryDialog({ open, onOpenChange, state, project, send }: {
   project: Project;
   send: (cmd: PageCommand) => void;
 }) {
+  const [pinnedOnly, setPinnedOnly] = useState(false);
+  const pins = project.filePins ?? [];
   const [kind, setKind] = useState<LibraryItem["kind"] | "all">("all");
   const [thread, setThread] = useState("");
   const [q, setQ] = useState("");
@@ -38,9 +41,9 @@ export function LibraryDialog({ open, onOpenChange, state, project, send }: {
   }, [open, project.id]);
   const items = state.libraries[project.id];
   const threads = useMemo(() => new Map(state.threads.filter((t) => t.projectId === project.id).map((t) => [t.id, t])), [state.threads, project.id]);
-  const shown = (items ?? []).filter(
-    (i) => (kind === "all" || i.kind === kind) && (!thread || i.threadId === thread) && (!q || `${i.where ?? ""}/${i.name}`.toLowerCase().includes(q.toLowerCase())),
-  );
+  const shown = libraryRows((items ?? []).filter(
+    (i) => (kind === "all" || i.kind === kind) && (!thread || i.threadId === thread) && matchesQuery(q, [i.where, i.name].filter(Boolean).join("/"), i.threadId ? threads.get(i.threadId)?.title : undefined),
+  ), pins, pinnedOnly);
   const views = shown.map(libraryFileView);
   const withList = views.map((v) => ({ ...v, siblings: views }));
   const usedThreads = [...new Set((items ?? []).map((i) => i.threadId).filter(Boolean) as string[])].map((id) => threads.get(id)).filter(Boolean) as Thread[];
@@ -61,7 +64,10 @@ export function LibraryDialog({ open, onOpenChange, state, project, send }: {
                 <button key={k.id} className={kind === k.id ? "on" : ""} onClick={() => setKind(k.id)}>{k.label}</button>
               ))}
             </div>
-            <select value={thread} onChange={(e) => setThread(e.target.value)}>
+            <button className="btn sm" aria-pressed={pinnedOnly} onClick={() => setPinnedOnly(!pinnedOnly)}>
+              <Pin size={14} fill={pinnedOnly ? "currentColor" : "none"} /> {translate("library.pinnedOnly")}
+            </button>
+            <select aria-label={translate("library.all_threads")} value={thread} onChange={(e) => setThread(e.target.value)}>
               <option value="">{translate("library.all_threads")}</option>
               {usedThreads.map((t) => <option key={t.id} value={t.id}>{t.kind === "coordinator" ? translate("commandPalette.project_chat") : t.title}</option>)}
             </select>
@@ -70,13 +76,18 @@ export function LibraryDialog({ open, onOpenChange, state, project, send }: {
             )}
             <label className="library-search">
               <Search size={14} />
-              <input value={q} placeholder={translate("library.search_file_names")} onChange={(e) => setQ(e.target.value)} />
+              <input aria-label={translate("library.search_file_names")} value={q} placeholder={translate("library.search_file_names")} onChange={(e) => setQ(e.target.value)} />
             </label>
           </div>
           <div className="library-list">
             {items && shown.length === 0 && <div className="muted small pad">{items.length ? translate("library.no_matching_files") : translate("library.files_created_by_threads_attachments_and_shared")}</div>}
             {shown.map((i, n) => (
               <div key={`${i.kind}:${i.url}`} className="library-item">
+                <button className="icon-btn" aria-pressed={pins.includes(i.url)}
+                  aria-label={i.name + " · " + translate(pins.includes(i.url) ? "threadContext.unpin" : "threadContext.pin")}
+                  onClick={() => send({ type: "updateProject", projectId: project.id, filePin: { key: i.url, pinned: !pins.includes(i.url) } })}>
+                  <Pin size={16} fill={pins.includes(i.url) ? "currentColor" : "none"} />
+                </button>
                 <FileCard file={withList[n]!} />
                 <div className="library-meta muted small">
                   <span>{i.kind === "shared" ? translate("library.shared_folder") : i.threadId ? (threads.get(i.threadId)?.kind === "coordinator" ? translate("commandPalette.project_chat") : (threads.get(i.threadId)?.title ?? translate("library.deleted_thread"))) : ""}</span>

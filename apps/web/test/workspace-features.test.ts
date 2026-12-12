@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Message, SavedPrompt, Snapshot, Thread } from "../../../packages/core/src/types.ts";
 import { galleryImages, swipeStep } from "../src/gallery.ts";
-import { boardRows, boardGroup, filterPrompts, insertPrompt, latestReply, opensPromptPicker, queuedInputPreview, replyPreview, sortThreads } from "../src/workspaceLogic.ts";
+import { matchesQuery, libraryRows, boardRows, boardGroup, filterPrompts, insertPrompt, latestReply, opensPromptPicker, queuedInputPreview, replyPreview, sortThreads } from "../src/workspaceLogic.ts";
 import { reduceState, type YouhanessState } from "../src/useYouhaness.ts";
 import { startupIntent } from "../src/share.ts";
 
@@ -71,8 +71,8 @@ test("queued preview edits user text without truncation and unwraps legacy messa
   assert.equal(queuedInputPreview({ text: '<message from="user">\n수정할 내용\n</message>', images: [] }), "수정할 내용");
 });
 
-test("thread pins stay in pin order despite new activity and default threads use recent activity", () => {
-  const rows = [thread("new", { updatedAt: 500 }), thread("second", { pinnedAt: 20, updatedAt: 600 }), thread("first", { pinnedAt: 10, updatedAt: 1 }), thread("old")];
+test("thread pins stay in pin order despite new activity and other threads stay in creation order", () => {
+  const rows = [thread("new", { createdAt: 5, updatedAt: 3, state: "done" }), thread("second", { pinnedAt: 20, updatedAt: 600 }), thread("first", { pinnedAt: 10, updatedAt: 1 }), thread("old")];
   assert.deepEqual(rows.sort(sortThreads).map((t) => t.id), ["first", "second", "new", "old"]);
 });
 
@@ -152,4 +152,15 @@ test("board project counts track decisions, archive and status changes", () => {
   assert.deepEqual(boardRows(s, 300, "p").find(row => row.group === pending)?.threads.map(t => t.id), ["a"]);
   s.decisions = [];
   assert.equal(boardRows(s, 300).find(row => row.group === pending)?.threads.length, 0);
+});
+
+test("thread and library search and pin ordering are independent of activity", () => {
+  const rows = [thread("z", {updatedAt: 999}), thread("a"), thread("b",{createdAt: 2})];
+  assert.deepEqual(rows.sort(sortThreads).map(t=>t.id), ["b","a","z"]);
+  assert.equal(matchesQuery(" TEST ", undefined, "✱ Test changes"), true);
+  assert.equal(matchesQuery("absent", "present"), false);
+  const files = ["a", "b", "c"].map(url => ({url, name:url, kind:"output" as const, ts:0}));
+  assert.deepEqual(libraryRows(files, ["c","missing","a"], false).map(i=>i.url), ["c","a","b"]);
+  assert.deepEqual(libraryRows(files, ["c","missing"], true).map(i=>i.url), ["c"]);
+  assert.deepEqual(files.map(i=>i.url), ["a","b","c"]);
 });

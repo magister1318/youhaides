@@ -1,4 +1,5 @@
 import { t as translate } from "./i18n/index.ts";
+import { matchesQuery } from "./workspaceLogic.ts";
 import { ChevronRight, Pin, X } from "lucide-react";
 import { useState } from "react";
 import type { Thread } from "../../../packages/core/src/types.ts";
@@ -12,10 +13,8 @@ type Send = (cmd: PageCommand) => void;
 export function ThreadList({ replies, workers, archived, onSelect, onClose, send }: { send: Send; replies: Map<string, number>; workers: Thread[]; archived: Thread[]; onSelect: (id: string) => void; onClose: () => void }) {
   const [showArchived, setShowArchived] = useState(false);
   const seen = useSeen();
-  const pinned = workers.filter((t) => t.pinnedAt);
-  const active = workers.filter((t) => !t.pinnedAt && t.state !== "done" && t.state !== "review");
-  const review = workers.filter((t) => !t.pinnedAt && t.state === "review");
-  const done = workers.filter((t) => !t.pinnedAt && t.state === "done");
+  const [query, setQuery] = useState("");
+  const visible = workers.filter(t => matchesQuery(query, t.title, t.checklist));
   const row = (t: Thread) => {
     const cl = parseChecklist(t.checklist);
     const unread = isUnread(t.id, replies, seen);
@@ -23,7 +22,7 @@ export function ThreadList({ replies, workers, archived, onSelect, onClose, send
       <ThreadContext key={t.id} thread={t} send={send}><button className={`list-thread ${unread ? "unread" : ""}`} onClick={() => onSelect(t.id)}>
         <div className="lt-top">
           <StateDot state={t.state} />
-          {t.pinnedAt && <Pin size={12} />}<span className="lt-title">{t.title}</span>
+          {t.pinnedAt && <Pin size={12} />}<span className="lt-title" title={t.title}>{t.title}</span>
           {unread && <span className="unread-dot" title={translate("threadList.unread_reply")} />}
           <span className="muted small"><Ago ts={t.updatedAt} /></span>
         </div>
@@ -44,15 +43,11 @@ export function ThreadList({ replies, workers, archived, onSelect, onClose, send
       </header>
       <div className="pane-body">
         {workers.length === 0 && <div className="muted small pad">{translate("threadList.no_threads_yet_assign_a_task_in")}</div>}
-        {pinned.length > 0 && <div className="side-label">{translate("threadContext.pin")}</div>}
-        {pinned.map(row)}
-        {active.length > 0 && <div className="side-label">{translate("conversation.in_progress")}</div>}
-        {active.map(row)}
-        {review.length > 0 && <div className="side-label">{translate("threadList.in_review")}</div>}
-        {review.map(row)}
-        {done.length > 0 && <div className="side-label">{translate("conversation.done")}</div>}
-        {done.map(row)}
-        {archived.length > 0 && (
+        {(workers.length > 1 || query) && <input className="thread-search" type="search" value={query}
+          placeholder={translate("threadList.search")} aria-label={translate("threadList.search")} onChange={e => setQuery(e.target.value)} />}
+        {workers.length > 0 && !visible.length && <p role="status">{translate("statusBoard.none")}</p>}
+        {visible.map(row)}
+        {!query && archived.length > 0 && (
           <>
             <button className={`side-label toggle ${showArchived ? "open" : ""}`} onClick={() => setShowArchived(!showArchived)}>
               <ChevronRight size={12} />{translate("threadList.archive")}{" "}{archived.length}

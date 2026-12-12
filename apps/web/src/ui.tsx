@@ -51,7 +51,7 @@ export function IconButton({ label, shortcut, onClick, children, className = "" 
 
 /** Checklist lines that start with ✓ ✱ ○, and how many are done. */
 export function parseChecklist(text: string) {
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = (typeof text === "string" ? text : "").split("\n").map((l) => l.trim()).filter(Boolean);
   const steps = lines.filter((l) => /^[✓✱○]/.test(l)).map((l) => ({ mark: l[0] as "✓" | "✱" | "○", text: l.slice(1).trim() }));
   return {
     header: lines.find((l) => !/^[✓✱○]/.test(l)) ?? null,
@@ -64,7 +64,7 @@ export function parseChecklist(text: string) {
 export function Progress({ done, total }: { done: number; total: number }) {
   if (!total) return null;
   return (
-    <span className="progress" title={translate("ui.complete", { done, total })}>
+    <span className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label={translate("ui.complete", { done, total })} title={translate("ui.complete", { done, total })}>
       <span style={{ width: `${(done / total) * 100}%` }} />
     </span>
   );

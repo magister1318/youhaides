@@ -8,6 +8,7 @@ export type ThreadKind = "coordinator" | "worker";
 export type ThreadState = "idle" | "working" | "blocked" | "review" | "done" | "failed";
 
 export interface Project {
+  filePins?: string[];
   id: string;
   name: string;
   /**
@@ -526,7 +527,7 @@ export type UiCommand =
   | { type: "loadMemory"; projectId: string }
   | { type: "writeMemory"; projectId: string; name: string; content: string }
   | { type: "deleteMemory"; projectId: string; name: string }
-  | { type: "updateProject"; projectId: string; name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Routine[] };
+  | { type: "updateProject"; projectId: string; filePin?: { key: string; pinned: boolean }; name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Routine[] };
 
 /**
  * An MCP server Youhaness adds to every PC's Codex (`mcp_servers.<name>` in config.toml), so every

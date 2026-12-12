@@ -237,9 +237,17 @@ export function resumeThread(ctx: Context, threadId: string): Promise<void> {
   return ctx.sendUserMessage(thread.id, translate("threads.the_app_restarted_and_interrupted_this_task"));
 }
 
-export function updateProject(ctx: Context, projectId: string, patch: { name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Routine[] }): void {
+export function updateProject(ctx: Context, projectId: string, patch: { filePin?: { key: string; pinned: boolean }; name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Routine[] }): void {
   const project = ctx.store.project(projectId);
   if (!project) throw new Error(translate("threads.project_not_found_it_may_have_been", { projectId }));
+  if (patch.filePin !== undefined) {
+    const pin = patch.filePin;
+    if (!pin || typeof pin.key !== "string" || !pin.key.trim() || pin.key.length > 4096 || typeof pin.pinned !== "boolean") {
+      throw new Error("Invalid file pin");
+    }
+    const rest = (project.filePins ?? []).filter(key => key !== pin.key);
+    project.filePins = pin.pinned ? [pin.key, ...rest].slice(0, 100) : rest;
+  }
   if (patch.name?.trim()) project.name = patch.name.trim();
   if (patch.instructions !== undefined) project.instructions = patch.instructions.trim();
   if (patch.defaults !== undefined) project.defaults = patch.defaults;

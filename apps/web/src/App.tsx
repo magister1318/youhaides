@@ -107,7 +107,7 @@ export function App() {
               {open ? (
                 <ThreadPane state={state} send={send} project={project} runner={runnerOf(state, project, open)} thread={open} onSelect={select} onClose={() => setOpenId(null)} />
               ) : (
-                <ThreadList
+                <ThreadList key={project.id}
                   send={send}
                   replies={replies}
                   workers={workers}
