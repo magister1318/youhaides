@@ -547,6 +547,8 @@ export const ja = {
   "sidebar.the": "作業中のスレッド",
   "sidebar.active_threads_will_stop": "件は停止します。",
   "sidebar.files_in_the_project_working_and_shared": "PC上のプロジェクトフォルダー、作業フォルダー、共有フォルダー内のファイルは保持されます。",
+  "statusBoard.status": "作業状況",
+  "statusBoard.reset": "絞り込みを解除",
   "statusBoard.none": "ありません。",
   "statusBoard.waiting_for_pc": "PCの起動待ち",
   "statusBoard.no_reply_yet": "返信はまだありません。",

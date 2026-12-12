@@ -24,6 +24,19 @@ export function sortThreads(a: Thread, b: Thread): number {
 
 export const boardGroups = () => [translate("workspaceLogic.awaiting_approval"), translate("conversation.working"), translate("threadList.in_review"), translate("ui.waiting"), translate("workspaceLogic.recently_completed")] as const;
 export type BoardGroup = ReturnType<typeof boardGroups>[number];
+export function boardRows(state: Snapshot, now: number, projectId = "") {
+  const rows = boardGroups().map(group => ({ group, threads: [] as Thread[] }));
+  for (const thread of state.threads) {
+    if (projectId && thread.projectId !== projectId) continue;
+    const status = boardGroup(state, thread, now);
+    rows.find(row => row.group === status)?.threads.push(thread);
+  }
+  for (const row of rows) {
+    row.threads.sort((a, b) => (b.stateSince ?? b.updatedAt) - (a.stateSince ?? a.updatedAt));
+  }
+  return rows;
+}
+
 export function boardGroup(s: Snapshot, t: Thread, now: number): BoardGroup | null {
   if (t.archived || t.kind === "coordinator" || s.projects.some((p) => p.coordinatorThreadId === t.id)) return null;
   if (s.approvals.some((a) => a.threadId === t.id) || s.decisions.some((d) => d.threadId === t.id && d.chosen === null && !d.answer && !d.withdrawn)) return translate("workspaceLogic.awaiting_approval");

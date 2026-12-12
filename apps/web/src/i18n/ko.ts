@@ -547,6 +547,8 @@ export const ko = {
   "sidebar.the": "작업 중인 스레드",
   "sidebar.active_threads_will_stop": "개는 멈춥니다.",
   "sidebar.files_in_the_project_working_and_shared": "PC에 있는 프로젝트 폴더, 작업 폴더, 공용 폴더의 파일은 그대로 남습니다.",
+  "statusBoard.status": "작업 상태",
+  "statusBoard.reset": "필터 초기화",
   "statusBoard.none": "없습니다.",
   "statusBoard.waiting_for_pc": "PC 대기",
   "statusBoard.no_reply_yet": "아직 답장이 없습니다.",

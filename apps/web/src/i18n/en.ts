@@ -547,6 +547,8 @@ export const en = {
   "sidebar.the": "The ",
   "sidebar.active_threads_will_stop": " active threads will stop.",
   "sidebar.files_in_the_project_working_and_shared": "Files in the project, working and shared folders stay on the PC.",
+  "statusBoard.status": "Task status",
+  "statusBoard.reset": "Clear filters",
   "statusBoard.none": "None.",
   "statusBoard.waiting_for_pc": "Waiting for PC",
   "statusBoard.no_reply_yet": "No reply yet.",

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Message, SavedPrompt, Snapshot, Thread } from "../../../packages/core/src/types.ts";
 import { galleryImages, swipeStep } from "../src/gallery.ts";
-import { boardGroup, filterPrompts, insertPrompt, latestReply, opensPromptPicker, queuedInputPreview, replyPreview, sortThreads } from "../src/workspaceLogic.ts";
+import { boardRows, boardGroup, filterPrompts, insertPrompt, latestReply, opensPromptPicker, queuedInputPreview, replyPreview, sortThreads } from "../src/workspaceLogic.ts";
 import { reduceState, type YouhanessState } from "../src/useYouhaness.ts";
 import { startupIntent } from "../src/share.ts";
 
@@ -134,4 +134,22 @@ test("board last line comes from the latest reply, ignoring tool activity and us
 test("status board PWA intent is consumed without losing a thread deep link", () => {
   const intent = startupIntent("https://youhaness.test/?board=1&other=keep#thread=worker");
   assert.equal(intent.board, true); assert.equal(intent.cleanUrl, "/?other=keep#thread=worker");
+});
+
+test("board project counts track decisions, archive and status changes", () => {
+  const s = snapshot();
+  s.projects.push({ ...s.projects[0]!, id: "q", name: "Q", coordinatorThreadId: "cq" });
+  s.threads = [thread("a", { state: "working" }), thread("b", { state: "working", stateSince: 200 }),
+    thread("c"), thread("cq", { projectId: "q" }), thread("d", { projectId: "q", state: "review" }),
+    thread("e", { archived: true, state: "working" })];
+  const ids = (project: string) => boardRows(s, 300, project).flatMap(row => row.threads.map(t => t.id));
+  assert.deepEqual(ids("p"), ["b", "a"]);
+  assert.deepEqual(ids("q"), ["d"]);
+  assert.equal(ids("").length, 3);
+  assert.deepEqual(ids("missing"), []);
+  s.decisions.push({ threadId: "a", chosen: null } as Snapshot["decisions"][number]);
+  const pending = boardGroup(s, s.threads[0]!, 300);
+  assert.deepEqual(boardRows(s, 300, "p").find(row => row.group === pending)?.threads.map(t => t.id), ["a"]);
+  s.decisions = [];
+  assert.equal(boardRows(s, 300).find(row => row.group === pending)?.threads.length, 0);
 });

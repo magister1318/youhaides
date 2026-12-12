@@ -2,20 +2,34 @@ import { t as translate } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
 import type { Snapshot, UiCommand } from "../../../packages/core/src/types.ts";
-import { boardGroups, boardGroup, latestReply } from "./workspaceLogic.ts";
+import { boardRows, latestReply } from "./workspaceLogic.ts";
 import { Ago } from "./ui.tsx";
 
 export function StatusBoard({ open, onOpenChange, state, send, onSelect }: { open: boolean; onOpenChange: (v: boolean) => void; state: Snapshot; send: (cmd: UiCommand) => void; onSelect: (id: string) => void }) {
+  const [project, setProject] = useState("");
+  const [status, setStatus] = useState("");
   const [now, setNow] = useState(Date.now());
   useEffect(() => { if (!open) return; setNow(Date.now()); const timer = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(timer); }, [open]);
   if (!open) return null;
-  const groups = boardGroups().map((group) => ({ group, threads: state.threads.filter((t) => boardGroup(state, t, now) === group).sort((a, b) => (b.stateSince ?? b.updatedAt) - (a.stateSince ?? a.updatedAt)) }));
-  const empty = groups.filter(({ threads }) => !threads.length);
+  const selected = state.projects.some(p => p.id === project) ? project : "";
+  const groups = boardRows(state, now, selected);
+  const filter = groups.some(row => row.group === status) ? status : "";
+  const visible = groups.filter(row => row.threads.length && (!filter || filter === row.group));
   return <Dialog.Root open={open} onOpenChange={onOpenChange}><Dialog.Portal><Dialog.Overlay className="overlay" /><Dialog.Content title={translate("commandPalette.status_board")} className="dialog wide status-board" aria-describedby={undefined}>
-    {empty.length > 0 && <p className="board-empty-summary muted small">{empty.map(({ group }) => `${group} 0`).join(" · ")}</p>}
-    {groups.map(({ group, threads }) => {
-      return <section className={threads.length ? undefined : "board-empty-group"} key={group}><h3>{group} <span className="muted small">{threads.length}</span></h3>
-        {!threads.length && <p className="muted small">{translate("statusBoard.none")}</p>}
+    <div className="board-filters">
+      <select aria-label={translate("savedPrompts.project")} value={selected} onChange={e => setProject(e.target.value)}>
+        <option value="">{translate("savedPrompts.all_projects")}</option>
+        {state.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+      <select aria-label={translate("statusBoard.status")} value={filter} onChange={e => setStatus(e.target.value)}>
+        <option value="">{translate("library.all")} ({groups.reduce((n, row) => n + row.threads.length, 0)})</option>
+        {groups.map(row => <option key={row.group} value={row.group}>{row.group} ({row.threads.length})</option>)}
+      </select>
+      {(selected || filter) && <button className="btn sm" onClick={() => { setProject(""); setStatus(""); }}>{translate("statusBoard.reset")}</button>}
+    </div>
+    {!visible.length && <p role="status">{translate("statusBoard.none")}</p>}
+    {visible.map(({ group, threads }) => {
+      return <section key={group}><h3>{group} <span className="muted small">{threads.length}</span></h3>
         {threads.map((t) => {
           const project = state.projects.find((p) => p.id === t.projectId);
           const pc = state.runners.find((r) => r.id === (t.runnerId ?? project?.runnerId)) ?? (!t.runnerId && !project?.runnerId ? state.runners.find((r) => r.online) : undefined);
