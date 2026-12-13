@@ -35,6 +35,8 @@ cp "$node_cache/node.exe" "$node_cache/LICENSE" src-tauri/resources/node/
 if [[ "${1:-}" == "--prepare-node" ]]; then exit 0; fi
 npm run bundle:core -- --windows
 npm run bundle:web
+CARGO_ENCODED_RUSTFLAGS=$(node build-paths.mjs)
+export CARGO_ENCODED_RUSTFLAGS
 target_triple=x86_64-pc-windows-msvc
 if [[ "$(uname -s)" == Linux ]]; then
   npx tauri build --runner cargo-xwin --target "$target_triple" --bundles nsis
@@ -42,6 +44,7 @@ else
   npx tauri build --target "$target_triple" --bundles nsis
 fi
 test -f "src-tauri/target/$target_triple/release/$binary.exe"
+node build-paths.mjs "src-tauri/target/$target_triple/release/$binary.exe"
 exe="src-tauri/target/$target_triple/release/bundle/nsis/Youhaness_${version}_x64-setup.exe"
 out="${1:-dist/release}"
 mkdir -p "$out"
