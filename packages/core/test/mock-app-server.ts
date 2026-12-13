@@ -274,15 +274,15 @@ async function editFile(t: MockThread, turn: MockTurn, path: string): Promise<vo
 
 async function runMcpTool(t: MockThread, turn: MockTurn, tool: string): Promise<void> {
   const res = await conn.request("mcpServer/elicitation/request", {
-    threadId: t.id, turnId: turn.id, serverName: "jarvis", mode: "form",
+    threadId: t.id, turnId: turn.id, serverName: "files", mode: "form",
     _meta: { codex_approval_kind: "mcp_tool_call", persist: ["session", "always"], tool_description: "Make a folder", tool_params: { path: "C:/x" }, tool_params_display: [{ name: "path", value: "C:/x", display_name: "path" }] },
-    message: `Allow the jarvis MCP server to run tool "${tool}"?`,
+    message: `Allow the files MCP server to run tool "${tool}"?`,
     requestedSchema: { type: "object", properties: {} },
   });
   const ran = res.action === "accept";
   conn.notify("item/completed", {
     threadId: t.id, turnId: turn.id, completedAtMs: Date.now(),
-    item: { type: "mcpToolCall", id: uid(), server: "jarvis", tool, status: ran ? "completed" : "failed", arguments: {}, result: null, error: ran ? null : { message: "user rejected MCP tool call" }, persist: res._meta?.persist ?? null },
+    item: { type: "mcpToolCall", id: uid(), server: "files", tool, status: ran ? "completed" : "failed", arguments: {}, result: null, error: ran ? null : { message: "user rejected MCP tool call" }, persist: res._meta?.persist ?? null },
   });
 }
 

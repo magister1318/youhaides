@@ -6,7 +6,7 @@ import * as Dialog from "./Dialog.tsx";
 import { LanguagePicker } from "./i18n/LanguagePicker.tsx";
 import { t } from "./i18n/index.ts";
 import { RunnerAccount } from "./Runners.tsx";
-import { ProjectNameField } from "./NewProject.tsx";
+import { EnginePicker, ProjectNameField } from "./NewProject.tsx";
 import type { YouhanessState } from "./useYouhaness.ts";
 
 function codexLabel(status: CodexStatus | undefined): string {
@@ -52,7 +52,8 @@ export function Onboarding({ state, send, finish, openProject, restore }: {
     finish();
   }, [state.createdProject, creating]);
 
-  const headingText = step === 1 ? t("onboarding.welcome") : step === 2 ? "Codex" : t("onboarding.first_project");
+  const [engine, setEngine] = useState<"agy" | "codex">("codex");
+  const headingText = step === 1 ? t("onboarding.welcome") : step === 2 ? t("engine.label") : t("onboarding.first_project");
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) finish(); }}>
       <Dialog.Portal>
@@ -70,6 +71,8 @@ export function Onboarding({ state, send, finish, openProject, restore }: {
               <LanguagePicker value={state.preferences?.language ?? "system"} send={send} />
             </>}
             {step === 2 && <>
+              <EnginePicker value={engine} onChange={setEngine} />
+              {engine === "codex" && <>
               <p>{t("onboarding.codex_description")}</p>
               <div className="onboarding-checks">
                 <div className="onboarding-check" role="status">
@@ -82,15 +85,16 @@ export function Onboarding({ state, send, finish, openProject, restore }: {
                   <div className="onboarding-check-body"><b>ChatGPT</b><RunnerAccount runner={runner} send={send} compact /></div>
                 </div>
               </div>
+              </>}
             </>}
             {step === 3 && <>
-              <p>{t("onboarding.project_description")}</p>
+              <p>{t("onboarding.project_description")} · {engine === "agy" ? "Antigravity CLI" : "Codex"}</p>
               <form id="onboarding-project" onSubmit={(event) => {
                 event.preventDefault();
                 if (!name.trim() || creating) return;
                 const requestId = crypto.randomUUID();
                 setCreating(requestId);
-                send({ type: "createProject", requestId, name: name.trim(), repoPath: folder.trim() || undefined, runnerId: runner?.id });
+                send({ type: "createProject", engine, requestId, name: name.trim(), repoPath: folder.trim() || undefined, runnerId: runner?.id });
               }}>
                 <ProjectNameField name={name} onChange={setName} />
                 <div className="field">

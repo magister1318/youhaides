@@ -2,10 +2,24 @@ import { t as translate } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
 import { ArrowUp, Folder, FolderOpen, GitBranch, HardDrive, List, Monitor } from "lucide-react";
-import type { FolderListing, Project, RunnerInfo, UiCommand } from "../../../packages/core/src/types.ts";
+import type { Engine, FolderListing, Project, RunnerInfo, UiCommand } from "../../../packages/core/src/types.ts";
 import type { YouhanessState } from "./useYouhaness.ts";
 
 type Send = (cmd: UiCommand) => void;
+
+export function EnginePicker({ value, onChange }: { value: Engine; onChange: (value: Engine) => void }) {
+  return (
+    <div className="field">
+      <label>{translate("engine.label")}
+        <select value={value} onChange={e => onChange(e.target.value === "agy" ? "agy" : "codex")}>
+          <option value="codex">Codex</option>
+          <option value="agy">Antigravity CLI</option>
+        </select>
+      </label>
+      {value === "agy" && <span className="muted small">{translate("engine.hint")}</span>}
+    </div>
+  );
+}
 
 export function ProjectNameField({ name, onChange, placeholder, autoFocus }: {
   name: string; onChange: (value: string) => void; placeholder?: string; autoFocus?: boolean;
@@ -30,6 +44,7 @@ export function NewProjectDialog({ open, onOpenChange, state, defaultRunner, sen
   defaultRunner: string | undefined;
   send: Send;
 }) {
+  const [engine, setEngine] = useState<Engine>("codex");
   const runners = state.runners;
   const [where, setWhere] = useState<"automatic" | "folder">("automatic");
   const [name, setName] = useState("");
@@ -49,6 +64,7 @@ export function NewProjectDialog({ open, onOpenChange, state, defaultRunner, sen
   useEffect(() => setPicking(false), [state.error]);
 
   const reset = () => {
+    setEngine("codex");
     setName("");
     setRepoUrl("");
     setPath("");
@@ -69,13 +85,14 @@ export function NewProjectDialog({ open, onOpenChange, state, defaultRunner, sen
               e.preventDefault();
               if (!ready) return;
               const projectName = name.trim() || nameFrom(source) || translate("newProject.new_project");
-              if (where === "folder") send({ type: "createProject", name: projectName, repoPath: path.trim(), runnerId: pc?.id });
-              else send({ type: "createProject", name: projectName, ...(repoUrl.trim() ? { repoUrl: repoUrl.trim() } : {}) });
+              if (where === "folder") send({ type: "createProject", engine, name: projectName, repoPath: path.trim(), runnerId: pc?.id });
+              else send({ type: "createProject", engine, name: projectName, ...(repoUrl.trim() ? { repoUrl: repoUrl.trim() } : {}) });
               onOpenChange(false);
               reset();
             }}
           >
             <ProjectNameField name={name} onChange={setName} placeholder={nameFrom(source)} autoFocus />
+            <EnginePicker value={engine} onChange={setEngine} />
 
             <div className="field">
               <div className="field-label">{translate("newProject.where_will_you_work")}</div>

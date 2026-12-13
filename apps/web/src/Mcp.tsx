@@ -164,7 +164,7 @@ function McpForm({ server, send, onDone }: { server: McpServerView | null; send:
         onDone();
       }}
     >
-      <label>{translate("mcp.name")}{" "}<input value={name} onChange={(e) => setName(e.target.value)} placeholder={translate("mcp.example_jarvis")} autoFocus spellCheck={false} />
+      <label>{translate("mcp.name")}{" "}<input value={name} onChange={(e) => setName(e.target.value)} placeholder={translate("mcp.example_files")} autoFocus spellCheck={false} />
         <span className="muted small">{translate("mcp.use_letters_numbers_hyphens_or_underscores_threads")}</span>
       </label>
       <div className="choice-row" role="radiogroup">

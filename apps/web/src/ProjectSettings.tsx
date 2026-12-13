@@ -43,7 +43,7 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
   useEffect(() => {
     if (!open) return;
     setRoutines(project.routines ?? []);
-    if (!mcp) send({ type: "loadMcp" });
+    if (project.engine !== "agy" && !mcp) send({ type: "loadMcp" });
     setMcpOff(project.mcpOff ?? []);
     setName(project.name);
     setInstructions(project.instructions);
@@ -67,6 +67,7 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
             <label>{translate("projectSettings.project_instructions")}{" "}<textarea rows={5} value={instructions} placeholder={translate("projectSettings.rules_for_all_threads_and_the_coordinator")} onChange={(e) => setInstructions(e.target.value)} />
               <span className="muted small">{translate("projectSettings.applies_to_the_coordinator_and_all_threads")}</span>
             </label>
+            {project.engine === "agy" ? <div className="field"><b>Antigravity CLI</b><span className="muted small">{translate("engine.hint")}</span></div> : <>
             <div className="field">
               <div className="field-label">{translate("composer.default_model")}</div>
               <ModelSelect label={translate("appDialogs.coordinator")} models={models} value={defaults.coordinator} onChange={(v) => setDefaults({ ...defaults, coordinator: v })} />
@@ -106,6 +107,7 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
                 </div>
               )}
             </div>
+            </>}
             <div className="field">
               <div className="field-label">{translate("projectSettings.routines")}</div>
               <RoutineList

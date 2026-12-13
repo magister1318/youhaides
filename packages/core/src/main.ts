@@ -1,3 +1,4 @@
+import { Antigravity } from "./acp/local.ts";
 import { Backups } from "./backup/service.ts";
 import { randomBytes } from "node:crypto";
 import { getLocale, t } from "./i18n.ts";
@@ -72,7 +73,8 @@ async function startCodex(): Promise<CodexAppServer> {
   }
 }
 
-const { orch, host } = await createLocalOrchestrator(null, { dataDir, model: process.env.YOUHANESS_MODEL });
+const agy = mock ? undefined : new Antigravity();
+const { orch, host } = await createLocalOrchestrator(null, { agy, dataDir, model: process.env.YOUHANESS_MODEL });
 let codex: CodexAppServer | undefined;
 let starting: Promise<void> | undefined;
 orch.setCodexStatus({ state: "starting" });
@@ -96,7 +98,10 @@ function ensureCodex(): Promise<void> {
       orch.setCodexStatus({ state: "ready", version: codex.version ?? undefined });
       if (managed) manageUpdates(codex);
     } catch (error) {
-      if (!codex) orch.setCodexStatus({ state: "failed" });
+      if (!codex) {
+        orch.setCodexStatus({ state: "failed" });
+        if (agy) orch.enableLocalHost(host, t("local.this_pc"));
+      }
       console.error("Could not initialize or refresh Codex:", error instanceof Error ? error.message : String(error));
       throw new Error(t("core.check_codex_failed"));
     } finally {
@@ -113,6 +118,7 @@ const stop = async (code = 0) => {
   stopping = true;
   await phone.stop();
   orch.store.flush();
+  agy?.close();
   codex?.stop();
   process.exit(code);
 };
@@ -159,7 +165,7 @@ const backup = new Backups(orch, host, !mock);
 const mockGitHub = mock && process.env.YOUHANESS_MOCK_GITHUB_URL;
 const mockOrigin = mockGitHub && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(mockGitHub) ? mockGitHub : undefined;
 const mockStun = mock && process.env.YOUHANESS_MOCK_STUN;
-const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "1.1.0", testRtc: mock,
+const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "1.2.0", testRtc: mock,
   testStun: mockStun && /^stun:127\.0\.0\.1:\d{1,5}$/.test(mockStun) ? mockStun : undefined,
   ...(mock ? {
     clientId: mockOrigin ? undefined : "",

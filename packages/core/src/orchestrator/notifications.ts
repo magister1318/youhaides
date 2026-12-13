@@ -26,6 +26,7 @@ type Context = Pick<OrchestratorContext,
   | 'imagesForRequest'
   | 'noteCompaction'
   | 'onItem'
+  | 'opts'
   | 'personsRequest'
   | 'refreshAccount'
   | 'runnerIdOfThread'
@@ -67,6 +68,13 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
   if (!thread) return;
 
   switch (method) {
+    case "turn/plan/updated": {
+      if (thread.kind === "worker" && Array.isArray(params.plan)) {
+        const checklist = planStepsToChecklist(params.plan);
+        if (checklist) applyNativePlanChecklist(ctx, thread, checklist);
+      }
+      break;
+    }
     case "thread/tokenUsage/updated": {
       const u = params.tokenUsage;
       if (!u?.last) break;
@@ -107,7 +115,7 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
         void ctx.track(ctx.attachTurnOutputs(thread), thread.id).catch(() => {});
       }
       if (turn.status === "failed") {
-        ctx.addMessage(thread.id, "system", translate("notifications.the_task_failed", { value: codexTrouble(turn.error?.message ?? translate("notifications.unknown_error")) }));
+        ctx.addMessage(thread.id, "system", translate("notifications.the_task_failed", { value: thread.codexThreadId?.startsWith("agy:") ? turn.error?.message : codexTrouble(turn.error?.message ?? translate("notifications.unknown_error")) }));
         ctx.setState(thread, "failed");
       } else if (turn.status === "interrupted") {
         if (!ctx.guardedTurns.has(turn.id)) ctx.addMessage(thread.id, "system", translate("notifications.stopped_send_a_message_to_continue"));
@@ -149,7 +157,9 @@ export function onItem(ctx: Context, thread: Thread, item: ThreadItem, completed
     while (ctx.fileChanges.size > 100) ctx.fileChanges.delete(ctx.fileChanges.keys().next().value!);
   }
   if (thread.kind === "coordinator") {
-    const violation = coordinatorViolation(item);
+    const agy = thread.codexThreadId?.startsWith("agy:");
+    if (agy && item.type === "mcpToolCall" && item.server === "youhaness_coordinator") return;
+    const violation = agy && item.type === "commandExecution" ? item.type : coordinatorViolation(item);
     if (violation) {
       ctx.guardCoordinator(thread, turnId, violation);
       return;
@@ -177,6 +187,10 @@ export function onItem(ctx: Context, thread: Thread, item: ThreadItem, completed
   }
   // The project chat never shows how the coordinator thought; don't keep it.
   if (thread.kind === "coordinator" && (item.type === "reasoning" || item.type === "plan")) return;
+  if (item.type === "plan" && typeof item.text === "string") {
+    const checklist = nativePlanToChecklist(item.text);
+    if (checklist) applyNativePlanChecklist(ctx, thread, checklist);
+  }
   const activity = describeActivity(item);
   if (!activity) return;
   if (existing) ctx.updateMessage(existing, { activity });
@@ -192,7 +206,8 @@ export function guardCoordinator(ctx: Context, coord: Thread, turnId: string, vi
   ctx.guardedTurns.add(turnId);
   ctx.spawningTurns.add(turnId);
   const codex = ctx.runners.get(ctx.runnerIdOfThread(coord))?.codex;
-  if (coord.codexThreadId && codex) void codex.interruptTurn(coord.codexThreadId, turnId).catch(() => {});
+  if (coord.codexThreadId?.startsWith("agy:")) ctx.opts.agy?.cancel(coord);
+  else if (coord.codexThreadId && codex) void codex.interruptTurn(coord.codexThreadId, turnId).catch(() => {});
   const request = ctx.personsRequest(coord);
   const project = ctx.store.project(coord.projectId);
   if (!project) return;
@@ -239,3 +254,65 @@ export function delegateFallback(ctx: Context, coord: Thread, spec: { title: str
   void ctx.spawnWorker(project, title, task, coord, { from: "coordinator", code: spec ? spec.kind === "code" : false, images: ctx.imagesForRequest(coord) });
 }
 
+function stepMarkOf(status: unknown): "✓" | "✱" | "○" {
+  const s = String(status ?? "");
+  if (/done|complete/i.test(s)) return "✓";
+  if (/progress|running|active/i.test(s)) return "✱";
+  return "○";
+}
+
+/** Formats structured native plan steps (Codex `turn/plan/updated`, ACP `plan`) into Youhaness checklist lines. */
+export function planStepsToChecklist(
+  steps: Array<{ step?: unknown; title?: unknown; content?: unknown; status?: unknown }>,
+  header?: string,
+): string | null {
+  const lines: string[] = [];
+  for (const st of steps) {
+    const raw = typeof st?.step === "string" ? st.step : typeof st?.title === "string" ? st.title : typeof st?.content === "string" ? st.content : "";
+    const text = raw.replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    lines.push(`${stepMarkOf(st?.status)} ${text}`);
+  }
+  if (!lines.length) return null;
+  const head = header?.split(/\r?\n/)[0]?.trim() ?? "";
+  return head && head.length <= 60 && !/^[✓✱○]/.test(head) ? `${head}\n${lines.join("\n")}` : lines.join("\n");
+}
+
+/** Parses native plan markdown (`agy` `update_steps` / ACP `plan` / Codex `plan` items) into Youhaness checklist lines. */
+export function nativePlanToChecklist(text: string): string | null {
+  let header: string | null = null;
+  const steps: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    let m: RegExpExecArray | null;
+    if ((m = /^(?:[-*•]\s+)?([✓✔])\s*(\S.*)$/.exec(line))) {
+      steps.push(`✓ ${m[2]!.trim()}`);
+    } else if ((m = /^(?:[-*•]\s+)?([▶✱])\s*(\S.*)$/.exec(line))) {
+      steps.push(`✱ ${m[2]!.trim()}`);
+    } else if ((m = /^(?:[-*•]\s+)?([○✕✗])\s*(\S.*)$/.exec(line))) {
+      steps.push(`○ ${m[2]!.trim()}`);
+    } else if ((m = /^(?:[-*•]\s+|\d+[.)]\s+)?\[([ xX\-~])\]\s+(.+)$/.exec(line))) {
+      const flag = m[1]!;
+      const mark = flag === "x" || flag === "X" ? "✓" : flag === "-" || flag === "~" ? "✱" : "○";
+      steps.push(`${mark} ${m[2]!.trim()}`);
+    } else if ((m = /^(?:[-*•]|\d+[.)])\s+(.+)$/.exec(line))) {
+      steps.push(`○ ${m[1]!.trim()}`);
+    } else if (!steps.length && !header) {
+      const cleaned = line.replace(/^#{1,6}\s+/, "").replace(/:$/, "").trim();
+      if (cleaned && cleaned.length <= 60 && !/^[✓✱○]/.test(cleaned)) header = cleaned;
+    }
+  }
+  if (!steps.length) return null;
+  return header ? `${header}\n${steps.join("\n")}` : steps.join("\n");
+}
+
+function applyNativePlanChecklist(ctx: Pick<Context, "touchThread">, thread: Thread, checklist: string): void {
+  if (thread.checklistSource !== "plan" && nativePlanToChecklist(thread.checklist ?? "")) {
+    return;
+  }
+  if (thread.checklist === checklist && thread.checklistSource === "plan") return;
+  thread.checklist = checklist;
+  thread.checklistSource = "plan";
+  ctx.touchThread(thread);
+}

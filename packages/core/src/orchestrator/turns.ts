@@ -1,3 +1,4 @@
+import { agyError } from "../acp/local.ts";
 import { languageNames } from "../preferences.ts";
 import { getLocale, t as translate } from "../i18n.ts";
 import { textInput } from "../codex/protocol.ts";
@@ -12,6 +13,9 @@ import type { OrchestratorContext } from './context.ts';
 import { codexTrouble, COORDINATOR_EFFORT, errMsg, hashText, id, imagesOf, OfflineError, Runner, withAttachments } from './shared.ts';
 
 type Context = Pick<OrchestratorContext,
+  | 'onNotification'
+  | 'callTool'
+  | 'approvals'
   | 'acceptInput'
   | 'addMessage'
   | 'arrived'
@@ -116,6 +120,7 @@ export async function interrupt(ctx: Context, threadId: string): Promise<void> {
   ctx.setState(thread, "idle");
   ctx.store.flush();
   if (thread.codexThreadId && thread.activeTurnId) {
+    if (thread.codexThreadId.startsWith("agy:")) return ctx.opts.agy?.cancel(thread);
     await ctx.codexOf(ctx.runnerOfThread(thread)).interruptTurn(thread.codexThreadId, thread.activeTurnId);
   }
 }
@@ -186,6 +191,14 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
       }
       const connection = runner.connection;
       thread.pendingInput = input;
+      const agy = ctx.store.project(thread.projectId)?.engine === "agy";
+      if (agy && input.delivery) {
+        // No ACP turn history to verify an interrupted send. Never replay it automatically.
+        ctx.acceptInput(thread, input);
+        ctx.addMessage(thread.id, "system", translate("agy.closed"));
+        ctx.setState(thread, "failed");
+        continue;
+      }
       if (input.delivery) {
         try {
           await ctx.reconcileTurns(runner, ctx.codexOf(runner));
@@ -203,9 +216,9 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
           reconnect = true;
           break;
         }
-        if (!runner.codex || err instanceof OfflineError) break;
+        if ((!runner.codex && !agy) || err instanceof OfflineError) break;
         delete thread.pendingInput;
-        ctx.addMessage(thread.id, "system", translate("turns.could_not_deliver_the_message", { value: codexTrouble(errMsg(err)) }));
+        ctx.addMessage(thread.id, "system", translate("turns.could_not_deliver_the_message", { value: agy ? agyError(err) : codexTrouble(errMsg(err)) }));
         ctx.setState(thread, "failed");
       }
       ctx.acceptInput(thread, input);
@@ -232,9 +245,30 @@ export function acceptInput(ctx: Context, thread: Thread, input: PendingInput): 
 export async function deliverNow(ctx: Context, thread: Thread, runner: Runner, input: PendingInput): Promise<void | false> {
   let { text } = input;
   const { images } = input;
-  const codex = ctx.codexOf(runner);
   const project = ctx.store.project(thread.projectId);
   const shared = project ? await sharedPath(project, runner) : null;
+  if (project?.engine === "agy") {
+    const agy = ctx.opts.agy;
+    if (!agy) throw new Error(translate("agy.missing"));
+    if (!thread.cwd) await ctx.prepareThread(thread, project, runner);
+    const memory = ctx.memoryOf(project.id).index();
+    const language = languageNames[getLocale()];
+    const restored = thread.handover ?? (!thread.codexThreadId ? await ctx.chatSoFar(thread) : "");
+    const instructions = thread.kind === "coordinator"
+      ? coordinatorInstructions(project, memory, thread.cwd, restored, shared, language)
+        + "\nOnly use youhaness_coordinator tools. Never run shell commands or edit files. Final JSON format: " + JSON.stringify(COORDINATOR_OUTPUT_SCHEMA)
+      : workerInstructions(project, thread, memory, shared, restored, language);
+    await agy.ensure(ctx, thread, runner.info.id, instructions);
+    if (thread.pendingInputs?.[0] !== input) return;
+    delete thread.handover;
+    if (thread.activeTurnId && input.waitForTurn) return false;
+    input.delivery = { kind: thread.activeTurnId ? "steer" : "start", afterTurnId: thread.activeTurnId, userMessageIds: [] };
+    ctx.store.touch();
+    ctx.store.flush();
+    agy.prompt(thread, ctx.withNewInstructions(thread, text), images);
+    return;
+  }
+  const codex = ctx.codexOf(runner);
   const codexThreadId = await ctx.ensureCodexThread(thread, runner, shared);
   text = ctx.withNewInstructions(thread, text);
   // Only the latest turn matters here; a thread that never ran a turn has none.

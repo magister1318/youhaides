@@ -1,9 +1,9 @@
 {
   "name": "@youhaness/desktop",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
-  "description": "Youhaness for Windows: the local Codex workspace in a Tauri window",
+  "description": "Youhaness for Windows: the local Codex and Antigravity workspace in a Tauri window",
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "typecheck": "tsc -p .",

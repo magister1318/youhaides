@@ -10,6 +10,7 @@ import type { Store } from "../store.ts";
 import type { AccountState, AllowRule, Approval, ApprovalChange, Attachment, FormField, Message, Project, Routine, RunnerInfo, ThreadState } from "../types.ts";
 
 export interface OrchestratorOptions {
+  agy?: import("../acp/local.ts").Antigravity;
   store: Store;
   memory: (projectId: string) => Memory;
   /** Model for new Codex threads when nothing else picks one. */

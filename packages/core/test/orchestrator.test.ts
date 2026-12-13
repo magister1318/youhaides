@@ -193,7 +193,7 @@ test("allow in this project: later threads of the project are not asked again", 
   const project = await orch.createProject({ name: "AllowProject", repoPath: repo });
   const t1 = (await orch.spawnFromUser(project.id, "/mcp make_folder"))!;
   const first = await waitFor(() => orch.snapshot().approvals.find((a) => a.threadId === t1.id));
-  assert.deepEqual(first.allow, { key: "mcp:jarvis/make_folder", label: "MCP jarvis: make_folder" });
+  assert.deepEqual(first.allow, { key: "mcp:files/make_folder", label: "MCP files: make_folder" });
   orch.resolveApproval(first.id, "acceptForProject");
   assert.deepEqual(orch.store.project(project.id)!.allow, [first.allow]);
   const t2 = (await orch.spawnFromUser(project.id, "/mcp make_folder"))!;

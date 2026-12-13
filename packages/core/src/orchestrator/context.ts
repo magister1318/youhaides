@@ -81,7 +81,7 @@ export interface OrchestratorContext {
   refreshAccount: (runnerId?: string) => Promise<AccountState>;
   refreshModels: (runnerId?: string) => Promise<ModelOption[]>;
   login: (method?: "chatgpt" | "chatgptDeviceCode", runnerId?: string) => Promise<AccountState>;
-  createProject: (input: { name: string; repoPath?: string; repoUrl?: string; instructions?: string; runnerId?: string; }) => Promise<Project>;
+  createProject: (input: { engine?: Project["engine"]; name: string; repoPath?: string; repoUrl?: string; instructions?: string; runnerId?: string; }) => Promise<Project>;
   sendUserMessage: (threadId: string, text: string, uploads?: Upload[], clientId?: string, steer?: boolean) => Promise<void>;
   saveUploads: (thread: Thread, uploads: Upload[]) => Promise<Attachment[]>;
   writeUploads: (thread: Thread, uploads: Upload[]) => Promise<Attachment[]>;

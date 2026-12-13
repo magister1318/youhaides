@@ -1,4 +1,8 @@
 export const ko = {
+  "agy.missing": "Antigravity CLI를 설치해 agy를 PATH에 추가한 뒤 유하네스를 다시 시작하세요.",
+  "agy.login": "터미널에서 agy login으로 로그인한 뒤 다시 보내세요.",
+  "agy.failed": "Antigravity 작업을 마치지 못했습니다. {message}",
+  "agy.closed": "Antigravity 연결이 끊겼습니다. 작업 결과를 확인하고 필요한 지시만 다시 보내세요.",
   "notifications.previous_pc": "이전 PC",
   "notifications.no_repo": "저장소 없음",
   "notifications.event_count": "{count}건",

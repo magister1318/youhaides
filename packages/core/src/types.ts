@@ -7,7 +7,10 @@ export type ThreadKind = "coordinator" | "worker";
 /** `review`: the work is finished and waits for the person to look at it (code to merge, a draft to approve). */
 export type ThreadState = "idle" | "working" | "blocked" | "review" | "done" | "failed";
 
+export type Engine = "codex" | "agy";
+
 export interface Project {
+  engine?: Engine;
   filePins?: string[];
   id: string;
   name: string;
@@ -113,6 +116,7 @@ export interface Thread {
   /** Code threads: their own checkout, the commit it started from and the branch to merge back into. */
   worktree: { path: string; branch: string; base?: string; baseBranch?: string } | null;
   checklist: string;
+  checklistSource?: "plan";
   /** Model and reasoning effort for this thread's next turns; null = Codex default. */
   model?: string | null;
   effort?: string | null;
@@ -476,7 +480,7 @@ export type UiCommand =
   | { type: "deletePrompt"; id: string }
   | { type: "reorderPrompts"; ids: string[] }
   | { type: "login"; runnerId: string; method?: "chatgpt" | "chatgptDeviceCode" }
-  | { type: "createProject"; name: string; repoPath?: string; repoUrl?: string; instructions?: string; runnerId?: string; requestId?: string }
+  | { type: "createProject"; engine?: Engine; name: string; repoPath?: string; repoUrl?: string; instructions?: string; runnerId?: string; requestId?: string }
   | { type: "listFolders"; runnerId: string; path: string | null }
   | { type: "pickFolder"; runnerId: string }
   | { type: "updateApp"; runnerId: string }

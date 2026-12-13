@@ -54,9 +54,10 @@ export class JsonRpcPeer extends EventEmitter {
     super();
   }
 
-  request<T = any>(method: string, params?: unknown): Promise<T> {
+  request<T = any>(method: string, params?: unknown, opts?: { timeoutMs?: number }): Promise<T> {
     if (this.closed) return Promise.reject(new Error(`connection closed (${method})`));
     const id = this.nextId++;
+    const timeoutMs = opts?.timeoutMs ?? this.timeoutMs;
     return new Promise<T>((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const done = <A>(f: (a: A) => void) => (a: A) => {
@@ -64,11 +65,11 @@ export class JsonRpcPeer extends EventEmitter {
         f(a);
       };
       this.pending.set(id, { method, params, resolve: done(resolve), reject: done(reject) });
-      if (this.timeoutMs) {
+      if (timeoutMs) {
         timer = setTimeout(() => {
           this.pending.delete(id);
-          reject(new Error(`${method}: no answer in ${Math.round(this.timeoutMs / 1000)}s`));
-        }, this.timeoutMs);
+          reject(new Error(`${method}: no answer in ${Math.round(timeoutMs / 1000)}s`));
+        }, timeoutMs);
       }
       this.write({ id, method, params });
     });
@@ -106,7 +107,7 @@ export class JsonRpcPeer extends EventEmitter {
   }
 
   /**
-   * Send every request still waiting for an answer again, e.g. to a peer that never
+   * Send every request still waiting for an answer again, e.g. to a restarted server that never
    * saw them. Answers to the first sending, if any arrive, are matched the same way.
    */
   resendPending(): void {
@@ -128,13 +129,18 @@ export class JsonRpcPeer extends EventEmitter {
   }
 }
 
-/** Newline-delimited JSON-RPC over a pair of streams, as spoken by `codex app-server`. */
+/** Newline-delimited JSON-RPC over a pair of streams, as spoken by `codex app-server` and `agy acp`. */
 export class JsonRpcConnection extends JsonRpcPeer {
   private buffer = "";
 
-  constructor(input: Readable, output: Writable) {
+  constructor(input: Readable, output: Writable, opts?: { jsonrpc?: boolean }) {
     // A peer that already exited must not crash this process with an uncaught EPIPE.
-    super((msg) => { if (output.writable && !output.destroyed) output.write(JSON.stringify(msg) + "\n"); });
+    super((msg) => {
+      if (output.writable && !output.destroyed) {
+        const wire = opts?.jsonrpc ? { jsonrpc: "2.0", ...msg } : msg;
+        output.write(JSON.stringify(wire) + "\n");
+      }
+    });
     output.on("error", () => {});
     input.setEncoding("utf8");
     input.on("data", (chunk: string) => this.onData(chunk));

@@ -1,4 +1,8 @@
 export const en = {
+  "agy.missing": "Install Antigravity CLI, add agy to PATH and restart Youhaness.",
+  "agy.login": "Run agy login in a terminal, then resend your message.",
+  "agy.failed": "Antigravity could not finish the task. {message}",
+  "agy.closed": "Antigravity disconnected. Check the result before resending any instructions.",
   "notifications.previous_pc": "Previous PC",
   "notifications.no_repo": "No repository",
   "notifications.event_count": "{count} {count:event|events}",

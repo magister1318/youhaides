@@ -86,6 +86,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
       case "update_checklist": {
         const next = normalizeSteps(args.text) ?? normalizeSteps(args.checklist);
         if (!next) return fail("No valid steps. Send a list with ✓, ✱ or ○. Previous checklist retained.");
+        delete thread.checklistSource;
         thread.checklist = next;
         ctx.touchThread(thread);
         return ok("Checklist updated.");

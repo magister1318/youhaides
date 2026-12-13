@@ -1,4 +1,8 @@
 export const ja = {
+  "agy.missing": "Antigravity CLI をインストールし、agy を PATH に追加してユハネスを再起動してください。",
+  "agy.login": "ターミナルで agy login を実行してから再送してください。",
+  "agy.failed": "Antigravity が作業を完了できませんでした。{message}",
+  "agy.closed": "Antigravity の接続が切れました。結果を確認し、必要な指示だけを再送してください。",
   "notifications.previous_pc": "以前のPC",
   "notifications.no_repo": "リポジトリなし",
   "notifications.event_count": "{count}件",

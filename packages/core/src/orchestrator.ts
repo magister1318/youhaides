@@ -313,6 +313,16 @@ export class Orchestrator extends EventEmitter {
   private get quietCheckMs(): number { return recovery.quietCheckMs(this.context); }
   tick(now: number | undefined = undefined): Promise<void> { return recovery.tick(this.context, now); }
   nextDueAt(now: number | undefined = undefined): number | null { return recovery.nextDueAt(this.context, now); }
+  /** Keep Antigravity projects usable even on PCs without Codex. */
+  enableLocalHost(host: Host, name: string) {
+    const info = this.addRunner(LOCAL_RUNNER, name);
+    const runner = this.runners.get(LOCAL_RUNNER)!;
+    runner.host = host;
+    info.online = true;
+    this.emitUi({ type: "runner", runner: info });
+    for (const t of this.store.threads) if (t.pendingInputs?.length) void this.drain(t);
+  }
+
   addRunner(runnerId: string, name: string): RunnerInfo { return runners.addRunner(this.context, runnerId, name); }
   removeRunner(runnerId: string): void { return runners.removeRunner(this.context, runnerId); }
   renameRunner(runnerId: string, name: string): void { return runners.renameRunner(this.context, runnerId, name); }
@@ -419,7 +429,7 @@ export class Orchestrator extends EventEmitter {
   refreshAccount(runnerId?: string): Promise<AccountState> { return runners.refreshAccount(this.context, runnerId); }
   refreshModels(runnerId?: string): Promise<ModelOption[]> { return runners.refreshModels(this.context, runnerId); }
   login(method: "chatgpt" | "chatgptDeviceCode" | undefined = undefined, runnerId?: string): Promise<AccountState> { return runners.login(this.context, method, runnerId); }
-  createProject(input: { name: string; repoPath?: string; repoUrl?: string; instructions?: string; runnerId?: string }): Promise<Project> { return threads.createProject(this.context, input); }
+  createProject(input: { engine?: Project["engine"]; name: string; repoPath?: string; repoUrl?: string; instructions?: string; runnerId?: string }): Promise<Project> { return threads.createProject(this.context, input); }
   sendUserMessage(threadId: string, text: string, uploads: Upload[] | undefined = undefined, clientId?: string, steer = false): Promise<void> {
     return turns.sendUserMessage(this.context, threadId, text, uploads, clientId, steer);
   }

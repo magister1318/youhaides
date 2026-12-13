@@ -284,7 +284,8 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
             <Paperclip size={16} />
           </button>
           <button className="icon-btn" aria-label={translate("composer.saved_prompts")} title={translate("composer.saved_prompts")} onClick={() => showPrompts()}><FileText size={16} /></button>
-          <ModelMenu models={models} thread={thread} fallback={fallbackFor(thread, project, codexDefaults)} send={send} />
+          {project.engine === "agy" ? <span className="muted small" title={translate("engine.hint")}>Antigravity CLI</span> :
+            <ModelMenu models={models} thread={thread} fallback={fallbackFor(thread, project, codexDefaults)} send={send} />}
           <div className="spacer" />
           {isCoord && (
             <button className="btn ghost sm" onClick={() => submit(true)} disabled={!ready} title={translate("composer.create_a_thread_directly_bypassing_the_coordinator")}>

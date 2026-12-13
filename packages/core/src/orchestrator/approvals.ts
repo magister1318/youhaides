@@ -89,11 +89,12 @@ export function resolveApprovalNow(ctx: Context, approvalId: string, decision: A
   ctx.respondApproval(a, decision, a.form ? formContent(a.form, content ?? {}) : undefined);
   ctx.approvals.delete(approvalId);
   const thread = ctx.store.thread(a.threadId);
-  if (thread && thread.state === "blocked") ctx.setState(thread, a.stateBefore);
+  if (thread && thread.state === "blocked" && ![...ctx.approvals.values()].some(other => other.threadId === thread.id)) ctx.setState(thread, a.stateBefore);
   ctx.emitUi({ type: "approvalResolved", id: approvalId });
 }
 
 export function respondApproval(ctx: Context, a: PendingApproval, decision: ApprovalDecision, content?: Record<string, unknown>): void {
+  if (ctx.store.thread(a.threadId)?.codexThreadId?.startsWith("agy:")) return ctx.opts.agy?.respond(a, decision);
   const result = approvalAnswer(a, decision, content);
   ctx.codexOf(ctx.runner(a.runnerId)).rpc.respond(a.rpcId, result);
 }
