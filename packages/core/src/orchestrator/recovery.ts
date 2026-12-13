@@ -1,3 +1,4 @@
+import { sessionEngine } from "./shared.ts";
 import { t as translate } from "../i18n.ts";
 import { type PrStatus } from "../host.ts";
 import { wrapMessage } from "../prompts.ts";
@@ -115,7 +116,7 @@ export function checkQuietTurns(ctx: Context, now = Date.now()): void {
   for (const id of ctx.turnActivity.keys()) if (!ctx.store.thread(id)?.activeTurnId) ctx.turnActivity.delete(id);
   for (const thread of ctx.store.threads) {
     const turnId = thread.activeTurnId;
-    if (!turnId || thread.codexThreadId?.startsWith("agy:") || thread.state !== "working") continue;
+    if (!turnId || sessionEngine(thread.codexThreadId) || thread.state !== "working") continue;
     if (!ctx.runners.get(ctx.runnerIdOfThread(thread))?.codex) continue;
     const a = ctx.activityOf(thread, turnId);
     if (a.open.size || now - a.at < limit || [...ctx.approvals.values()].some((x) => x.threadId === thread.id)) continue;

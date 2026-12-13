@@ -1,3 +1,4 @@
+import { sessionEngine, localEngine } from "./shared.ts";
 import { agyError } from "../acp/local.ts";
 import { languageNames } from "../preferences.ts";
 import { getLocale, t as translate } from "../i18n.ts";
@@ -120,7 +121,7 @@ export async function interrupt(ctx: Context, threadId: string): Promise<void> {
   ctx.setState(thread, "idle");
   ctx.store.flush();
   if (thread.codexThreadId && thread.activeTurnId) {
-    if (thread.codexThreadId.startsWith("agy:")) return ctx.opts.agy?.cancel(thread);
+    if (sessionEngine(thread.codexThreadId)) return localEngine(ctx.opts, thread.codexThreadId)?.cancel(thread);
     await ctx.codexOf(ctx.runnerOfThread(thread)).interruptTurn(thread.codexThreadId, thread.activeTurnId);
   }
 }
@@ -191,11 +192,12 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
       }
       const connection = runner.connection;
       thread.pendingInput = input;
-      const agy = ctx.store.project(thread.projectId)?.engine === "agy";
+      const engine = ctx.store.project(thread.projectId)?.engine;
+      const agy = engine === "agy" || engine === "claude";
       if (agy && input.delivery) {
         // No ACP turn history to verify an interrupted send. Never replay it automatically.
         ctx.acceptInput(thread, input);
-        ctx.addMessage(thread.id, "system", translate("agy.closed"));
+        ctx.addMessage(thread.id, "system", translate(engine === "claude" ? "claude.failed" : "agy.closed"));
         ctx.setState(thread, "failed");
         continue;
       }
@@ -218,7 +220,7 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
         }
         if ((!runner.codex && !agy) || err instanceof OfflineError) break;
         delete thread.pendingInput;
-        ctx.addMessage(thread.id, "system", translate("turns.could_not_deliver_the_message", { value: agy ? agyError(err) : codexTrouble(errMsg(err)) }));
+        ctx.addMessage(thread.id, "system", translate("turns.could_not_deliver_the_message", { value: engine === "claude" ? translate("claude.failed") : agy ? agyError(err) : codexTrouble(errMsg(err)) }));
         ctx.setState(thread, "failed");
       }
       ctx.acceptInput(thread, input);
@@ -247,8 +249,8 @@ export async function deliverNow(ctx: Context, thread: Thread, runner: Runner, i
   const { images } = input;
   const project = ctx.store.project(thread.projectId);
   const shared = project ? await sharedPath(project, runner) : null;
-  if (project?.engine === "agy") {
-    const agy = ctx.opts.agy;
+  if (project?.engine === "agy" || project?.engine === "claude") {
+    const agy = ctx.opts[project.engine];
     if (!agy) throw new Error(translate("agy.missing"));
     if (!thread.cwd) await ctx.prepareThread(thread, project, runner);
     const memory = ctx.memoryOf(project.id).index();

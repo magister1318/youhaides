@@ -7,7 +7,7 @@ export type ThreadKind = "coordinator" | "worker";
 /** `review`: the work is finished and waits for the person to look at it (code to merge, a draft to approve). */
 export type ThreadState = "idle" | "working" | "blocked" | "review" | "done" | "failed";
 
-export type Engine = "codex" | "agy";
+export type Engine = "codex" | "agy" | "claude";
 
 export interface Project {
   engine?: Engine;
@@ -344,6 +344,7 @@ export interface AccountState {
 
 /** A PC with Codex that projects run on. The local app has exactly one, "local". */
 export interface RunnerInfo {
+  claudeUsage?: AccountState["usage"];
   id: string;
   name: string;
   online: boolean;

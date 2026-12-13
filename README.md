@@ -4,9 +4,9 @@
 
 **한국어** · [English](#english) · [日本語](#日本語)
 
-내 PC의 Codex 또는 Antigravity CLI로 돌리는 "프로젝트 채팅 + 작업 스레드" 작업 환경입니다. 프로젝트 채팅에서 코디네이터에게 말하면, 코디네이터가 일을 나눠 작업 스레드 여러 개에 맡기고 동시에 진행합니다. 일하는 도중인 스레드에 바로 지시를 보낼 수 있고, 각 스레드는 체크리스트로 진행 상황을 보여 줍니다.
+내 PC의 Codex, Antigravity CLI 또는 Claude Code로 돌리는 "프로젝트 채팅 + 작업 스레드" 작업 환경입니다. 프로젝트 채팅에서 코디네이터에게 말하면, 코디네이터가 일을 나눠 작업 스레드 여러 개에 맡기고 동시에 진행합니다. 일하는 도중인 스레드에 바로 지시를 보낼 수 있고, 각 스레드는 체크리스트로 진행 상황을 보여 줍니다.
 
-- **필요한 것**: Windows 10 또는 11 PC, Codex를 쓸 수 있는 ChatGPT 계정 또는 Antigravity CLI 계정. 백업이나 휴대폰 연결을 쓰려면 GitHub 계정.
+- **필요한 것**: Windows 10 또는 11 PC, Codex를 쓸 수 있는 ChatGPT 계정 또는 Antigravity CLI나 Claude Code 계정. 백업이나 휴대폰 연결을 쓰려면 GitHub 계정.
 - **비용**: 유하네스는 무료(Apache-2.0)입니다. AI 사용량과 과금은 선택한 서비스의 계정과 요금제에 따릅니다.
 - **내 데이터**: 대화와 파일은 PC에 저장되며 요청과 첨부 자료는 선택한 AI 서비스에 전송됩니다. **유하랩스는 아무것도 받지 않습니다.** 선택한 백업은 내 GitHub 비공개 저장소에 올라갑니다. 휴대폰을 연결하면 내 PC와 휴대폰이 암호화해서 데이터를 주고받습니다.
 
@@ -18,6 +18,7 @@
    ![SmartScreen 경고 넘기기: ① 추가 정보 → ② 실행](docs/images/smartscreen.png)
 3. 첫 실행 안내 또는 새 프로젝트의 **프로젝트 AI**에서 엔진을 선택합니다. 기존 프로젝트와 기본 선택은 Codex입니다. 프로젝트 채팅과 작업 스레드는 같은 엔진을 사용합니다.
    - **Codex**를 고르면 앱에서 설치 상태를 확인하고 ChatGPT에 로그인합니다.
+   - **Claude Code**는 별도 설치 후 터미널에서 `claude auth login`으로 로그인하세요. Sonnet을 사용하며 프로젝트 채팅은 낮은 추론 강도, 작업 스레드는 높은 강도로 실행됩니다. CLI가 제공하는 경우 사이드바에서 5시간·주간 사용량을 확인할 수 있습니다.
    - **Antigravity CLI**는 별도 설치합니다. 터미널에서 `agy login`으로 로그인한 뒤 유하네스를 다시 시작하세요. `agy acp`를 지원하는 버전이 PATH에 필요합니다. CLI 기본 모델과 권한 설정을 사용하며 Codex 전용 샌드박스와 외부 MCP 설정은 적용되지 않습니다.
 
 ### 백업과 다른 PC로 옮기기
@@ -36,9 +37,9 @@ PC에서 유하네스를 켜 두고 **설정 → 휴대폰**에서 연결하면 
 
 ## English
 
-Youhaness is a "project chat + task threads" workspace that runs on **Codex or Antigravity CLI** on your PC. You talk to a coordinator in the project chat; it splits the work into task threads that run in parallel. You can steer a thread while it is working, and each thread shows its progress as a checklist.
+Youhaness is a "project chat + task threads" workspace that runs on **Codex, Antigravity CLI or Claude Code** on your PC. You talk to a coordinator in the project chat; it splits the work into task threads that run in parallel. You can steer a thread while it is working, and each thread shows its progress as a checklist.
 
-- **You need**: a Windows 10 or 11 PC and a ChatGPT account with Codex access or an Antigravity CLI account. Phone connection and backup require a GitHub account.
+- **You need**: a Windows 10 or 11 PC and a ChatGPT account with Codex access or access to Antigravity CLI or Claude Code. Phone connection and backup require a GitHub account.
 - **Cost**: Youhaness is free (Apache-2.0). AI usage and billing depend on the service you choose.
 - **Your data**: Your PC stores chats and files. Requests and attachments go to your chosen AI service. **Youha Labs receives nothing.** Optional backups go to a private repository in your GitHub account. Your PC and phone exchange encrypted data.
 
@@ -52,6 +53,7 @@ Youhaness is a "project chat + task threads" workspace that runs on **Codex or A
    The window appears in your Windows language. This picture is from Korean Windows: ① is **More info**, ② is **Run anyway**.
 3. Choose **Project AI** during setup or when creating a project. Project chat and workers share one engine. Existing projects keep Codex, the default.
    - For **Codex**, check installation and sign into ChatGPT in the app.
+   - Install **Claude Code** and run `claude auth login`. Sonnet uses low effort in project chat and high effort in workers. The sidebar shows five-hour and weekly usage when reported by the CLI.
    - Install **Antigravity CLI** separately, put a version supporting `agy acp` on PATH, run `agy login` in a terminal and restart Youhaness. The CLI uses its own default model and permissions. Codex sandbox and external MCP settings do not apply.
 
 ### Backup and moving to another PC
@@ -70,9 +72,9 @@ The project-and-thread behaviour Youhaness follows is written down in plain word
 
 ## 日本語
 
-ユハネスは、自分の PC の **Codex または Antigravity CLI** で動く「プロジェクトチャット＋作業スレッド」型のワークスペースです。プロジェクトチャットでコーディネーターに話しかけると、仕事を複数の作業スレッドに分けて同時に進めます。作業中のスレッドにもその場で指示を送れ、各スレッドはチェックリストで進み具合を表示します。
+ユハネスは、自分の PC の **Codex、Antigravity CLI または Claude Code** で動く「プロジェクトチャット＋作業スレッド」型のワークスペースです。プロジェクトチャットでコーディネーターに話しかけると、仕事を複数の作業スレッドに分けて同時に進めます。作業中のスレッドにもその場で指示を送れ、各スレッドはチェックリストで進み具合を表示します。
 
-- **必要なもの**: Windows 10 または 11 の PC、Codex が使える ChatGPT アカウントまたは Antigravity CLI アカウント。バックアップやスマートフォン接続には GitHub アカウントが必要です。
+- **必要なもの**: Windows 10 または 11 の PC、Codex が使える ChatGPT アカウントまたは Antigravity CLI や Claude Code のアカウント。バックアップやスマートフォン接続には GitHub アカウントが必要です。
 - **費用**: ユハネスは無料（Apache-2.0）です。AI の利用枠と料金は選択したサービスの契約に従います。
 - **データ**: 会話とファイルは PC に保存され、依頼と添付資料は選択した AI サービスに送信されます。**Youha Labsには何も送られません。** バックアップを有効にすると、ご自身のGitHubの非公開リポジトリに保存されます。スマートフォンを接続すると、PCとスマートフォンの間で暗号化したデータをやり取りします。
 
@@ -86,6 +88,7 @@ The project-and-thread behaviour Youhaness follows is written down in plain word
    画面は Windows の言語で表示されます。この画像は韓国語版 Windows のものです。① が **詳細情報**、② が **実行** です。
 3. 初回ガイドまたは新規作成時に **プロジェクトの AI** を選びます。チャットと作業スレッドは同じ AI を使用します。既存のプロジェクトと既定の選択は Codex です。
    - **Codex** はアプリでインストールを確認し、ChatGPT にログインします。
+   - **Claude Code** をインストールし、`claude auth login` でログインしてください。Sonnet の推論強度はチャットで低、作業スレッドで高です。CLI が提供する場合、5 時間と週間の使用量を表示します。
    - **Antigravity CLI** は `agy acp` 対応版を別途インストールして PATH に追加し、ターミナルで `agy login` を実行してからユハネスを再起動してください。CLI の既定モデルと権限が適用されます。Codex のサンドボックスと外部 MCP 設定は適用されません。
 
 ### バックアップと別の PC への移行

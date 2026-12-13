@@ -1,12 +1,12 @@
 import { t as translate } from "./i18n/index.ts";
 import { Bell, FolderPlus, ListTree, PanelLeftClose, Pin, PinOff, Plug, Search, Settings, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Project, RunnerInfo } from "../../../packages/core/src/types.ts";
 import { ConfirmDialog } from "./Confirm.tsx";
 import { waitingIn } from "./Inbox.tsx";
 import { useNotificationPermission } from "./notify.ts";
 import { RunnerAccount } from "./Runners.tsx";
-import { IconButton } from "./ui.tsx";
+import { IconButton, UsageBar, windowLabel } from "./ui.tsx";
 import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
 import { isRemote } from "./phone/link.ts";
 
@@ -25,6 +25,15 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
   onSearch: () => void;
   onCollapse: () => void;
 }) {
+  const engine = state.projects.find(p => p.id === activeProject)?.engine ?? "codex";
+  const usage = engine === "claude" && runner?.online ? runner.claudeUsage : null;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!usage) return;
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [usage]);
+  const windows = [usage?.primary, usage?.secondary].filter(w => w && (!w.resetsAt || w.resetsAt > now));
   const notif = useNotificationPermission();
   const [deleting, setDeleting] = useState<Project | null>(null);
   // Pinned first; then the order the person dragged them into, with projects made since on top;
@@ -77,7 +86,11 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
         {projects.map((p) => {
           // Threads live in the project chat and the right pane, not here.
           const working = state.threads.filter((t) => t.projectId === p.id && t.kind === "worker" && t.state === "working").length;
-          const waiting = waitingIn(state, p.id).length;
+          const attention = new Set(waitingIn(state, p.id).filter(item => !item.thread.archived).map(item => item.thread.id));
+          for (const t of state.threads) {
+            if (t.projectId === p.id && !t.archived && ["review", "blocked", "failed"].includes(t.state)) attention.add(t.id);
+          }
+          const waiting = attention.size;
           return (
             <div
               key={p.id}
@@ -111,7 +124,13 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
         <button className="side-btn notice" onClick={notif.ask}>
           <Bell size={16} />{translate("sidebar.enable_desktop_notifications")}{" "}</button>
       )}
-      <RunnerAccount runner={runner} send={send} />
+      {engine === "codex" ? <RunnerAccount runner={runner} send={send} /> : (
+        <div className="usage-box" aria-live="polite">
+          <strong>{engine === "claude" ? "Claude Code" : "Antigravity CLI"}</strong>
+          {windows.length ? windows.map(w => w && <UsageBar key={w.windowMins} label={windowLabel(w.windowMins, translate("runners.short_term"))} w={w} />)
+            : <span className="muted small">{translate("engine.unavailable")}</span>}
+        </div>
+      )}
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(v) => !v && setDeleting(null)}

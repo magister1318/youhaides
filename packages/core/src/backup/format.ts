@@ -271,7 +271,7 @@ export function restoreBackup(tree: BackupTree, store: Store, settings: Settings
     if (ids.has(entry.id.toLowerCase())) { result.skipped.push(entry.name); continue; }
     const base = projectPath(entry.id);
     const project = record<Project>(parseJson(tree.get(`${base}/project.json`)));
-    if ((project.engine !== undefined && project.engine !== "agy" && project.engine !== "codex")
+    if ((project.engine !== undefined && project.engine !== "agy" && project.engine !== "claude" && project.engine !== "codex")
       || project.id !== entry.id || typeof project.name !== "string" || typeof project.instructions !== "string"
       || !validId(project.coordinatorThreadId) || !Number.isFinite(project.createdAt)) throw invalid();
     const incoming = portableProject(project);

@@ -4,13 +4,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Antigravity } from "../src/acp/local.ts";
+import { LocalAcpEngine } from "../src/acp/local.ts";
 import { acpApprovalAnswer } from "../src/acp/approvals.ts";
 import { createLocalOrchestrator } from "../src/local.ts";
 import { nativePlanToChecklist, planStepsToChecklist } from "../src/orchestrator/notifications.ts";
 
 async function setup(t: TestContext, ...args: string[]) {
-  const agy = new Antigravity([process.execPath, fileURLToPath(new URL("mock-antigravity.mjs", import.meta.url)), ...args]);
+  const agy = new LocalAcpEngine([process.execPath, fileURLToPath(new URL("mock-antigravity.mjs", import.meta.url)), ...args]);
   const dataDir = mkdtempSync(join(tmpdir(), "youhaness-acp-"));
   const { orch, host } = await createLocalOrchestrator(null, { agy, dataDir, timers: false, ephemeral: true });
   t.after(() => agy.close());
@@ -28,7 +28,7 @@ async function setup(t: TestContext, ...args: string[]) {
   return { orch, project, messages, wait };
 }
 
-test("Antigravity coordinator delegates over local MCP with no Codex process", async t => {
+test("LocalAcpEngine coordinator delegates over local MCP with no Codex process", async t => {
   const { orch, project, messages, wait } = await setup(t);
   assert.equal((await orch.createProject({ name: "Default" })).engine ?? "codex", "codex");
   await orch.sendUserMessage(project.coordinatorThreadId, "delegate");

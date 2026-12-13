@@ -1,3 +1,4 @@
+import { sessionEngine } from "./shared.ts";
 import { t as translate } from "../i18n.ts";
 import type { CodexClient } from "../codex/client.ts";
 import type { IncomingNotification, IncomingRequest } from "../codex/rpc.ts";
@@ -113,7 +114,7 @@ export async function connectNow(ctx: Context, runnerId: string, link: { codex: 
   r.host = link.host;
   let voided = false;
   for (const [aid, a] of ctx.approvals) {
-    if (ctx.store.thread(a.threadId)?.codexThreadId?.startsWith("agy:")) continue;
+    if (sessionEngine(ctx.store.thread(a.threadId)?.codexThreadId)) continue;
     if (a.runnerId !== runnerId || (!link.fresh && (!a.instance || !link.instance || a.instance === link.instance))) continue;
     ctx.approvals.delete(aid);
     voided = true;
@@ -126,7 +127,7 @@ export async function connectNow(ctx: Context, runnerId: string, link: { codex: 
   }
   if (link.fresh) {
     r.loaded.clear();
-    ctx.markInterrupted((t) => ctx.runnerIdOfThread(t) === runnerId && !t.codexThreadId?.startsWith("agy:"), translate("runners.codex_restarted_on_interrupting_work_in_progress", { name: r.info.name }));
+    ctx.markInterrupted((t) => ctx.runnerIdOfThread(t) === runnerId && !sessionEngine(t.codexThreadId), translate("runners.codex_restarted_on_interrupting_work_in_progress", { name: r.info.name }));
   } else {
     // Codex kept going while detached from the orchestrator.
     r.ready = ctx.reconcileTurns(r, link.codex).catch(() => {});
@@ -189,7 +190,7 @@ export async function reconcileTurns(ctx: Context, r: Runner, codex: CodexClient
   r.loaded.clear();
   for (const id of await codex.listLoadedThreads()) r.loaded.add(id);
   for (const t of ctx.store.threads) {
-    if (!t.codexThreadId || t.codexThreadId.startsWith("agy:") || ctx.runnerIdOfThread(t) !== r.info.id) continue;
+    if (!t.codexThreadId || sessionEngine(t.codexThreadId) || ctx.runnerIdOfThread(t) !== r.info.id) continue;
     const head = t.pendingInputs?.[0];
     if (head && (head.delivery || (!head.waitForTurn && !t.activeTurnId && r.loaded.has(t.codexThreadId)))) {
       // The PC may have accepted start/steer before the orchestrator stored its answer. Compare
@@ -303,7 +304,8 @@ export function moveThread(ctx: Context, t: Thread, to: Runner): void {
 /** Null leaves the delivery in storage, with no promise or timer waiting for a PC. */
 export function runnerFor(ctx: Context, t: Thread): Runner | null {
   const r = ctx.runners.get(ctx.runnerIdOfThread(t));
-  if (ctx.store.project(t.projectId)?.engine === "agy") return r?.host && r.info.online ? r : null;
+  const engine = ctx.store.project(t.projectId)?.engine;
+  if (engine === "agy" || engine === "claude") return r?.host && r.info.online ? r : null;
   if (r?.codex && r.info.online) return r;
   if (ctx.movable(t)) {
     const alt = ctx.pickRunner(ctx.coordinatorRunnerId(t));

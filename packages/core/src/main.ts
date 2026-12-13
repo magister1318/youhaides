@@ -1,4 +1,5 @@
-import { Antigravity } from "./acp/local.ts";
+import { ClaudeCli } from "./acp/claude.ts";
+import { LocalAcpEngine } from "./acp/local.ts";
 import { Backups } from "./backup/service.ts";
 import { randomBytes } from "node:crypto";
 import { getLocale, t } from "./i18n.ts";
@@ -73,8 +74,9 @@ async function startCodex(): Promise<CodexAppServer> {
   }
 }
 
-const agy = mock ? undefined : new Antigravity();
-const { orch, host } = await createLocalOrchestrator(null, { agy, dataDir, model: process.env.YOUHANESS_MODEL });
+const claude = mock ? undefined : new LocalAcpEngine(undefined, new ClaudeCli());
+const agy = mock ? undefined : new LocalAcpEngine();
+const { orch, host } = await createLocalOrchestrator(null, { agy, claude, dataDir, model: process.env.YOUHANESS_MODEL });
 let codex: CodexAppServer | undefined;
 let starting: Promise<void> | undefined;
 orch.setCodexStatus({ state: "starting" });
@@ -119,6 +121,7 @@ const stop = async (code = 0) => {
   await phone.stop();
   orch.store.flush();
   agy?.close();
+  claude?.close();
   codex?.stop();
   process.exit(code);
 };
@@ -165,7 +168,7 @@ const backup = new Backups(orch, host, !mock);
 const mockGitHub = mock && process.env.YOUHANESS_MOCK_GITHUB_URL;
 const mockOrigin = mockGitHub && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(mockGitHub) ? mockGitHub : undefined;
 const mockStun = mock && process.env.YOUHANESS_MOCK_STUN;
-const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "1.2.0", testRtc: mock,
+const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "1.3.0", testRtc: mock,
   testStun: mockStun && /^stun:127\.0\.0\.1:\d{1,5}$/.test(mockStun) ? mockStun : undefined,
   ...(mock ? {
     clientId: mockOrigin ? undefined : "",

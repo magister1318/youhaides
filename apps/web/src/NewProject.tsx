@@ -11,11 +11,13 @@ export function EnginePicker({ value, onChange }: { value: Engine; onChange: (va
   return (
     <div className="field">
       <label>{translate("engine.label")}
-        <select value={value} onChange={e => onChange(e.target.value === "agy" ? "agy" : "codex")}>
+        <select value={value} onChange={e => onChange(e.target.value as Engine)}>
           <option value="codex">Codex</option>
           <option value="agy">Antigravity CLI</option>
+          <option value="claude">Claude Code</option>
         </select>
       </label>
+      {value === "claude" && <span className="muted small">{translate("engine.claude")}</span>}
       {value === "agy" && <span className="muted small">{translate("engine.hint")}</span>}
     </div>
   );

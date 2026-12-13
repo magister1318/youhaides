@@ -1,3 +1,4 @@
+import { sessionEngine, localEngine } from "./shared.ts";
 import { t as translate } from "../i18n.ts";
 import { type ApprovalDecision, type DynamicToolCallParams } from "../codex/protocol.ts";
 import type { IncomingRequest } from "../codex/rpc.ts";
@@ -94,7 +95,7 @@ export function resolveApprovalNow(ctx: Context, approvalId: string, decision: A
 }
 
 export function respondApproval(ctx: Context, a: PendingApproval, decision: ApprovalDecision, content?: Record<string, unknown>): void {
-  if (ctx.store.thread(a.threadId)?.codexThreadId?.startsWith("agy:")) return ctx.opts.agy?.respond(a, decision);
+  if (sessionEngine(ctx.store.thread(a.threadId)?.codexThreadId)) return localEngine(ctx.opts, ctx.store.thread(a.threadId)?.codexThreadId)?.respond(a, decision);
   const result = approvalAnswer(a, decision, content);
   ctx.codexOf(ctx.runner(a.runnerId)).rpc.respond(a.rpcId, result);
 }

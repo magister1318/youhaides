@@ -1,3 +1,4 @@
+import { sessionEngine, localEngine } from "./shared.ts";
 import { t as translate } from "../i18n.ts";
 import { wrapMessage } from "../prompts.ts";
 import { moveRefusal, projectFolder } from "../threadMove.ts";
@@ -96,7 +97,7 @@ export function applyThreadMove(ctx: Context, t: Thread): void {
   let attachmentRoom = 8000;
   const attachmentLines = attachments.flatMap((a) => { const line = `${a.name}: ${a.path}`; if (line.length > attachmentRoom) return []; attachmentRoom -= line.length + 1; return [line]; });
   if (attachmentLines.length) context += `\n<attachments>\n${attachmentLines.join("\n")}\n</attachments>`;
-  if (t.codexThreadId?.startsWith("agy:")) ctx.opts.agy?.forget(t);
+  if (sessionEngine(t.codexThreadId)) localEngine(ctx.opts, t.codexThreadId)?.forget(t);
   if (t.codexThreadId) from?.loaded.delete(t.codexThreadId);
   const code = t.kind === "coordinator" || !!t.worktree || t.code === true || !!project.repoPath && [project.repoPath, ...Object.values(project.folderMappings ?? {})].includes(t.cwd);
   Object.assign(t, { runnerId: target.info.id, runnerPinned: true, codexThreadId: null, activeTurnId: null, cwd: "", worktree: null, code, handover: `<handover>\nContinue this thread on a new PC. Local worktree changes from the previous PC were not transferred.\n${context}\n</handover>` });
@@ -112,7 +113,7 @@ export function applyThreadMove(ctx: Context, t: Thread): void {
    */
 export async function createProject(ctx: Context, input: { engine?: Project["engine"]; name: string; repoPath?: string; repoUrl?: string; instructions?: string; runnerId?: string }): Promise<Project> {
   const now = Date.now();
-  const base = { ...(input.engine === "agy" ? { engine: "agy" as const } : {}), id: id("prj"), name: input.name.trim() || translate("core.untitled"), instructions: input.instructions?.trim() ?? "", coordinatorThreadId: id("thr"), createdAt: now };
+  const base = { ...(input.engine === "agy" || input.engine === "claude" ? { engine: input.engine } : {}), id: id("prj"), name: input.name.trim() || translate("core.untitled"), instructions: input.instructions?.trim() ?? "", coordinatorThreadId: id("thr"), createdAt: now };
   let project: Project;
   if (input.repoPath?.trim()) {
     const runner = ctx.runner(input.runnerId);
@@ -170,7 +171,7 @@ export function deleteProjectNow(ctx: Context, projectId: string): void {
   }
   for (const t of ctx.store.threadsOf(projectId)) {
     const codex = ctx.runners.get(ctx.runnerIdOfThread(t))?.codex;
-    if (t.codexThreadId?.startsWith("agy:")) ctx.opts.agy?.forget(t);
+    if (sessionEngine(t.codexThreadId)) localEngine(ctx.opts, t.codexThreadId)?.forget(t);
     else if (codex && t.codexThreadId && t.activeTurnId) void codex.interruptTurn(t.codexThreadId, t.activeTurnId).catch(() => {});
   }
   void ctx.track(Promise.resolve(ctx.opts.thumbnailFiles?.remove(`thumb/u/${projectId}/`))).catch((error) => console.error("Removing project thumbnails:", error));
@@ -190,7 +191,7 @@ export function deleteThreadNow(ctx: Context, threadId: string): void {
   const t = ctx.mustThread(threadId);
   if (t.kind === "coordinator") throw new Error(translate("threads.to_remove_the_coordinator_chat_delete_its"));
   const codex = ctx.runners.get(ctx.runnerIdOfThread(t))?.codex;
-  if (t.codexThreadId?.startsWith("agy:")) ctx.opts.agy?.forget(t);
+  if (sessionEngine(t.codexThreadId)) localEngine(ctx.opts, t.codexThreadId)?.forget(t);
   else if (codex && t.codexThreadId && t.activeTurnId) void codex.interruptTurn(t.codexThreadId, t.activeTurnId).catch(() => {});
   for (const a of [...ctx.approvals.values()]) {
     if (a.threadId !== t.id) continue;
@@ -303,7 +304,7 @@ export async function moveProject(ctx: Context, projectId: string, to: { repoPat
     delete project.folderNeedsReconnect;
     coord.cwd = resolved;
   }
-  if (coord.codexThreadId?.startsWith("agy:")) ctx.opts.agy?.forget(coord);
+  if (sessionEngine(coord.codexThreadId)) localEngine(ctx.opts, coord.codexThreadId)?.forget(coord);
   if (coord.codexThreadId) ctx.runners.get(ctx.runnerIdOfThread(coord))?.loaded.delete(coord.codexThreadId);
   coord.codexThreadId = null;
   ctx.addMessage(coord.id, "system", translate("threads.project_location_changed_to_the_coordinator_will", { value: project.repoPath ?? project.repoUrl ?? translate("notifications.no_repo") }));

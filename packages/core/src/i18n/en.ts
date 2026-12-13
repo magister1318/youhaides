@@ -1,4 +1,5 @@
 export const en = {
+  "claude.failed": "Claude Code failed. Check installation, claude auth login and usage limits.",
   "agy.missing": "Install Antigravity CLI, add agy to PATH and restart Youhaness.",
   "agy.login": "Run agy login in a terminal, then resend your message.",
   "agy.failed": "Antigravity could not finish the task. {message}",

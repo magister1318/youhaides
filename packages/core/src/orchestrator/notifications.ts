@@ -1,3 +1,4 @@
+import { sessionEngine, localEngine } from "./shared.ts";
 import { t as translate } from "../i18n.ts";
 import { type ThreadItem } from "../codex/protocol.ts";
 import type { IncomingNotification } from "../codex/rpc.ts";
@@ -115,7 +116,7 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
         void ctx.track(ctx.attachTurnOutputs(thread), thread.id).catch(() => {});
       }
       if (turn.status === "failed") {
-        ctx.addMessage(thread.id, "system", translate("notifications.the_task_failed", { value: thread.codexThreadId?.startsWith("agy:") ? turn.error?.message : codexTrouble(turn.error?.message ?? translate("notifications.unknown_error")) }));
+        ctx.addMessage(thread.id, "system", translate("notifications.the_task_failed", { value: sessionEngine(thread.codexThreadId) ? turn.error?.message : codexTrouble(turn.error?.message ?? translate("notifications.unknown_error")) }));
         ctx.setState(thread, "failed");
       } else if (turn.status === "interrupted") {
         if (!ctx.guardedTurns.has(turn.id)) ctx.addMessage(thread.id, "system", translate("notifications.stopped_send_a_message_to_continue"));
@@ -157,7 +158,7 @@ export function onItem(ctx: Context, thread: Thread, item: ThreadItem, completed
     while (ctx.fileChanges.size > 100) ctx.fileChanges.delete(ctx.fileChanges.keys().next().value!);
   }
   if (thread.kind === "coordinator") {
-    const agy = thread.codexThreadId?.startsWith("agy:");
+    const agy = sessionEngine(thread.codexThreadId);
     if (agy && item.type === "mcpToolCall" && item.server === "youhaness_coordinator") return;
     const violation = agy && item.type === "commandExecution" ? item.type : coordinatorViolation(item);
     if (violation) {
@@ -206,7 +207,7 @@ export function guardCoordinator(ctx: Context, coord: Thread, turnId: string, vi
   ctx.guardedTurns.add(turnId);
   ctx.spawningTurns.add(turnId);
   const codex = ctx.runners.get(ctx.runnerIdOfThread(coord))?.codex;
-  if (coord.codexThreadId?.startsWith("agy:")) ctx.opts.agy?.cancel(coord);
+  if (sessionEngine(coord.codexThreadId)) localEngine(ctx.opts, coord.codexThreadId)?.cancel(coord);
   else if (coord.codexThreadId && codex) void codex.interruptTurn(coord.codexThreadId, turnId).catch(() => {});
   const request = ctx.personsRequest(coord);
   const project = ctx.store.project(coord.projectId);

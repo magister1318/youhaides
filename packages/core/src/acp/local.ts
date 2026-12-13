@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { JsonRpcConnection, RpcRequestError, type IncomingNotification, type IncomingRequest } from "../codex/rpc.ts";
+import { ClaudeCli } from "./claude.ts";
+import { type JsonRpcPeer, JsonRpcConnection, RpcRequestError, type IncomingNotification, type IncomingRequest } from "../codex/rpc.ts";
 import { t } from "../i18n.ts";
 import type { OrchestratorContext } from "../orchestrator/context.ts";
 import { id, type PendingApproval } from "../orchestrator/shared.ts";
@@ -11,7 +12,7 @@ import { expandAcpPromptImages } from "./images-node.ts";
 import type { AcpPromptResult, AcpSessionNewResult } from "./protocol.ts";
 import { ToolRelay } from "./relay.ts";
 
-type Context = Pick<OrchestratorContext, "onNotification" | "callTool" | "store" | "emitUi" | "setState" | "approvals">;
+type Context = Pick<OrchestratorContext, "runners" | "onNotification" | "callTool" | "store" | "emitUi" | "setState" | "approvals">;
 interface Session {
   thread: Thread;
   runnerId: string;
@@ -30,24 +31,26 @@ export function agyError(error: unknown) {
 }
 
 /** Lazily starts one local CLI. No account or service configuration is copied from Codex. */
-export class Antigravity {
+export class LocalAcpEngine {
   private readonly sessions = new Map<string, Session>();
   private readonly relay = new ToolRelay();
   private child?: ChildProcess;
-  private ready?: Promise<JsonRpcConnection>;
-  private rpc?: JsonRpcConnection;
+  private ready?: Promise<JsonRpcPeer>;
+  private rpc?: JsonRpcPeer;
 
-  constructor(private readonly command: [string, ...string[]] = [process.env.YOUHANESS_AGY_BIN || "agy", "acp"]) {}
+  constructor(private readonly command: [string, ...string[]] = [process.env.YOUHANESS_AGY_BIN || "agy", "acp"], private readonly claude?: ClaudeCli) {}
+
+  private get prefix() { return this.claude ? "claude:" : "agy:"; }
 
   private async start() {
     const [exe, ...args] = this.command;
-    const child = spawn(exe, args, { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+    const child = this.claude ? undefined : spawn(exe, args, { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
     this.child = child;
-    const rpc = new JsonRpcConnection(child.stdout, child.stdin, { jsonrpc: true });
+    const rpc = this.claude?.connect() ?? new JsonRpcConnection(child!.stdout, child!.stdin, { jsonrpc: true });
     this.rpc = rpc;
-    child.stdout.on("error", () => rpc.close());
-    child.once("error", e => { rpc.failPending(e.message); rpc.close(); });
-    child.once("exit", () => rpc.close());
+    child?.stdout.on("error", () => rpc.close());
+    child?.once("error", e => { rpc.failPending(e.message); rpc.close(); });
+    child?.once("exit", () => rpc.close());
     rpc.once("close", () => {
       if (this.rpc !== rpc) return;
       this.ready = this.rpc = undefined;
@@ -56,9 +59,18 @@ export class Antigravity {
         this.relay.revoke(s.thread);
       }
       this.sessions.clear();
-      child.kill();
+      child?.kill();
     });
     rpc.on("notification", ({ method, params }: IncomingNotification) => {
+      if (method === "usage" && this.claude) {
+        const session = this.sessions.get(params.sessionId);
+        const runner = session?.ctx.runners.get(session.runnerId);
+        if (session && runner) {
+          runner.info.claudeUsage = params.usage;
+          session.ctx.emitUi({ type: "runner", runner: runner.info });
+        }
+        return;
+      }
       if (method !== "session/update") return;
       const s = this.sessions.get(params?.sessionId);
       const turnId = s?.thread.activeTurnId;
@@ -70,7 +82,7 @@ export class Antigravity {
     rpc.on("request", (req: IncomingRequest) => this.permission(rpc, req));
     try {
       const hello = await rpc.request("initialize", {
-        protocolVersion: 1, clientInfo: { name: "youhaness", version: process.env.YOUHANESS_APP_VERSION ?? "1.2.0" },
+        protocolVersion: 1, clientInfo: { name: "youhaness", version: process.env.YOUHANESS_APP_VERSION ?? "1.3.0" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       }, { timeoutMs: 30000 });
       if (hello?.protocolVersion !== 1) throw new Error("Unsupported ACP version");
@@ -84,8 +96,8 @@ export class Antigravity {
   async ensure(ctx: Context, thread: Thread, runnerId: string, instructions: string) {
     const rpc = await (this.ready ??= this.start());
     const previous = thread.codexThreadId;
-    if (previous && !previous.startsWith("agy:")) throw new Error("Unexpected engine session");
-    const sessionId = previous?.slice(4);
+    if (previous && !previous.startsWith(this.prefix)) throw new Error("Unexpected engine session");
+    const sessionId = previous?.slice(this.prefix.length);
     if (sessionId && this.sessions.get(sessionId)?.thread === thread) return;
     const server = await this.relay.bind(thread, ctx.callTool);
     const base = { cwd: thread.cwd, mcpServers: [server], ...(sessionId ? { sessionId } : {}) };
@@ -113,16 +125,16 @@ export class Antigravity {
     const key = sessionId ?? res.sessionId;
     if (!key || this.sessions.has(key) || this.rpc !== rpc || ctx.store.thread(thread.id) !== thread)
       throw new Error("Invalid Antigravity session");
-    thread.codexThreadId = "agy:" + key;
+    thread.codexThreadId = this.prefix + key;
     this.sessions.set(key, { thread, runnerId, ctx, mapper: new AcpEventMapper(thread.codexThreadId), generation: 0, prefix });
     ctx.store.touch();
   }
 
   prompt(thread: Thread, text: string, images?: string[]) {
     const rpc = this.rpc;
-    const sessionId = thread.codexThreadId!.slice(4);
+    const sessionId = thread.codexThreadId!.slice(this.prefix.length);
     const s = this.sessions.get(sessionId);
-    if (!s || !rpc || s.stopping) throw new Error(t("agy.closed"));
+    if (!s || !rpc || s.stopping) throw new Error(t(this.claude ? "claude.failed" : "agy.closed"));
     const generation = ++s.generation;
     if (!thread.activeTurnId) {
       s.mapper.resetTurn();
@@ -143,11 +155,11 @@ export class Antigravity {
       else if (reason === "end_turn") this.finish(s, "completed");
       else this.finish(s, "failed", agyError(reason));
     }, e => {
-      if (s.generation === generation) this.finish(s, "failed", agyError(e));
+      if (s.generation === generation) this.finish(s, "failed", this.claude ? t("claude.failed") : agyError(e));
     });
   }
 
-  private permission(rpc: JsonRpcConnection, { id: rpcId, method, params }: IncomingRequest) {
+  private permission(rpc: JsonRpcPeer, { id: rpcId, method, params }: IncomingRequest) {
     if (method !== "session/request_permission")
       return rpc.respondError(rpcId, { code: -32601, message: "Unsupported ACP method" });
     const s = this.sessions.get(params?.sessionId);
@@ -188,7 +200,7 @@ export class Antigravity {
   }
 
   cancel(thread: Thread) {
-    const sessionId = thread.codexThreadId?.slice(4);
+    const sessionId = thread.codexThreadId?.slice(this.prefix.length);
     const s = sessionId && this.sessions.get(sessionId);
     if (!s || !thread.activeTurnId) return;
     s.stopping = true;
@@ -203,7 +215,7 @@ export class Antigravity {
   forget(thread: Thread) {
     this.cancel(thread);
     this.relay.revoke(thread);
-    const sessionId = thread.codexThreadId?.slice(4);
+    const sessionId = thread.codexThreadId?.slice(this.prefix.length);
     if (!sessionId) return;
     const session = this.sessions.get(sessionId);
     if (session) session.generation++;

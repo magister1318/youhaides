@@ -52,7 +52,7 @@ export function Onboarding({ state, send, finish, openProject, restore }: {
     finish();
   }, [state.createdProject, creating]);
 
-  const [engine, setEngine] = useState<"agy" | "codex">("codex");
+  const [engine, setEngine] = useState<"agy" | "codex" | "claude">("codex");
   const headingText = step === 1 ? t("onboarding.welcome") : step === 2 ? t("engine.label") : t("onboarding.first_project");
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) finish(); }}>
@@ -88,7 +88,7 @@ export function Onboarding({ state, send, finish, openProject, restore }: {
               </>}
             </>}
             {step === 3 && <>
-              <p>{t("onboarding.project_description")} · {engine === "agy" ? "Antigravity CLI" : "Codex"}</p>
+              <p>{t("onboarding.project_description")} · {engine === "claude" ? "Claude Code" : engine === "agy" ? "Antigravity CLI" : "Codex"}</p>
               <form id="onboarding-project" onSubmit={(event) => {
                 event.preventDefault();
                 if (!name.trim() || creating) return;

@@ -1,4 +1,5 @@
 export const ja = {
+  "claude.failed": "Claude Code のインストール、claude auth login と使用上限を確認してください。",
   "agy.missing": "Antigravity CLI をインストールし、agy を PATH に追加してユハネスを再起動してください。",
   "agy.login": "ターミナルで agy login を実行してから再送してください。",
   "agy.failed": "Antigravity が作業を完了できませんでした。{message}",

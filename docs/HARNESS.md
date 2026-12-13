@@ -1,6 +1,6 @@
 # 유하네스 하네스 명세 (v0.2)
 
-> **English summary.** This file describes, in plain words, how a "Claude-projects-style" workspace behaves from the user's side: a project chat with a coordinator, task threads that run in parallel, mid-turn instructions, checklists, decision cards, and project memory. Youhaness implements this behaviour with Codex or Antigravity CLI. It is written from what a user sees and experiences, not copied from any vendor's internal prompts. When Youhaness changes how it behaves, this file changes first.
+> **English summary.** This file describes, in plain words, how a "Claude-projects-style" workspace behaves from the user's side: a project chat with a coordinator, task threads that run in parallel, mid-turn instructions, checklists, decision cards, and project memory. Youhaness implements this behaviour with Codex, Antigravity CLI or Claude Code. It is written from what a user sees and experiences, not copied from any vendor's internal prompts. When Youhaness changes how it behaves, this file changes first.
 
 이 문서는 유하네스가 따라야 할 "프로젝트·스레드 방식"을 사용자가 보고 겪는 동작으로 적은 것입니다. 특정 회사의 내부 프롬프트를 옮긴 것이 아니라, 이런 방식의 도구를 매일 쓰면서 확인한 동작을 사용자 말로 정리했습니다.
 
@@ -10,7 +10,9 @@
 
 ## 프로젝트별 AI 선택
 
-처음 안내와 새 프로젝트에서 Codex 또는 Antigravity CLI를 고릅니다. 선택한 엔진은 프로젝트 채팅과 작업 스레드 모두에 적용됩니다. 기존 프로젝트는 Codex를 유지합니다. 로그인이나 실행에 실패해도 다른 서비스로 대화를 자동 전송하지 않습니다.
+처음 안내와 새 프로젝트에서 Codex, Antigravity CLI, Claude Code 중 하나를 고릅니다. 선택한 엔진은 프로젝트 채팅과 작업 스레드 모두에 적용됩니다. 기존 프로젝트는 Codex를 유지합니다. 로그인이나 실행에 실패해도 다른 서비스로 대화를 자동 전송하지 않습니다.
+
+Claude Code는 PC에 설치하고 로그인한 CLI를 사용합니다. 프로젝트 채팅과 작업 스레드는 독립된 세션으로 실행됩니다. 왼쪽에는 선택한 프로젝트의 엔진을 표시합니다. Claude Code가 제공하면 5시간과 주간 사용량을 표시하고, 받은 정보가 없으면 확인할 수 없다고 안내합니다.
 
 Antigravity는 PC에서 사용자가 설치하고 로그인한 `agy acp`를 실행합니다. 명령과 파일 접근은 CLI 자체 정책을 따릅니다. CLI가 요청한 권한은 유하네스 승인 카드에서 결정합니다. Codex 샌드박스나 Codex용 외부 MCP 설정은 적용되지 않습니다. 프로젝트마다 엔진을 고정해 두 서비스의 세션과 승인 범위를 분리합니다.
 

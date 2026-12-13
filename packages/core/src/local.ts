@@ -13,7 +13,7 @@ import { DiskFiles } from "./files-node.ts";
 /** The local app: one PC (this one), data in `dataDir`. */
 export async function createLocalOrchestrator(
   codex: CodexClient | null,
-  opts: { agy?: import("./acp/local.ts").Antigravity; dataDir: string; ephemeral?: boolean; model?: string; stallMs?: number; timers?: boolean },
+  opts: { claude?: import("./acp/local.ts").LocalAcpEngine; agy?: import("./acp/local.ts").LocalAcpEngine; dataDir: string; ephemeral?: boolean; model?: string; stallMs?: number; timers?: boolean },
 ): Promise<{ orch: Orchestrator; host: LocalHost }> {
   const orch = new Orchestrator({
     store: new Store(opts.ephemeral ? null : openBackend(opts.dataDir)),
@@ -21,6 +21,7 @@ export async function createLocalOrchestrator(
     memory: (projectId) => new ProjectMemory(join(opts.dataDir, "projects", projectId, "memory")),
     model: opts.model,
     agy: opts.agy,
+    claude: opts.claude,
     stallMs: opts.stallMs,
     timers: opts.timers,
     settings: opts.ephemeral ? undefined : new FileSettings(join(opts.dataDir, "settings.json")),

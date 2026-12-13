@@ -1,4 +1,5 @@
 export const ko = {
+  "claude.failed": "Claude Code 실행 실패. 설치, claude auth login 로그인 상태 및 사용 한도를 확인하세요.",
   "agy.missing": "Antigravity CLI를 설치해 agy를 PATH에 추가한 뒤 유하네스를 다시 시작하세요.",
   "agy.login": "터미널에서 agy login으로 로그인한 뒤 다시 보내세요.",
   "agy.failed": "Antigravity 작업을 마치지 못했습니다. {message}",

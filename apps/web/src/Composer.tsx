@@ -284,7 +284,7 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
             <Paperclip size={16} />
           </button>
           <button className="icon-btn" aria-label={translate("composer.saved_prompts")} title={translate("composer.saved_prompts")} onClick={() => showPrompts()}><FileText size={16} /></button>
-          {project.engine === "agy" ? <span className="muted small" title={translate("engine.hint")}>Antigravity CLI</span> :
+          {project.engine === "claude" ? <span className="muted small" title={translate("engine.claude")}>Claude Code</span> : project.engine === "agy" ? <span className="muted small" title={translate("engine.hint")}>Antigravity CLI</span> :
             <ModelMenu models={models} thread={thread} fallback={fallbackFor(thread, project, codexDefaults)} send={send} />}
           <div className="spacer" />
           {isCoord && (

@@ -10,7 +10,8 @@ import type { Store } from "../store.ts";
 import type { AccountState, AllowRule, Approval, ApprovalChange, Attachment, FormField, Message, Project, Routine, RunnerInfo, ThreadState } from "../types.ts";
 
 export interface OrchestratorOptions {
-  agy?: import("../acp/local.ts").Antigravity;
+  claude?: import("../acp/local.ts").LocalAcpEngine;
+  agy?: import("../acp/local.ts").LocalAcpEngine;
   store: Store;
   memory: (projectId: string) => Memory;
   /** Model for new Codex threads when nothing else picks one. */
@@ -344,4 +345,15 @@ export function hashText(text: string): string {
   let h = 5381;
   for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
   return `${text.length}:${(h >>> 0).toString(36)}`;
+}
+
+export function sessionEngine(session?: string | null) {
+  if (session?.startsWith("agy:")) return "agy";
+  if (session?.startsWith("claude:")) return "claude";
+  return null;
+}
+
+export function localEngine(opts: OrchestratorOptions, session?: string | null) {
+  const engine = sessionEngine(session);
+  return engine ? opts[engine] : undefined;
 }

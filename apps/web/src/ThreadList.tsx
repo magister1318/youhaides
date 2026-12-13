@@ -24,7 +24,9 @@ export function ThreadList({ replies, workers, archived, onSelect, onClose, send
           <StateDot state={t.state} />
           {t.pinnedAt && <Pin size={12} />}<span className="lt-title" title={t.title}>{t.title}</span>
           {unread && <span className="unread-dot" title={translate("threadList.unread_reply")} />}
-          <span className="muted small"><Ago ts={t.updatedAt} /></span>
+          {t.state === "done" && t.stateSince
+            ? <time className="muted small" dateTime={new Date(t.stateSince).toISOString()} title={new Date(t.stateSince).toLocaleString()}>{new Date(t.stateSince).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+            : <span className="muted small"><Ago ts={t.updatedAt} /></span>}
         </div>
         <div className="lt-sub">
           <span>{cl.current && t.state === "working" ? cl.current : STATE_LABEL[t.state]}</span>
