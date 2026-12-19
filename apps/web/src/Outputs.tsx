@@ -15,7 +15,7 @@ import { clampPan, containScale, createImageGeometry, fitPosition, imageGeometry
 import { heicNote, isHeic } from "./uploadImage.ts";
 import { VideoPlayer } from "./VideoPlayer.tsx";
 import { FilePicker } from "./FilePicker.tsx";
-import { threadFileView, threadFiles, galleryImages, imageGalleryFile, isGalleryImage, swipeStep } from "./gallery.ts";
+import { threadFileView, threadFiles, isGalleryImage, swipeStep } from "./gallery.ts";
 import type { YouhanessState, PageCommand } from "./useYouhaness.ts";
 import { MarkupEditor } from "./MarkupEditor.tsx";
 
@@ -156,11 +156,10 @@ export const useOpenFile = () => useSyncExternalStore(subscribe, () => current);
  */
 export function FilePopup({ file: initial, side, reloadKey, state, send }: { file: ViewFile; side?: ReactNode; reloadKey?: string; state?: YouhanessState; send?: (cmd: PageCommand) => void }) {
   const threadId = initial.galleryThreadId ?? initial.threadId;
-  const imageFile = !!threadId;
-  const gallery = imageFile && threadId ? state?.fileHistory?.[threadId] : undefined;
+  const gallery = threadId ? state?.fileHistory?.[threadId] : undefined;
   useEffect(() => {
-    if (threadId && imageFile && state?.connected) send?.({ type: "loadFileHistory", threadId });
-  }, [threadId, imageFile, state?.connected]);
+    if (threadId && state?.connected) send?.({ type: "loadFileHistory", threadId });
+  }, [threadId, state?.connected]);
   // Page only file metadata, never message history, including when opened from old history.
   useEffect(() => {
     if (threadId && gallery?.hasMore && gallery.cursor) send?.({ type: "loadFileHistory", threadId, beforeId: gallery.cursor });

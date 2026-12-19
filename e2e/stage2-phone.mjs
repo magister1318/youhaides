@@ -627,6 +627,15 @@ try {
   await messages.evaluate((el) => { el.scrollTop = 0; el.dispatchEvent(new Event("scroll")); });
   await messages.locator(".older-hint").waitFor({ state: "hidden", timeout: 20_000 });
   await until("a scrollable transcript", () => messages.evaluate((el) => el.scrollHeight - el.clientHeight > 420));
+  // Finish measuring the newly mounted long rows before testing the connection handoff.
+  await messages.evaluate(async el=>{
+    await document.fonts.ready;
+    for(let n=0;n<30;n++){
+      const h=el.scrollHeight;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      if(el.scrollHeight===h)break;
+    }
+  });
   await draft.fill("직접 연결 후에도 남는 초안");
   await messages.evaluate((el) => { el.scrollTop = 320; el.dispatchEvent(new Event("scroll")); });
   await upgrade.locator(".thread-pane .to-bottom").waitFor();

@@ -637,6 +637,23 @@ test("attach_files puts cards on the reply and the library lists them with the s
   assert.equal(items.find((i) => i.kind === "shared")!.url, `/shared-files/${project.id}/data.csv`);
 });
 
+test("file cards survive a lost turn cache and never bleed into the next reply", async () => {
+  const project = await orch.createProject({ name: "Recovery", repoPath: repo });
+  const t = (await orch.spawnFromUser(project.id, "/say ready"))!;
+  await waitFor(() => t.worktree && !t.activeTurnId && textsOf(t.id).includes("agent: ready"));
+  writeFileSync(join(t.worktree!.path, "notes.md"), "# notes");
+  await orch.sendUserMessage(t.id, '/tool attach_files {"files":["notes.md","notes.md"]}\n/say saved\n/hold');
+  await waitFor(() => t.pendingFiles && textsOf(t.id).includes("agent: saved"));
+  assert.deepEqual(t.pendingFiles?.paths, ["notes.md"]);
+  orch["turnOutputs"].delete(t.id);
+  await orch.sendUserMessage(t.id, "/say continued", undefined, undefined, true);
+  const reply = await waitFor(() => orch.store.messagesOf(t.id).find(m=>m.author==="agent" && m.outputs?.length));
+  assert.deepEqual(reply.outputs, [{threadId:t.id,path:"notes.md"}]);
+  await orch.sendUserMessage(t.id, "/say unrelated");
+  await waitFor(() => !t.activeTurnId && textsOf(t.id).includes("agent: unrelated"));
+  assert.equal(orch.store.messagesOf(t.id).find(m=>m.text==="unrelated")?.outputs, undefined);
+});
+
 test("search finds what was said in any thread, newest first, without tool rows", async () => {
   const project = await orch.createProject({ name: "Search", repoPath: repo });
   const t = (await orch.spawnFromUser(project.id, "/say 고양이 사진을 정리했습니다"))!;

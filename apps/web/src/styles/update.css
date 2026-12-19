@@ -56,3 +56,4 @@ html.hidden *{animation-play-state:paused!important}
 .msg[tabindex]:focus-visible,.link-btn:focus-visible{outline:2px solid var(--accent)}
 .scroll-area{mask-image:linear-gradient(transparent,#000 7px,#000 calc(100% - 7px),transparent)}
 @media(hover:none){.list-thread:hover,.project-item:not(.active):hover,.side-btn:hover,.steps-head:hover{background:transparent}}
+.messages{overflow-anchor:none}

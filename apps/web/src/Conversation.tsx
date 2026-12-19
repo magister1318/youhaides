@@ -84,6 +84,7 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
   const total = virtualizer.getTotalSize();
 
   // Follow new output only while the person is at the bottom; scrolling up stops it.
+  const follow=useRef(true);
   const [far,setFar]=useState(false);
   const [requested,request]=useState<number>();
   const initialReceipt=useRef(thread.completion?.at);
@@ -95,9 +96,9 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
   const [stuck, setStuck] = useState(true);
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && stuck) el.scrollTop = el.scrollHeight;
+    if (el && stuck && follow.current) el.scrollTop = el.scrollHeight;
   }, [stuck, total, items.length, last?.text, approvals.length, outgoing.length]);
-  useEffect(() => setStuck(true), [thread.id]);
+  useEffect(() => {follow.current=true;setStuck(true)}, [thread.id]);
 
   // Scrolling near the top loads the previous page and keeps the view where it was.
   useEffect(()=>{
@@ -149,7 +150,8 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
         onScroll={(e) => {
           const el = e.currentTarget;
           setFar(el.scrollHeight-el.scrollTop>=2*el.clientHeight);
-          setStuck(el.scrollHeight - el.scrollTop - el.clientHeight < 60);
+          follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<60;
+          setStuck(follow.current);
           maybeLoadOlder(el);
         }}
       >
@@ -202,7 +204,7 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
         </div>
       </div>
       {!stuck && far && (
-        <button className="to-bottom" onClick={() => setStuck(true)} aria-label={translate("conversation.jump_to_latest_message")}>
+        <button className="to-bottom" onClick={() => {follow.current=true;setStuck(true)}} aria-label={translate("conversation.jump_to_latest_message")}>
           <ArrowDown size={16} />
         </button>
       )}
