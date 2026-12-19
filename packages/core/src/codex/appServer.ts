@@ -47,7 +47,7 @@ export class CodexAppServer extends CodexClient {
 
     const conn = new JsonRpcConnection(child.stdout!, child.stdin!);
     const init = await conn.request("initialize", {
-      clientInfo: { name: "youhaness", title: "Youhaness", version: this.opts.clientVersion ?? "1.3.0" },
+      clientInfo: { name: "youhaness", title: "Youhaness", version: this.opts.clientVersion ?? "1.4.0" },
       // dynamicTools on thread/start is an experimental field.
       capabilities: { experimentalApi: true, requestAttestation: false },
     });

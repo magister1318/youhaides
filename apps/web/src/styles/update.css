@@ -1,0 +1,59 @@
+:root{--radius-full: 999px;
+
+  /* Type scale: six steps. Raw px font sizes outside this list fail the CSS lint test. */
+  --fs-xs: 11px;
+  --fs-sm: 12.5px;
+  --fs-md: 13.5px;
+  --fs-body: 14.5px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+
+  /* Spacing on a 4px grid. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+
+  /* Stacking order, lowest first. */
+  --z-raised: 1;
+  --z-sticky: 2;
+  --z-sheet-back: 28;
+  --z-sheet: 29;
+  --z-overlay: 30;
+  --z-dialog: 31;
+  --z-dialog-pop: 32;
+  --z-menu: 35;
+  --z-viewer: 40;
+  --z-float: 45;
+  --z-toast: 50;
+  --z-alert: 60;
+
+
+ --dialog-top: min(10vh,72px); --muted:#5f6662; --success:#147251;
+}
+:root[data-theme=dark]{--muted:#b3bbb7;--success:#72d9ad}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--muted:#b3bbb7;--success:#72d9ad}}
+.md{word-break:keep-all;overflow-wrap:anywhere}.md th{white-space:nowrap}.md table{max-width:100%;display:block;overflow:auto}
+@media(min-width:800px){.dialog,.palette{top:var(--dialog-top);transform:translateX(-50%);max-height:calc(100dvh - var(--dialog-top) - 16px)}}
+.completion-dialog,.task-sheet{overflow-y:auto}.completion-row,.completion-seen{display:flex;align-items:center;gap:10px;width:100%;padding:12px 16px;border-bottom:1px solid var(--border);text-align:left}.completion-title{flex:1}.completion-when,.age{color:var(--muted);font-size:var(--fs-sm)}.completion-dot{background:var(--success);border-radius:50%;width:7px;height:7px}.completion-open,.completion-count{color:var(--success);flex:none}.completion-title-count,.completion-empty,.undo-bar,.context-actions,.task-sheet .sheet-body{padding:16px}.undo-bar,.context-actions,.filter-chips{display:flex;align-items:center;gap:6px}.undo-bar{position:sticky;bottom:0;background:var(--surface);justify-content:space-between}.undo-bar button{color:var(--accent)}.thread-filters .filter-chips{display:flex;overflow:auto;padding:8px;white-space:nowrap}.filter-chips button{flex:none}.filter-chips [aria-pressed=true],.work-tabs button.on{background:var(--accent-soft)!important;color:var(--accent)!important}
+.thread-pane.wide-thread{position:fixed;inset:0;z-index:var(--z-sticky);width:100%;background:var(--surface)}.age{display:block;padding:0 12px 4px}.pane-head>.icon-btn{width:32px;height:32px}.steps .spinner{animation:none;background:var(--working);border:0}.fold-tabs .tabs{display:none!important}.thread-pane .pane-head h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.narrow .thread-pane .pane-head .muted,.narrow .thread-pane .pane-extra{display:none}.narrow .thread-pane .pane-head{padding:4px 8px;min-height:44px}.narrow .thread-pane .steps-head{padding-block:3px}.narrow .thread-pane .steps{padding-block:0}.narrow .task-sheet{height:auto;top:auto;bottom:0;max-height:80dvh;border-radius:16px 16px 0 0}.narrow .age{font-size:var(--fs-xs)}.narrow .thread-pane .tabs{min-height:44px;padding-block:0}.narrow .card.approval .options>.btn{white-space:normal}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+html.hidden *{animation-play-state:paused!important}
+
+.brand{white-space:nowrap;min-width:0}.brand-sub{display:none}.mobile-collapse,.narrow .pc-collapse{display:none}.narrow .mobile-collapse{display:block}
+.completion-row,.completion-open,.completion-seen,.undo-bar button,.pane-head>.link-btn{border:0;background:none;color:inherit;cursor:pointer}.completion-row:hover,.completion-row:focus-visible{background:var(--hover)}.undo-bar button{color:var(--accent)}.completion-row{border-bottom:1px solid var(--border)}.completion-when{flex:none}
+.viewer-body.video:has(.video-player){align-items:stretch}.video-player{min-width:0;width:100%}.viewer-body.video .video-stage video{max-width:none;max-height:none}.viewer .viewer-title{min-width:0;flex:1}.vp-bar{min-width:0}.vp-bar .vp-seek{min-width:20px}.viewer .viewer-head .file-pick{position:static}
+.narrow .thread-pane .pane-head{min-height:46px;height:46px;padding:0 8px}.narrow .thread-pane .pane-meta{display:none}.narrow .thread-pane .steps{padding:0 8px}.narrow .thread-pane .steps-head{height:26px;min-height:26px;white-space:nowrap}.steps-head>span:first-child{overflow:hidden;text-overflow:ellipsis}.narrow .thread-pane .age{line-height:16px;padding-bottom:3px}.narrow .thread-pane .tabs{height:46px;min-height:46px}.narrow .card.approval .options>.danger{grid-area:1/2}.narrow .sidebar-actions{order:2}.narrow .sidebar>.projects{order:1}.narrow .sidebar>.sidebar-actions~*:not(.side-label):not(.projects){order:3}
+.thread-pane .pane-meta{flex-wrap:nowrap;overflow:hidden;white-space:nowrap}.thread-pane .pane-head>.icon-btn{flex:none}.narrow .thread-pane .pane-head>.link-btn{white-space:nowrap}
+@media(max-width:480px){.video-player .vp-bar{gap:3px;padding-inline:5px}.vp-bar .vp-fit-menu{font-size:var(--fs-xs);padding-inline:2px}.vp-bar .vp-rate{min-width:30px}.viewer .viewer-head .viewer-steps{display:none}.viewer .viewer-head .viewer-title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+
+.project-item:has(.count.waiting) .count.next{background:var(--hover);color:var(--muted)}
+.list-thread.new-result{box-shadow:inset 2px 0 var(--success)}.completion-count{color:var(--success)}
+.steps .progress>*,.list-thread .progress>*{background-color:var(--working)}
+.msg[tabindex]:focus-visible,.link-btn:focus-visible{outline:2px solid var(--accent)}
+.scroll-area{mask-image:linear-gradient(transparent,#000 7px,#000 calc(100% - 7px),transparent)}
+@media(hover:none){.list-thread:hover,.project-item:not(.active):hover,.side-btn:hover,.steps-head:hover{background:transparent}}
+.messages{overflow-anchor:none}

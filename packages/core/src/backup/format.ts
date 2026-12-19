@@ -89,7 +89,7 @@ function portableProject(project: Project): Project {
 
 function portableThread(thread: Thread): Thread {
   const {
-    pendingInput: _input, pendingInputs: _queue, pendingMove: _move, runnerId: _runner, runnerPinned: _pinned,
+    pendingFiles: _files, pendingInput: _input, pendingInputs: _queue, pendingMove: _move, runnerId: _runner, runnerPinned: _pinned,
     handover: _handover, instructionsSeen: _instructions, promptVersion: _prompt, ...stored
   } = thread;
   return {

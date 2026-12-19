@@ -24,3 +24,8 @@
 @import './backup.css';
 @import './polish.css';
 @import '../mobile.css';
+@import './motion.css';
+@import './tidy.css';
+@import './phone-tidy.css';
+@import './viewer-popup.css';
+@import './update.css';

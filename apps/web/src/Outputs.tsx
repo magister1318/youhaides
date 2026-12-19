@@ -13,7 +13,9 @@ import { useNarrow } from "./panes.ts";
 import { middleTruncate, relativeThreadFile, threadFileUrl } from "./filePaths.ts";
 import { clampPan, containScale, createImageGeometry, fitPosition, imageGeometry, initialFit, pinchPair, pinchPosition, type FitMode, type ImagePosition, type Point } from "./imageGeometry.ts";
 import { heicNote, isHeic } from "./uploadImage.ts";
-import { galleryImages, imageGalleryFile, isGalleryImage, swipeStep } from "./gallery.ts";
+import { VideoPlayer } from "./VideoPlayer.tsx";
+import { FilePicker } from "./FilePicker.tsx";
+import { threadFileView, threadFiles, isGalleryImage, swipeStep } from "./gallery.ts";
 import type { YouhanessState, PageCommand } from "./useYouhaness.ts";
 import { MarkupEditor } from "./MarkupEditor.tsx";
 
@@ -22,7 +24,7 @@ export interface ViewFile {
   /** Gallery navigation starts each image in whole-image fit; first opens retain smart fitting. */
   galleryFit?: "contain";
   galleryThreadId?: string;
-  galleryKey?: string;
+  galleryKey?: string; at?: number; origin?: "attachment"|"output"; thumb?:string;
   name: string;
   mime?: string;
   url: string;
@@ -154,11 +156,10 @@ export const useOpenFile = () => useSyncExternalStore(subscribe, () => current);
  */
 export function FilePopup({ file: initial, side, reloadKey, state, send }: { file: ViewFile; side?: ReactNode; reloadKey?: string; state?: YouhanessState; send?: (cmd: PageCommand) => void }) {
   const threadId = initial.galleryThreadId ?? initial.threadId;
-  const imageFile = isGalleryImage(initial.name, initial.mime);
-  const gallery = imageFile && threadId ? state?.fileHistory?.[threadId] : undefined;
+  const gallery = threadId ? state?.fileHistory?.[threadId] : undefined;
   useEffect(() => {
-    if (threadId && imageFile && state?.connected) send?.({ type: "loadFileHistory", threadId });
-  }, [threadId, imageFile, state?.connected]);
+    if (threadId && state?.connected) send?.({ type: "loadFileHistory", threadId });
+  }, [threadId, state?.connected]);
   // Page only file metadata, never message history, including when opened from old history.
   useEffect(() => {
     if (threadId && gallery?.hasMore && gallery.cursor) send?.({ type: "loadFileHistory", threadId, beforeId: gallery.cursor });
@@ -167,9 +168,9 @@ export function FilePopup({ file: initial, side, reloadKey, state, send }: { fil
     if (!threadId || !gallery) return [];
     const rows = new Map(gallery.messages.map((m) => [m.id, m]));
     for (const m of state?.messages ?? []) if (m.threadId === threadId) rows.set(m.id, m);
-    return galleryImages([...rows.values()], threadId);
+    return threadFiles([...rows.values()], threadId);
   }, [gallery, state?.messages, threadId]);
-  const file = imageGalleryFile(initial, images);
+  const file = (threadId && threadFileView(initial, images, threadId)) || initial;
   const narrow = useNarrow();
   const [conversation, setConversation] = useState(false);
   useBackClose(true, () => openFile(null));
@@ -177,6 +178,7 @@ export function FilePopup({ file: initial, side, reloadKey, state, send }: { fil
   useEffect(() => {
     if (!file) return;
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector(".pick-list")) return;
       if (document.querySelector('.prompt-picker[role="dialog"], .markup-editor[role="dialog"]')) return;
       // Esc while typing about the file keeps it open.
       if (e.key === "Escape" && !(e.target instanceof HTMLTextAreaElement && e.target.value)) {
@@ -310,7 +312,7 @@ function FileViewer({ file, reloadKey, onConversation }: { file: ViewFile; reloa
     <div className="viewer-main" aria-label={file.name}>
       <header className="viewer-head">
         <span className="oc-icon"><FileIcon name={file.name} size={16} /></span>
-        <div className="viewer-title">
+        {file.siblings?.length ? <FilePicker file={file} icon={f=><FileIcon name={f.name} size={16}/>} onPick={openFile}/> : null}<div className="viewer-title">
           <FileName name={file.name} />
           {file.where && <div className="muted small ellipsis">{file.where}</div>}
         </div>
@@ -548,6 +550,7 @@ type MediaState =
  * While it loads, the person can choose to stream it instead.
  */
 function Media({ file, video }: { file: ViewFile; video: boolean }) {
+  const [streamVersion]=useState(Date.now);
   const [m, setM] = useState<MediaState>({ state: "loading" });
   const loading = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -597,13 +600,13 @@ function Media({ file, video }: { file: ViewFile; video: boolean }) {
     );
   }
   // Streaming requests the file a range at a time, every time.
-  const src = m.state === "ready" ? m.src : `${file.url}${file.url.includes("?") ? "&" : "?"}v=${Date.now()}`;
+  const src = m.state === "ready" ? m.src : `${file.url}${file.url.includes("?") ? "&" : "?"}v=${streamVersion}`;
   const onError = () => setM({ state: "error" });
   const note = m.state === "ready" && m.note ? <div className="viewer-note muted small">{m.note}</div> : null;
   return video ? (
     <>
       {note}
-      <video key={src} src={src} controls autoPlay={m.state === "ready"} preload="metadata" onError={onError} />
+      <VideoPlayer key={src} src={src} onStep={by=>{const next=step(file,by);if(next)openFile(next)}} autoPlay={m.state === "ready"} onError={onError} />
     </>
   ) : (
     <div className="viewer-audio">{note}<FileAudio size={40} /><div className="ellipsis">{file.name}</div><audio key={src} src={src} controls preload="metadata" onError={onError} /></div>

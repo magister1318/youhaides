@@ -87,6 +87,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
         const next = normalizeSteps(args.text) ?? normalizeSteps(args.checklist);
         if (!next) return fail("No valid steps. Send a list with ✓, ✱ or ○. Previous checklist retained.");
         delete thread.checklistSource;
+        if(thread.checklist !== next) thread.checklistUpdatedAt = Date.now();
         thread.checklist = next;
         ctx.touchThread(thread);
         return ok("Checklist updated.");
@@ -126,9 +127,15 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
       }
       case "report_to_coordinator": {
         const coord = ctx.mustThread(project.coordinatorThreadId);
-        const text = String(args.text);
+        if(typeof args.text !== "string" || !args.text.trim() || args.text.trim() === "undefined") return fail("A non-empty report is required.");
+        const text = args.text;
         const { outputs, outside } = await ctx.outputsOf(thread, text, Array.isArray(args.files) ? args.files.map(String) : []);
-        for (const o of outputs) ctx.turnOutputs.get(thread.id)?.files.add(o.path);
+        const current = ctx.turnOutputs.get(thread.id);
+        if(current && outputs.length) {
+          for (const o of outputs) current.files.add(o.path);
+          thread.pendingFiles = {since:current.since,paths:[...current.files]};
+          ctx.touchThread(thread);
+        }
         ctx.addMessage(coord.id, "thread", text, { fromThreadId: thread.id, ...(outputs.length ? { outputs } : {}) });
         void ctx.deliver(coord, wrapMessage("thread", text, thread));
         const note = outside.length ? ` These are outside your folder ${ctx.threadRoot(thread.id)}, so the person cannot open them: ${outside.join(", ")}. Copy them into your folder and report again with their new paths.` : "";
@@ -136,8 +143,12 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
       }
       case "attach_files": {
         const { outputs, outside } = await ctx.outputsOf(thread, "", Array.isArray(args.files) ? args.files.map(String) : []);
-        const turn = ctx.turnOutputs.get(thread.id);
-        for (const o of outputs) turn?.files.add(o.path);
+        const current = ctx.turnOutputs.get(thread.id);
+        if(current && outputs.length) {
+          for (const o of outputs) current.files.add(o.path);
+          thread.pendingFiles = {since:current.since,paths:[...current.files]};
+          ctx.touchThread(thread);
+        }
         const note = outside.length ? ` Not attached, outside your folder ${ctx.threadRoot(thread.id)}: ${outside.join(", ")}. Copy them into your folder and attach again.` : "";
         return ok(`${outputs.length} file(s) will be attached to your reply as cards.${note}`);
       }

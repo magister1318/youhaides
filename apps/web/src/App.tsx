@@ -105,9 +105,9 @@ export function App() {
             {!narrow && <div className="resizer" onPointerDown={panes.startDrag(rightSide, panes.leftOpen ? panes.left : 0)} onDoubleClick={panes.reset} />}
             <ErrorBoundary key={open?.id ?? "list"} label={translate("app.right_pane")}>
               {open ? (
-                <ThreadPane state={state} send={send} project={project} runner={runnerOf(state, project, open)} thread={open} onSelect={select} onClose={() => setOpenId(null)} />
+                <ThreadPane onContext={kind=>kind==="memory"?workspace.setMemory(true):kind==="settings"?workspace.setSettings(true):workspace.setLibrary(true)} state={state} send={send} project={project} runner={runnerOf(state, project, open)} thread={open} onSelect={select} onClose={() => {setOpenId(null);if(narrow)setPhone("list")}} />
               ) : (
-                <ThreadList key={project.id}
+                <ThreadList projectId={project.id} key={project.id}
                   send={send}
                   replies={replies}
                   workers={workers}

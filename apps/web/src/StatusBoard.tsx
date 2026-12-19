@@ -12,7 +12,7 @@ export function StatusBoard({ open, onOpenChange, state, send, onSelect }: { ope
   useEffect(() => { if (!open) return; setNow(Date.now()); const timer = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(timer); }, [open]);
   if (!open) return null;
   const selected = state.projects.some(p => p.id === project) ? project : "";
-  const groups = boardRows(state, now, selected);
+  const groups = boardRows(state, now, selected).filter(row=>row.threads.length>0);
   const filter = groups.some(row => row.group === status) ? status : "";
   const visible = groups.filter(row => row.threads.length && (!filter || filter === row.group));
   return <Dialog.Root open={open} onOpenChange={onOpenChange}><Dialog.Portal><Dialog.Overlay className="overlay" /><Dialog.Content title={translate("commandPalette.status_board")} className="dialog wide status-board" aria-describedby={undefined}>

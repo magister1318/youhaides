@@ -62,6 +62,12 @@ export function useAppWorkspace() {
   useEffect(() => {
     if (!state.connected || !project || !chat || intentDone.current) return;
     intentDone.current = true;
+    if(!intent.board&&!intent.inbox&&!intent.instruction&&!intent.shareId)try{
+      const [cid,tid,view]=JSON.parse(sessionStorage.getItem("youhaness.location")||"[]");
+      const coord=state.threads.find(t=>t.id===cid&&t.kind==="coordinator");
+      if(coord){setChatId(cid);if(tid&&state.threads.some(t=>t.id===tid&&t.projectId===coord.projectId&&!t.archived))setOpenId(tid);
+        if(tid||view==="list")setPhone("list")}
+    }catch{}
     if (intent.inbox) {
       const waitingProject = state.projects.find((p) => waitingIn(state, p.id).length > 0);
       if (waitingProject) setChatId(waitingProject.coordinatorThreadId);
@@ -77,6 +83,10 @@ export function useAppWorkspace() {
     }
   }, [state.connected, project, chat, intent, state.projects]);
 
+  useEffect(()=>{
+    if(!state.connected || !chat || !intentDone.current)return;
+    try { sessionStorage.setItem("youhaness.location",JSON.stringify([chat.id,open?.id,phone])) } catch {}
+  },[chat?.id,open?.id,phone,state.connected]);
   const select = (id: string) => {
     const t = state.threads.find((x) => x.id === id);
     if (!t) return;
@@ -87,8 +97,9 @@ export function useAppWorkspace() {
     } else {
       const p = state.projects.find((x) => x.id === t.projectId);
       if (p) setChatId(p.coordinatorThreadId);
+      if(t.completion&&!t.completion.seen) requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("youhaness:result",{detail:{id,at:t.completion?.at}})));
       setOpenId(id);
-      if (phone === "menu") setPhone("chat");
+      if(narrow)setPhone("list");
       openFile(null);
       panes.toggle("rightOpen", true);
     }
@@ -143,7 +154,7 @@ export function useAppWorkspace() {
   const file = useOpenFile();
   useEffect(() => openFile(null), [project?.id]);
   // Talking about a file goes to the thread that made it; attachments go to the coordinator.
-  const fileThread = file ? (file.threadId ? state.threads.find((t) => t.id === file.threadId) : chat) : undefined;
+  const fileThread = file ? ((file.galleryThreadId??file.threadId) ? state.threads.find((t) => t.id === (file.galleryThreadId??file.threadId)) : chat) : undefined;
   const rightSide: "thread" | "right" = open ? "thread" : "right";
   const phoneView = !project ? (phone === "menu" ? "menu" : "chat") : phone === "menu" ? "menu" : open ? "right" : phone === "list" ? "right" : "chat";
   const showLeft = narrow ? phoneView === "menu" : panes.leftOpen;

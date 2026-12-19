@@ -82,7 +82,7 @@ export class LocalAcpEngine {
     rpc.on("request", (req: IncomingRequest) => this.permission(rpc, req));
     try {
       const hello = await rpc.request("initialize", {
-        protocolVersion: 1, clientInfo: { name: "youhaness", version: process.env.YOUHANESS_APP_VERSION ?? "1.3.0" },
+        protocolVersion: 1, clientInfo: { name: "youhaness", version: process.env.YOUHANESS_APP_VERSION ?? "1.4.0" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       }, { timeoutMs: 30000 });
       if (hello?.protocolVersion !== 1) throw new Error("Unsupported ACP version");

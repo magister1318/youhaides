@@ -1,3 +1,4 @@
+import {watchChecklist,noteTool,checklistNudge} from "./checklistNudge.ts";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -13,9 +14,9 @@ type Session = {
   cwd: string; coordinator: boolean; instructions: string; servers: Record<string, unknown>;
   starting?: boolean; cancelled?: boolean;
   resume: boolean; model: string; effort: string | null;
-  queued?: unknown[];
+  queued?: {uuid:string}[];
   result?: Promise<unknown>;
-  running?: { send: (msg: unknown) => void; stop: () => void; pending: number };
+  running?: { steer: (msg: {uuid:string}) => boolean; stop: () => void };
 };
 const entries = (pairs: {name: string; value: string}[] = []) => Object.fromEntries(pairs.map(p => [p.name, p.value]));
 function serverConfig(servers: any[]) {
@@ -94,11 +95,13 @@ export class ClaudeCli {
     if (method !== "session/prompt") throw new Error("Unknown Claude request");
     const content = params.prompt.map((b: any) => b.type === "image"
       ? { type: "image", source: { type: "base64", media_type: b.mimeType, data: b.data } } : b);
-    const message = { type: "user", session_id: id, parent_tool_use_id: null, message: { role: "user", content } };
-    if (s.running && s.running.pending > 0) {
-      s.running.pending++;
-      s.running.send(message);
-      return s.result;
+    const message = { type: "user", uuid:randomUUID(), session_id: id, parent_tool_use_id: null, message: { role: "user", content } };
+    if (s.running) {
+      if (s.running.steer(message)) return s.result;
+      // A closed stdin rejected this input before writing. Wait for cleanup, then send once.
+      await s.result;
+      if (this.sessions.get(id)!==s || s.cancelled) return {stopReason:"cancelled"};
+      return this.request("session/prompt",params,hub);
     }
     if (s.starting && !s.running) {
       (s.queued ??= []).push(message);
@@ -110,7 +113,7 @@ export class ClaudeCli {
     finally { delete s.starting; delete s.cancelled; delete s.queued; }
   }
 
-  private async execute(s: Session, id: string, message: unknown, hub: JsonRpcPeer) {
+  private async execute(s: Session, id: string, message: {uuid:string}, hub: JsonRpcPeer) {
     const dir = await mkdtemp(join(tmpdir(), "youhaness-claude-"));
     try {
       const config = join(dir, "mcp.json"), instructions = join(dir, "instructions.txt");
@@ -126,12 +129,42 @@ export class ClaudeCli {
       if (s.cancelled) return { stopReason: "cancelled" };
       const child = spawn(bin!, args, { cwd: s.cwd, windowsHide: true, stdio: "pipe" });
       const send = (v: unknown) => { if (child.stdin.writable) child.stdin.write(JSON.stringify(v) + "\n"); };
-      let cancelled = false, failure = "", streamed = false, final: any;
+      let cancelled = false, failure = "", streamed = "", final: any;
       let receivedLimits = false;
       const publishUsage = (usage: Usage) => {
         hub.notify("usage", { sessionId: id, usage });
       };
-      const active = s.running = { send, pending: 1, stop: () => { cancelled = true; child.kill(); } };
+      const pending = new Set([message.uuid]);
+      const started = new Set<string>();
+      const queued = new Set<string>();
+      const background = new Set<string>();
+      let notified = false;
+      let idleResult: any;
+      let closing: ReturnType<typeof setTimeout> | undefined;
+      const finish = (result: any) => {
+        final = result;
+        child.stdin.end();
+      };
+      const resume = () => {
+        clearTimeout(closing);
+        idleResult = undefined;
+      };
+      // A notification may join the current run or trigger another init.
+      // Only allow a brief handoff once all tracked work has actually ended.
+      const finishWhenIdle = () => {
+        clearTimeout(closing);
+        if (idleResult && !background.size) closing = setTimeout(() => finish(idleResult), 1000);
+      };
+      s.running = {
+        steer: input => {
+          if (final || cancelled || !child.stdin.writable) return false;
+          resume();
+          pending.add(input.uuid);
+          send(input);
+          return true;
+        },
+        stop: () => { cancelled = true; child.kill(); },
+      };
       const done = new Promise<void>(resolve => {
         child.once("error", e => { failure = e.message; });
         child.once("close", () => resolve());
@@ -140,8 +173,11 @@ export class ClaudeCli {
       child.stderr.on("data", b => { failure = (failure + String(b)).slice(-500); });
       const update = (update: unknown) => hub.notify("session/update", { sessionId: id, update });
       const text = (text: string) => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+      const watch = !s.coordinator ? watchChecklist(Date.now()) : null;
+      const ownCalls = new Set<string>();
+      if (watch) send({type:"control_request",request_id:"youhaness-init-"+message.uuid,request:{subtype:"initialize",hooks:{PostToolUse:[{matcher:"*",hookCallbackIds:["youhaness_checklist"]}]}}});
       send(message);
-      for (const queued of s.queued ?? []) { active.pending++; send(queued); }
+      for (const queued of s.queued ?? []) s.running.steer(queued);
       delete s.queued;
       try {
         for await (const line of createInterface({ input: child.stdout })) {
@@ -155,6 +191,14 @@ export class ClaudeCli {
             const reply = (allow: boolean) => send({ type: "control_response", response: { subtype: "success",
               request_id: msg.request_id, response: allow ? { behavior: "allow", updatedInput: req.input }
                 : { behavior: "deny", message: "Permission denied." } } });
+            if (req?.subtype === "hook_callback") {
+              // Always answer, or Claude waits for the hook. Subagent tools get nothing.
+              const nudge = watch && req.callback_id === "youhaness_checklist" && ownCalls.delete(req.tool_use_id)
+                ? checklistNudge(watch, String(req.input?.tool_name ?? ""), Date.now()) : null;
+              send({ type: "control_response", response: { subtype: "success", request_id: msg.request_id,
+                response: nudge ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: nudge } } : {} } });
+              continue;
+            }
             if (req?.subtype !== "can_use_tool") { reply(false); continue; }
             const toolCall = tool(req.tool_use_id ?? msg.request_id, req.tool_name, req.input);
             void hub.request<any>("session/request_permission", { sessionId: id, toolCall, options: [
@@ -162,27 +206,72 @@ export class ClaudeCli {
             ] }, { timeoutMs: 0 }).then(v => reply(v?.outcome?.optionId === "yes"), () => reply(false));
           } else if (msg.type === "system" && msg.subtype === "init") {
             if (msg.session_id !== id) throw new Error("Claude session mismatch");
+            resume();
+            notified = false;
             s.resume = true;
+          } else if (msg.type === "system" && msg.session_id === id) {
+            // A background command can trigger another Claude run (including
+            // permission requests) after the original command's result.
+            if (msg.subtype === "background_tasks_changed" && Array.isArray(msg.tasks)) {
+              background.clear();
+              for (const task of msg.tasks) if (task?.task_id) background.add(task.task_id);
+            } else if (msg.subtype === "task_started" && msg.is_backgrounded && msg.task_id) {
+              background.add(msg.task_id);
+            } else if (msg.subtype === "task_notification" && msg.task_id) {
+              background.delete(msg.task_id);
+              notified = true;
+            }
+            if (msg.subtype === "status" && msg.status === "requesting") resume();
+            else finishWhenIdle();
           } else if (msg.type === "stream_event" && !msg.parent_tool_use_id && msg.event?.delta?.type === "text_delta") {
-            streamed = true;
+            streamed += msg.event.delta.text;
             text(msg.event.delta.text);
           } else if (msg.type === "assistant" && !msg.parent_tool_use_id) {
             for (const b of msg.message.content) {
-              if (b.type === "text" && !streamed) text(b.text);
+              if (b.type === "text") {
+                const rest = streamed && b.text.startsWith(streamed) ? b.text.slice(streamed.length) : b.text;
+                if(rest) text(rest);
+              }
+              if (b.type === "tool_use" && watch) {ownCalls.add(b.id);noteTool(watch,b.name,Date.now())}
               if (b.type === "tool_use") update({ sessionUpdate: "tool_call", ...tool(b.id, b.name, b.input), status: "in_progress" });
             }
-            streamed = false;
+            streamed = "";
           } else if (msg.type === "user" && Array.isArray(msg.message?.content)) {
             for (const b of msg.message.content) if (b.type === "tool_result") update({
               sessionUpdate: "tool_call_update", toolCallId: b.tool_use_id, status: b.is_error ? "failed" : "completed",
             });
+          } else if (msg.type === "command_lifecycle" && msg.session_id === id && pending.has(msg.command_uuid)) {
+            if (msg.state === "queued") queued.add(msg.command_uuid);
+            if (msg.state === "started") {
+              queued.delete(msg.command_uuid);
+              started.add(msg.command_uuid);
+            }
           } else if (msg.type === "result") {
-            if (--active.pending > 0 && !msg.is_error) continue;
-            final = msg;
-            child.stdin.end();
+            // Claude can absorb several inputs into one run. Its result covers all
+            // started commands, while queued steers still need stdin for approvals.
+            if (started.size) {
+              for (const uuid of started) pending.delete(uuid);
+              started.clear();
+            } else {
+              // Without lifecycle evidence, settle only one input as before.
+              const first = pending.values().next().value;
+              if (first && !queued.has(first)) pending.delete(first);
+            }
+            resume();
+            if (!msg.is_error && msg.subtype === "success") {
+              if (pending.size) continue;
+              if (background.size || notified) {
+                idleResult = msg;
+                finishWhenIdle();
+                continue;
+              }
+            }
+            finish(msg);
           }
         }
       } finally {
+        clearTimeout(closing);
+        if (!final && !pending.size&&!background.size) final=idleResult;
         if (!final) child.kill();
         await done;
         delete s.running;

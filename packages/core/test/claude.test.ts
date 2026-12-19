@@ -47,6 +47,18 @@ test("Claude uses isolated roles, forwards decisions, resumes, stops and reports
   assert.equal(runner.claudeUsage?.primary?.usedPercent, 31);
   assert.equal(runner.claudeUsage?.secondary?.usedPercent, 52);
   assert.ok(!runner.account.usage);
+  await orch.sendUserMessage(worker.id,"absorb first");
+  await wait(()=>messages(worker.id).some(x=>x.includes("first started")));
+  await orch.sendUserMessage(worker.id,"absorb second",undefined,undefined,true);
+  await wait(()=>!worker.activeTurnId && messages(worker.id).some(x=>x.includes("combined")));
+  orch.setThreadState(worker.id,"done");
+  const first=worker.completion!.at;
+  orch.seeCompletion(worker.id,first,true);
+  assert.ok(worker.completion?.seen);
+  orch.setThreadState(worker.id,"working");
+  orch.setThreadState(worker.id,"done");
+  orch.seeCompletion(worker.id,first,true);
+  assert.ok(worker.completion!.at>first&&!worker.completion?.seen);
   await orch.sendUserMessage(worker.id, "hold");
   await wait(() => messages(worker.id).includes("waiting"));
   await orch.interrupt(worker.id);

@@ -88,7 +88,7 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
       break;
     case "turn/started":
       ctx.activityOf(thread, params.turn.id);
-      if (thread.kind === "worker") ctx.turnOutputs.set(thread.id, { since: Date.now(), files: new Set() });
+      if (thread.kind === "worker") ctx.turnOutputs.set(thread.id, ctx.turnOutputs.get(thread.id) ?? { since: Date.now(), files: new Set() });
       if (!thread.activeTurnId) thread.stateSince = Date.now();
       thread.activeTurnId = params.turn.id;
       ctx.setState(thread, "working");
@@ -112,7 +112,7 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
         thread.archived = true;
         ctx.touchThread(thread);
       }
-      if (thread.kind === "worker") {
+      if (thread.kind === "worker" && currentTurn) {
         void ctx.track(ctx.attachTurnOutputs(thread), thread.id).catch(() => {});
       }
       if (turn.status === "failed") {
@@ -313,6 +313,7 @@ function applyNativePlanChecklist(ctx: Pick<Context, "touchThread">, thread: Thr
     return;
   }
   if (thread.checklist === checklist && thread.checklistSource === "plan") return;
+  if(thread.checklist !== checklist) thread.checklistUpdatedAt = Date.now();
   thread.checklist = checklist;
   thread.checklistSource = "plan";
   ctx.touchThread(thread);

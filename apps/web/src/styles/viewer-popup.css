@@ -1,0 +1,107 @@
+/* The file viewer: one-line heads, video that fits and zooms, the conversation beside it.
+   Loaded last so it settles the viewer rules left in viewer.css, polish.css and mobile.css. */
+
+/* Heads: both 48px, so their bottom borders meet in one line. */
+.viewer .viewer-head { height: 48px; min-height: 48px; max-height: none; flex-wrap: nowrap; gap: 2px; padding: 0 8px 0 12px; overflow: visible; position: relative; }
+.viewer .viewer-side-head { height: 48px; padding: 0 8px 0 10px; gap: 2px; position: relative; }
+.viewer .viewer-head .icon-btn, .viewer .viewer-side-head .icon-btn { width: 32px; height: 32px; flex: none; }
+.file-badge { flex: none; margin-right: 6px; padding: 3px 6px; font: 700 10.5px/1 var(--mono, ui-monospace, monospace); letter-spacing: .03em; color: var(--text-2); background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.viewer .viewer-title { flex: 0 1 auto; min-width: 48px; font-weight: 600; font-size: var(--fs-md); }
+.viewer .viewer-filename { max-width: 100%; overflow: hidden; white-space: nowrap; }
+.viewer-ago { flex: none; margin-left: 6px; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.viewer-head-gap { flex: 1; min-width: 8px; }
+.viewer .viewer-steps { flex: none; gap: 0; width: auto; }
+.viewer-count { margin-right: 2px; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.viewer .viewer-head .btn.ghost.sm { flex: none; }
+
+/* The ▾ beside the name: every file of the conversation. */
+.file-pick { flex: none; }
+.viewer .viewer-head .pick-toggle { width: 26px; height: 28px; margin-left: -2px; }
+.file-picker { position: absolute; top: 46px; left: 12px; z-index: var(--z-menu); width: min(400px, calc(100% - 24px)); max-height: min(520px, 70dvh); display: flex; flex-direction: column; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); }
+.pick-search { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); color: var(--muted); }
+.pick-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: var(--fs-md); color: var(--text); }
+.pick-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px 4px; }
+.pick-chips button { padding: 2px 9px; border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--surface); color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; }
+.pick-chips button.on { background: var(--text); border-color: var(--text); color: var(--bg); }
+.pick-list { flex: 1; min-height: 0; overflow: auto; padding: 4px 5px 6px; overscroll-behavior: contain; }
+.pick-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); text-align: left; }
+.pick-row:hover, .pick-row.cursor { background: var(--hover); }
+.pick-row.current { background: var(--accent-soft); }
+.pick-thumb { flex: none; display: grid; place-items: center; width: 34px; height: 34px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--code-bg); color: var(--text-2); }
+.pick-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.pick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pick-text b { overflow: hidden; font-size: var(--fs-md); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.pick-text small { overflow: hidden; color: var(--muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.pick-text mark { background: color-mix(in srgb, #facc15 45%, transparent); color: inherit; border-radius: 2px; }
+.pick-check { flex: none; color: var(--accent); }
+.pick-empty { padding: 24px 12px; color: var(--muted); font-size: var(--fs-md); text-align: center; }
+.pick-foot { padding: 6px 12px; border-top: 1px solid var(--border); background: var(--bg); color: var(--muted); font-size: var(--fs-xs); }
+
+/* Menus: the file's ··· and the conversation's quick menu. */
+.file-menu, .quick-menu { min-width: 210px; }
+.file-menu .menu-item, .quick-menu .menu-item { align-items: center; gap: 10px; }
+.file-menu .menu-item svg, .quick-menu .menu-item svg { flex: none; color: var(--text-2); }
+.file-menu .file-info { max-width: 280px; white-space: normal; }
+@media (min-width: 900px) { .file-menu .file-menu-download { display: none; } }
+
+/* Video: the picture fits the space left by the bar, and zooms inside it. */
+.viewer-body.video:has(.video-player) { display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #111; }
+.viewer-body.video > .viewer-note { padding: 6px 12px; color: #cfd4d1; }
+.video-player { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #111; }
+.video-player.full { background: #000; }
+.video-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: pointer; touch-action: none; user-select: none; }
+.video-stage.zoomed { cursor: grab; }
+.video-stage.zoomed:active { cursor: grabbing; }
+.video-stage video { position: absolute; left: 0; top: 0; max-width: none; max-height: none; transform-origin: 0 0; pointer-events: none; }
+.vp-bar { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; height: 48px; padding: 0 10px; border-top: 1px solid #000; background: #171918; color: #e9ecea; }
+.vp-bar .icon-btn { flex: none; width: 32px; height: 32px; color: #e9ecea; }
+.vp-bar .icon-btn:hover { background: rgb(255 255 255 / 10%); color: #fff; }
+.vp-time { flex: none; color: #bcc2be; font: 12px var(--mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vp-seek { flex: 1; min-width: 60px; }
+.vp-volume { flex: none; width: 72px; }
+.vp-bar input[type=range] { -webkit-appearance: none; appearance: none; height: 18px; margin: 0; background: transparent; cursor: pointer; }
+.vp-bar input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: var(--radius-full); background: linear-gradient(90deg, #2fbf9b var(--vp-fill, 0%), #3a3f3c var(--vp-fill, 0%)); }
+.vp-bar input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 40%); }
+.vp-bar input[type=range]::-moz-range-track { height: 4px; border-radius: var(--radius-full); background: #3a3f3c; }
+.vp-bar input[type=range]::-moz-range-progress { height: 4px; border-radius: var(--radius-full); background: #2fbf9b; }
+.vp-bar input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #fff; }
+.vp-bar input[type=range]:focus-visible { outline: 2px solid #2fbf9b; outline-offset: 2px; }
+.vp-sep { flex: none; width: 1px; height: 18px; margin: 0 4px; background: #3a3f3c; }
+.vp-rate, .vp-fits button, .vp-fit-menu { flex: none; padding: 5px 8px; border: 0; border-radius: var(--radius-sm); background: none; color: #bcc2be; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.vp-rate { font-family: var(--mono, ui-monospace, monospace); }
+.vp-rate:hover, .vp-fits button:hover, .vp-fit-menu:hover { background: rgb(255 255 255 / 10%); color: #fff; }
+.vp-fits { flex: none; display: flex; gap: 1px; }
+.vp-fits button.on { background: rgb(47 191 155 / 18%); color: #5fd6b6; }
+.vp-fits button:disabled, .vp-fit-menu:disabled { opacity: .4; }
+.vp-fit-menu { display: inline-flex; align-items: center; gap: 3px; }
+.vp-pct { flex: none; min-width: 40px; color: #e9ecea; font: 600 12px var(--mono, ui-monospace, monospace); text-align: center; }
+
+/* The conversation beside the file. */
+.viewer-side { position: relative; }
+.viewer-thread-title { display: inline-flex; align-items: center; gap: 7px; min-width: 0; color: var(--text); font-weight: 600; }
+.done-badge { flex: none; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--code-bg); color: var(--muted); font-size: var(--fs-xs); font-weight: 700; }
+.viewer-rename { flex: 1; min-width: 0; height: 32px; }
+.viewer-back { flex: none; }
+.viewer-undo { position: absolute; left: 0; right: 0; bottom: 132px; z-index: var(--z-float); }
+/* The file being talked about: one quiet line, the composer itself is the thread's own. */
+.viewer .file-target { display: flex; align-items: center; gap: 6px; max-height: none; margin: 4px 16px 2px; padding: 0 4px; overflow: hidden; border-radius: 0; background: none; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.5; }
+.viewer .file-target svg { flex: none; color: var(--muted); }
+.viewer .file-target b { color: var(--text); font-weight: 600; }
+
+@media (max-width: 899px), (pointer: coarse) and (max-height: 550px) and (max-width: 1024px) {
+  .viewer .viewer-head { height: auto; min-height: 52px; padding: env(safe-area-inset-top) max(6px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left)); }
+  .viewer .viewer-head .viewer-title { order: 0; flex-basis: auto; }
+  .viewer .viewer-head .viewer-close { order: 0; }
+  .viewer .viewer-ago, .viewer .viewer-steps, .viewer .viewer-download { display: none; }
+  .viewer .viewer-head .icon-btn, .viewer .viewer-side-head .icon-btn { width: 40px; height: 40px; }
+  .viewer .viewer-head .pick-toggle { width: 34px; height: 40px; }
+  .file-picker { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 75dvh; padding-bottom: env(safe-area-inset-bottom); border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .pick-row { min-height: 48px; }
+  .pick-chips button { min-height: 32px; }
+  .vp-bar { height: 56px; padding: 0 6px; }
+  .vp-bar .icon-btn { width: 44px; height: 44px; }
+  .vp-fit-menu { min-height: 44px; }
+  .viewer .viewer-side-head { height: auto; min-height: 52px; }
+  .viewer .file-target { margin-inline: 9px; }
+  .viewer-undo { bottom: 140px; }
+}

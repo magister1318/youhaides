@@ -17,6 +17,7 @@ type Context = Pick<OrchestratorContext,
   | "runnerOfThread"
   | "store"
   | "threadRoot"
+  | "touchThread"
   | "turnOutputs"
   | "updateMessage"
 >;
@@ -100,11 +101,14 @@ export async function outputsOf(ctx: Context, thread: Thread, text: string, atta
 export async function attachTurnOutputs(ctx: Context, thread: Thread): Promise<void> {
   const turn = ctx.turnOutputs.get(thread.id);
   ctx.turnOutputs.delete(thread.id);
-  const since = turn?.since ?? 0;
+  const saved = thread.pendingFiles;
+  if (!turn && !saved) return;
+  const since = turn?.since ?? saved!.since;
   const reply = ctx.store.page(thread.id, 1, undefined, "agent").messages.filter((m) => m.ts >= since).at(-1);
-  if (!reply || reply.outputs?.length) return;
-  const { outputs } = await ctx.outputsOf(thread, reply.text, [...(turn?.files ?? [])]);
-  if (outputs.length) ctx.updateMessage(reply, { outputs });
+  if (!reply) return;
+  const { outputs } = await ctx.outputsOf(thread, reply.text, [...new Set([...(turn?.files ?? []), ...(saved?.since === since ? saved.paths : [])])]);
+  if (outputs.length) ctx.updateMessage(reply, { outputs: [...new Map([...(reply.outputs??[]),...outputs].map(o=>[o.path,o])).values()] });
+  if (saved && thread.pendingFiles === saved && saved.since === since) { delete thread.pendingFiles; ctx.touchThread(thread); }
 }
 
 /** Creates the project's shared folder on the local PC before the turn. */

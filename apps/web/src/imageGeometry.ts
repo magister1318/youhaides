@@ -9,9 +9,11 @@ export interface ImageGeometry {
   view: Size;
   mode: FitMode | null;
   position: ImagePosition;
+  /** The most whole-picture fitting may enlarge: images fill the view (16), video never upscales (1). */
+  maxFit?: number;
 }
-export function createImageGeometry(source: string, mode: FitMode | null = null): ImageGeometry {
-  return { source, image: null, view: { width: 0, height: 0 }, mode, position: { scale: 1, x: 0, y: 0 } };
+export function createImageGeometry(source: string, mode: FitMode | null = null, maxFit?: number): ImageGeometry {
+  return { source, image: null, view: { width: 0, height: 0 }, mode, position: { scale: 1, x: 0, y: 0 }, ...(maxFit !== undefined ? { maxFit } : {}) };
 }
 type GeometryAction =
   | { type: "source"; source: string }
@@ -22,7 +24,7 @@ type GeometryAction =
 
 /** Image changes discard the old natural size, fit and pan before accepting the new load. */
 export function imageGeometry(state: ImageGeometry, action: GeometryAction): ImageGeometry {
-  if (action.type === "source") return action.source === state.source ? state : { ...createImageGeometry(action.source, "contain"), view: state.view };
+  if (action.type === "source") return action.source === state.source ? state : { ...createImageGeometry(action.source, "contain", state.maxFit), view: state.view };
   if (action.type === "position") return state.image ? { ...state, mode: null, position: action.update(state.position) } : state;
   if (action.type === "load" && action.source !== state.source) return state;
   const next = action.type === "load" ? { ...state, image: action.image }
@@ -30,11 +32,11 @@ export function imageGeometry(state: ImageGeometry, action: GeometryAction): Ima
     : { ...state, mode: action.mode };
   if (!next.image || !next.view.width || !next.view.height) return next;
   const mode = next.mode ?? initialFit(next.image, next.view);
-  return { ...next, mode, position: fitPosition(mode, next.image, next.view) };
+  return { ...next, mode, position: fitPosition(mode, next.image, next.view, next.maxFit) };
 }
 
-export function containScale(image: Size, view: Size): number {
-  return Math.min(16, view.width / image.width, view.height / image.height);
+export function containScale(image: Size, view: Size, maxFit = 16): number {
+  return Math.min(maxFit, view.width / image.width, view.height / image.height);
 }
 
 export function initialFit(image: Size, view: Size): FitMode {
@@ -49,8 +51,8 @@ export function clampPan(position: ImagePosition, image: Size, view: Size): Imag
   return { scale: position.scale, x: axis(position.x, image.width * position.scale, view.width), y: axis(position.y, image.height * position.scale, view.height) };
 }
 
-export function fitPosition(mode: FitMode, image: Size, view: Size): ImagePosition {
-  const scale = Math.min(16, mode === "original" ? 1 : mode === "width" ? view.width / image.width : mode === "height" ? view.height / image.height : containScale(image, view));
+export function fitPosition(mode: FitMode, image: Size, view: Size, maxFit = 16): ImagePosition {
+  const scale = Math.min(16, mode === "original" ? 1 : mode === "width" ? view.width / image.width : mode === "height" ? view.height / image.height : containScale(image, view, maxFit));
   return clampPan({ scale, x: mode === "height" ? 0 : (view.width - image.width * scale) / 2, y: mode === "width" ? 0 : (view.height - image.height * scale) / 2 }, image, view);
 }
 

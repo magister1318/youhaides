@@ -188,6 +188,8 @@ export function updateMessage(ctx: Context, m: Message, patch: Partial<Message>)
 
 export function setState(ctx: Context, thread: Thread, state: ThreadState): void {
   if (thread.state !== state) thread.stateSince = Date.now();
+  if (thread.kind === "worker" && state === "done" && thread.state !== state)
+    thread.completion = { at: Math.max(Date.now(), (thread.completion?.at ?? 0) + 1) };
   thread.state = state;
   ctx.touchThread(thread);
 }
