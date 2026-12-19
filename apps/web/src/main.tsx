@@ -1,3 +1,4 @@
+document.addEventListener("visibilitychange",()=>document.documentElement.classList.toggle("hidden",document.hidden));
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";

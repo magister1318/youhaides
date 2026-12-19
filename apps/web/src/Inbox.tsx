@@ -32,6 +32,9 @@ export function Inbox({ state, send, project, onSelect, openRequest = 0 }: { sta
   const items = waitingIn(state, project.id);
   const narrow = useNarrow();
   const [expanded, setExpanded] = useState<boolean | null>(null);
+  const [choice,choose]=useState("");
+  const ids=items.map(w=>"approval" in w?w.approval.id:w.decision.id);
+  const selected=ids.includes(choice)?choice:ids[0];
   const open = expanded ?? !narrow;
   useEffect(() => { if (openRequest) setExpanded(true); }, [openRequest]);
   if (!items.length) return null;
@@ -44,12 +47,13 @@ export function Inbox({ state, send, project, onSelect, openRequest = 0 }: { sta
       </button>
       {open && (
         <div className="inbox-list">
-          {items.map((w) => (
+          {items.map((w,i) => (
             <div key={"approval" in w ? w.approval.id : w.decision.id} className="inbox-item">
               <button className="link inbox-thread" onClick={() => onSelect(w.thread.id)}>
                 <StateDot state={w.thread.state} /> {w.thread.title}
               </button>
-              {"approval" in w ? <ApprovalCard a={w.approval} send={send} /> : <DecisionCard d={w.decision} send={send} />}
+              {items.length>1&&<button className="icon-btn" aria-label={w.thread.title} aria-expanded={selected===ids[i]} onClick={()=>choose(ids[i]!)}><ChevronRight size={16}/></button>}
+              <div hidden={selected!==ids[i]}>{"approval" in w ? <ApprovalCard a={w.approval} send={send} /> : <DecisionCard d={w.decision} send={send} />}</div>
             </div>
           ))}
         </div>

@@ -297,6 +297,9 @@ export class Orchestrator extends EventEmitter {
     
     // The local app runs Codex itself, so its turns end with it. Say so and offer to pick the work
     // up again. A surviving Codex process can reconcile its turns on reconnect.
+    if (!opts.preserveRunningTurns) for(const t of this.store.threads){
+      if(t.pendingFiles) void this.attachTurnOutputs(t).catch(()=>{ /* Keep the recorded files for recovery. */ });
+    }
     if (!opts.preserveRunningTurns) this.markInterrupted(() => true, translate("orchestrator.the_app_restarted_and_interrupted_the_work"));
     for (const t of this.store.threads) if (t.activeTurnId) {
       const open = this.store.messagesOf(t.id).filter((m) => ["command", "tool"].includes(m.activity?.kind ?? "") && ["running", "inProgress"].includes(m.activity?.status ?? "")).map((m) => m.id.replace(/^msg_/, ""));
@@ -490,6 +493,12 @@ export class Orchestrator extends EventEmitter {
   private respondApproval(a: PendingApproval, decision: ApprovalDecision, content?: Record<string, unknown>): void { return approvals.respondApproval(this.context, a, decision, content); }
   answerDecision(decisionId: string, text: string): Promise<void> { return approvals.answerDecision(this.context, decisionId, text); }
   chooseDecision(decisionId: string, choice: number): Promise<void> { return approvals.chooseDecision(this.context, decisionId, choice); }
+  seeCompletion(id:string, at:number, seen:boolean) {
+    const t = this.store.thread(id);
+    if (!t || t.kind !== "worker" || t.archived || t.state !== "done" || t.activeTurnId || !t.completion || t.completion.at !== at || !!t.completion.seen === seen) return;
+    t.completion.seen = seen;
+    this.touchThread(t);
+  }
   setThreadState(threadId: string, state: ThreadState): void { return approvals.setThreadState(this.context, threadId, state); }
   memoryOf(projectId: string): Memory { return integrations.memoryOf(this.context, projectId); }
   private activityOf(thread: Thread, turnId: string) { return recovery.activityOf(this.context, thread, turnId); }

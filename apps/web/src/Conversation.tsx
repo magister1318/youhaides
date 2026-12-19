@@ -1,3 +1,7 @@
+import {tr} from "./labels.ts";
+import {unseenCompletion} from "./workspaceLogic.ts";
+import {ActivityLine} from "./Activity.tsx";
+import { messageImageUrl } from "./gallery.ts";
 import { formatDate, t as translate } from "./i18n/index.ts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -25,7 +29,13 @@ type Item =
 /** Messages, decision cards and grouped tool activity of one thread, in time order. */
 function buildItems(messages: Message[], decisions: Decision[], quiet: boolean): Item[] {
   const items: Item[] = [];
-  for (const m of messages) {
+  const notices=new Map<string,{count:number;item:Message}>();
+  for (let m of messages) {
+    if(m.author==="system" && /blocked|차단|ブロック/i.test(m.text) && !m.activity){
+      const key=m.text, prev=notices.get(key);
+      if(prev){prev.item.text=key+" ×"+(++prev.count)+" · "+new Date(m.ts).toLocaleTimeString();continue}
+      m={...m};notices.set(key,{count:1,item:m});
+    }else notices.clear();
     const last = items.at(-1);
     if (m.activity) {
       // The project chat shows what the coordinator said and started, not how it looked things up.
@@ -69,9 +79,19 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
     overscan: 6,
     getItemKey: (i) => itemKey(items[i]!),
   });
+  // Browser scroll position is authoritative while reading. History insertion is compensated below.
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange=()=>false;
   const total = virtualizer.getTotalSize();
 
   // Follow new output only while the person is at the bottom; scrolling up stops it.
+  const [far,setFar]=useState(false);
+  const [requested,request]=useState<number>();
+  const initialReceipt=useRef(thread.completion?.at);
+  useLayoutEffect(()=>{
+    const explicit=(e:Event)=>{const {id,at}=(e as CustomEvent).detail;if(id===thread.id)request(at)};
+    window.addEventListener("youhaness:result",explicit);
+    return ()=>window.removeEventListener("youhaness:result",explicit)
+  },[thread.id]);
   const [stuck, setStuck] = useState(true);
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -80,13 +100,26 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
   useEffect(() => setStuck(true), [thread.id]);
 
   // Scrolling near the top loads the previous page and keeps the view where it was.
+  useEffect(()=>{
+    const at=thread.completion?.at, el=scroller.current;
+    if(!el||!state.connected||!unseenCompletion(thread)||!at||last?.partial||!last||!stuck||(at===initialReceipt.current&&requested!==at))return;
+    const check=()=>{
+      if(document.hidden||!document.hasFocus()||document.querySelector('[role=dialog],[role=menu],[role=alertdialog]')||el.scrollHeight-el.clientHeight-el.scrollTop>=60)return;
+      const row=el.querySelector('.virtual-row[data-index="'+(items.length-1)+'"]')?.getBoundingClientRect(),box=el.getBoundingClientRect();
+      if(row?.height&&row.top<box.bottom&&row.bottom>box.top){
+        clearInterval(timer);initialReceipt.current=at;request(undefined);
+        send({type:"seeCompletions",items:[{threadId:thread.id,at}],seen:true});
+      }
+    };
+    const timer=setInterval(check,350);return ()=>clearInterval(timer)
+  },[state.connected,thread.completion?.at,thread.completion?.seen,thread.activeTurnId,thread.state,last?.partial,last?.id,items.length,requested,stuck]);
   const anchor = useRef<{ height: number; top: number } | null>(null);
   const loading = useRef(false);
   const firstKey = items[0] ? itemKey(items[0]) : null;
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && anchor.current) {
-      el.scrollTop = el.scrollHeight - anchor.current.height + anchor.current.top;
+      if(Math.abs(el.scrollTop-anchor.current.top)<2)el.scrollTop = el.scrollHeight - anchor.current.height + anchor.current.top;
       anchor.current = null;
     }
     loading.current = false;
@@ -109,12 +142,13 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
   }, [thread.id, hasOlder, messages.length]);
 
   return (
-    <div className="scroll-area">
+    <> <div className="scroll-area">
       <div
         className="messages"
         ref={scroller}
         onScroll={(e) => {
           const el = e.currentTarget;
+          setFar(el.scrollHeight-el.scrollTop>=2*el.clientHeight);
           setStuck(el.scrollHeight - el.scrollTop - el.clientHeight < 60);
           maybeLoadOlder(el);
         }}
@@ -164,19 +198,15 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
         <div className="messages-inner tail">
           {outgoing.map((o) => <OutgoingRow key={o.clientId} o={o} connected={state.connected} send={send} />)}
           {approvals.map((a) => <ApprovalCard key={a.id} a={a} send={send} />)}
-          {busy && !last?.partial && (
-            <div className="thinking">
-              <span className="spinner" /> {isCoord ? translate("conversation.thinking") : translate("conversation.working")}
-            </div>
-          )}
+
         </div>
       </div>
-      {!stuck && (
+      {!stuck && far && (
         <button className="to-bottom" onClick={() => setStuck(true)} aria-label={translate("conversation.jump_to_latest_message")}>
           <ArrowDown size={16} />
         </button>
       )}
-    </div>
+    </div>{busy&&!approvals.length&&thread.state!=="blocked"&&<ActivityLine thread={thread} last={last}/>}</>
   );
 }
 
@@ -209,9 +239,9 @@ function MessageRow({ m, thread, threadsById, onSelect, openId, send }: {
     : undefined;
   if (m.author === "user") {
     return (
-      <div className="msg user">
+      <div tabIndex={0} className="msg user">
         {m.attachments?.length ? <Attachments list={m.attachments} threadId={m.threadId} messageId={m.id} /> : null}
-        <div className={`bubble ${m.cancelled ? "cancelled-input" : ""}`}><Markdown text={m.text} openLink={openLink} />{m.cancelled && <span className="muted small">{translate("conversation.canceled_instruction")}</span>}</div>
+        <div className={`bubble ${m.cancelled ? "cancelled-input" : ""}`}><Markdown text={m.text} resolveImage={s=>messageImageUrl(m,s)??s} openLink={openLink} />{m.cancelled && <span className="muted small">{translate("conversation.canceled_instruction")}</span>}</div>
         <MsgActions m={m} onEdit={() => editAgain(thread.id, m.text)} onFork={fork && (() => fork(true))} forkLabel={translate("conversation.fork_here_to_edit_and_resend_in")} />
       </div>
     );
@@ -236,15 +266,15 @@ function MessageRow({ m, thread, threadsById, onSelect, openId, send }: {
           )}
           <span className="muted">{m.author === "thread" ? translate("conversation.forwarded") : translate("conversation.instruction")}</span>
         </div>
-        <Markdown text={m.text} openLink={openLink} />
+        <Markdown text={m.text} resolveImage={s=>messageImageUrl(m,s)??s} openLink={openLink} />
         {m.outputs?.length ? <OutputCards outputs={m.outputs} galleryThreadId={m.threadId} messageId={m.id} /> : null}
       </div>
     );
   }
   return (
-    <div className="msg agent">
-      <Markdown text={m.text} openLink={openLink} />
-      {m.partial && <span className="caret" />}
+    <div tabIndex={0} className="msg agent">
+      <Markdown text={m.text} resolveImage={s=>messageImageUrl(m,s)??s} openLink={openLink} />
+      {m.partial && <span aria-hidden="true">▏</span>}
       {m.outputs?.length ? <OutputCards outputs={m.outputs} galleryThreadId={m.threadId} messageId={m.id} /> : null}
       {!m.partial && <MsgActions m={m} onFork={fork && (() => fork(false))} forkLabel={translate("conversation.fork_here_to_try_a_different_approach")} />}
     </div>
@@ -351,6 +381,7 @@ function ThreadCard({ t, active, onSelect }: { t: Thread; active: boolean; onSel
 /** A thread's report in the project chat: one quiet line; the coordinator's reply below it carries the gist. */
 function ReportRow({ m, from, onSelect, openLink }: { m: Message; from: Thread | null; onSelect: (id: string) => void; openLink: (href: string) => boolean }) {
   const [open, setOpen] = useState(false);
+  if(!m.text?.trim()||m.text==="undefined")m={...m,text:tr("내용 없는 보고","Empty report","空の報告")};
   return (
     <div className={`report ${open ? "open" : ""}`}>
       <div className="report-head">
@@ -367,7 +398,7 @@ function ReportRow({ m, from, onSelect, openLink }: { m: Message; from: Thread |
       {m.outputs?.length ? <OutputCards outputs={m.outputs} galleryThreadId={m.threadId} messageId={m.id} /> : null}
       {open && (
         <div className="report-body">
-          <Markdown text={m.text} openLink={openLink} />
+          <Markdown text={m.text} resolveImage={s=>messageImageUrl(m,s)??s} openLink={openLink} />
         </div>
       )}
     </div>
@@ -396,7 +427,7 @@ function ToolGroup({ ms, running }: { ms: Message[]; running: boolean }) {
   return (
     <div className={`tools ${open ? "open" : ""}`}>
       <button className="tools-head" onClick={() => setOpen(!open)}>
-        {running ? <span className="spinner" /> : <ChevronRight size={14} className="chev" />}
+        {running ? <span className="dot working" /> : <ChevronRight size={14} className="chev" />}
         <span>{summary}</span>
         {failed > 0 && <span className="tools-failed">{translate("conversation.failed")}{" "}{failed}</span>}
       </button>

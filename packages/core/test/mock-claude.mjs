@@ -12,11 +12,18 @@ const done = text => {
 out({ type: "system", subtype: "init", session_id });
 createInterface({ input:process.stdin }).on("line", line => {
   const msg = JSON.parse(line);
+  if (msg.type === "control_request") return;
   if (msg.type === "control_response") return done(msg.response.response.behavior);
   const text = msg.message.content[0].text;
   out({ type: "rate_limit_event", rate_limit_info: { unifiedWindows: {
     five_hour: { utilization: 0.31 }, seven_day: { utilization: 0.52 }
   } } });
+  if(text.includes("absorb")){
+    out({type:"command_lifecycle",session_id,command_uuid:msg.uuid,state:"started"});
+    if(text.includes("second"))done("combined");
+    else out({type:"stream_event",event:{delta:{type:"text_delta",text:"first started"}}});
+    return;
+  }
   if (text.includes("approve")) return out({ type: "control_request", request_id: "check",
     request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "echo example" } } });
   if (text.includes("hold")) {

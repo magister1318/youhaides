@@ -1,3 +1,8 @@
+import {STATE_LABEL} from "./ui.tsx";
+import {tr} from "./labels.ts";
+import * as Dialog from "./Dialog.tsx";
+import {SheetHandle} from "./SheetHandle.tsx";
+import {useRef} from "react";
 import { formatDate, t as translate } from "./i18n/index.ts";
 import { AlarmClock, Archive, ArchiveRestore, CheckCheck, GitBranch, GitFork, GitPullRequest, Pencil, ShieldCheck, Square, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -14,7 +19,8 @@ import { Ago, IconButton, Progress, StatePill, parseChecklist } from "./ui.tsx";
 import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
 type Send = (cmd: PageCommand) => void;
 
-export function ThreadPane({ state, send, project, runner, thread, onSelect, onClose }: {
+export function ThreadPane({ state, send, project, runner, thread, onSelect, onClose,onContext }: {
+  onContext:(kind:string)=>void;
   state: YouhanessState;
   send: Send;
   project: Project;
@@ -24,6 +30,11 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
   onClose: () => void;
 }) {
   const narrow = useNarrow();
+  const [expanded,expand]=useState(false), [info,setInfo]=useState(false),[context,setContext]=useState(false),[folded,fold]=useState(false);
+  const gesture=useRef(0),scroll=useRef(0);
+  const recent=[...state.messages].reverse().find(m=>m.threadId===thread.id&&m.activity)?.activity;
+  const work=recent?.kind==="fileChange"?tr("파일 편집","Editing","編集"):recent?.kind==="command"?tr("명령 실행","Command","コマンド"):recent?.kind==="webSearch"?tr("웹 검색","Search","検索"):tr("도구 사용","Tool use","ツール");
+  const age=<small className="age">{tr("목차 갱신","Updated","更新")} {thread.checklistUpdatedAt?<Ago ts={thread.checklistUpdatedAt}/>:tr("시각 미상","Unknown","時刻不明")}{recent&&" · "+work}</small>;
   const cl = parseChecklist(thread.checklist);
   const [showSteps, setShowSteps] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -56,8 +67,16 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
     else setTitle(thread.title);
   };
   return (
-    <aside className="pane thread-pane">
-      <header className="pane-head">
+    <aside className={"pane thread-pane"+(expanded&&!narrow?" wide-thread":"")+(folded&&narrow&&tab==="chat"?" fold-tabs":"")}
+      onTouchMoveCapture={()=>gesture.current=Date.now()} onWheelCapture={()=>gesture.current=Date.now()}
+      onScrollCapture={e=>{const el=e.target as HTMLElement;if(!narrow||!el.classList.contains("messages"))return;
+        const dy=el.scrollTop-scroll.current;scroll.current=el.scrollTop;
+        if(Date.now()-gesture.current<600 && Math.abs(dy)>12)fold(dy>0&&el.scrollTop>40)}}>
+      {(info||context)&&<Dialog.Root open onOpenChange={v=>{if(!v){setInfo(false);setContext(false)}}}><Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content className="dialog task-sheet" title={context?tr("컨텍스트","Context","コンテキスト"):thread.title} aria-describedby={undefined}>
+      <SheetHandle onClose={()=>{setInfo(false);setContext(false)}}/>
+      {context?<div className="context-actions">{["settings","memory","library"].map((k,i)=><button key={k} className="btn" onClick={()=>{setContext(false);onContext(k)}}>{[tr("프로젝트 설정","Project settings","設定"),tr("기억","Memory","メモリ"),tr("자료","Library","資料")][i]}</button>)}</div>:<div className="sheet-body">{age}<p style={{whiteSpace:"pre-wrap"}}>{thread.checklist||STATE_LABEL[thread.state]}</p></div>}
+      </Dialog.Content></Dialog.Portal></Dialog.Root>}
+      <header className="pane-head">{narrow&&<button className="link-btn" onClick={onClose}>‹ {tr("목록","List","一覧")}</button>}
         <div className="pane-title">
           {renaming ? (
             <input
@@ -72,7 +91,7 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
               }}
             />
           ) : (
-            <h2 onDoubleClick={narrow ? undefined : () => setRenaming(true)} title={narrow ? undefined : translate("threadPane.double_click_to_rename")}>{thread.title}</h2>
+            <h2 onClick={()=>narrow&&setInfo(true)} onDoubleClick={narrow ? undefined : () => setRenaming(true)} title={narrow ? undefined : translate("threadPane.double_click_to_rename")}>{thread.title}</h2>
           )}
           <div className="pane-meta">
             <StatePill state={thread.state} />
@@ -123,25 +142,26 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
           ...(!thread.activeTurnId ? [{ label: translate("threadPane.fork"), run: () => { setForkedAt({ at: Date.now(), text: "" }); send({ type: "forkThread", threadId: thread.id }); } }] : []),
           { label: translate("threadPane.delete_thread"), run: () => setDeleting(true) },
         ]} />
-        <IconButton label={translate("threadPane.close_thread")} shortcut="Esc" onClick={onClose}><X size={16} /></IconButton>
+        {!narrow&&<><button className="icon-btn" aria-label={tr("확대·복원","Expand or restore","拡大・復元")} onClick={()=>expand(!expanded)}>⤢</button><IconButton label={translate("threadPane.close_thread")} shortcut="Esc" onClick={onClose}><X size={16} /></IconButton></>}
         <ConfirmDialog open={deleting} onOpenChange={setDeleting} title={translate("threadPane.delete_the_thread", { title: thread.title })} confirm={translate("threadPane.delete_thread_2")} onConfirm={() => (send({ type: "deleteThread", threadId: thread.id }), onClose())}>
           <p>{translate("threadPane.this_threads_conversation_and_output_listing_will")}{thread.activeTurnId ? translate("threadPane.current_work_will_also_stop") : ""}</p>
           <p className="muted small">{translate("threadPane.use_archive_to_hide_it_from_the")}</p>
         </ConfirmDialog>
       </header>
-      <div className="tabs">
+      <div className="tabs work-tabs" data-thread-tabs="">
         <button className={tab === "chat" ? "on" : ""} onClick={() => setTab("chat")}>{translate("conversation.chat")}</button>
+        <button onClick={()=>setContext(true)}>{tr("컨텍스트","Context","コンテキスト")}</button>
         <button className={tab === "review" ? "on" : ""} onClick={() => setTab("review")}>{thread.worktree ? translate("threadPane.changes") : translate("library.outputs")}</button>
       </div>
       {tab === "review" && <ReviewPanel thread={thread} review={state.reviews[thread.id]} send={send} />}
       {tab === "chat" && cl.steps.length > 0 && (
         <div className="steps">
-          <button className="steps-head" onClick={() => setShowSteps(!showSteps)}>
-            <span>{cl.header ?? translate("threadPane.progress")}</span>
+          <button className="steps-head" onClick={() => narrow?setInfo(true):setShowSteps(!showSteps)}>
+            <span>{(narrow && cl.current) || cl.header || translate("threadPane.progress")}</span>
             <span className="muted small">{cl.done}/{cl.steps.length}</span>
             <Progress done={cl.done} total={cl.steps.length} />
           </button>
-          {showSteps && (
+          {age}{!narrow&&showSteps && (
             <ul className="steps-list">
               {cl.steps.map((s, i) => (
                 <li key={i} className={s.mark === "✓" ? "done" : s.mark === "✱" ? "doing" : ""}>

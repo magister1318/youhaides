@@ -317,13 +317,13 @@ try {
   const command = async (page, text, output) => {
     const box = page.locator(".thread-pane .composer textarea");
     await box.fill(text);
-    await box.press("Enter");
+    await page.locator(".thread-pane .composer .send").click();
     await page.locator(".thread-pane").getByText(output, { exact: true }).waitFor({ timeout: 60_000 });
   };
   const approve = async (page, label) => {
     const box = page.locator(".thread-pane .composer textarea");
     await box.fill(`/cmd echo ${label}\n/say ${label}-approved`);
-    await box.press("Enter");
+    await page.locator(".thread-pane .composer .send").click();
     await page.locator(".thread-pane").getByRole("button", { name: "허용", exact: true }).click({ timeout: 45_000 });
     await page.locator(".thread-pane").getByText(`${label}-approved`, { exact: true }).waitFor({ timeout: 50_000 });
   };
@@ -334,7 +334,7 @@ try {
   assert.ok(turn);
   const composer = phone.locator(".thread-pane .composer textarea");
   await composer.fill("/say direct-queued");
-  await composer.press("Enter");
+  await phone.locator(".thread-pane .composer .send").click();
   await phone.locator(".thread-pane .queued-summary").waitFor();
   await composer.fill("/say direct-steered\n/hold");
   await phone.getByRole("button", { name: "지금 보내기", exact: true }).click();
@@ -348,7 +348,7 @@ try {
 
   await approve(phone, "direct-phone");
   await composer.fill('/tool request_decision {"question":"어느 경로로 갈까요?","options":["경로 A","경로 B"],"recommended":0}');
-  await composer.press("Enter");
+  await phone.locator(".thread-pane .composer .send").click();
   await phone.locator(".thread-pane").getByRole("button", { name: "경로 B", exact: true }).click();
   await until("phone decision", () => events.some((e) => e.type === "decision" && e.decision.question === "어느 경로로 갈까요?" && e.decision.chosen === 1));
   pass("Phone UI sent a thread message and answered approval and decision cards over WebRTC");

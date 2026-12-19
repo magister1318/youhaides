@@ -89,3 +89,11 @@ export function libraryRows(items: LibraryItem[], keys: string[], pinnedOnly: bo
   const rank = (item: LibraryItem) => ranks.get(item.url) ?? keys.length;
   return items.filter(item => !pinnedOnly || ranks.has(item.url)).sort((a, b) => rank(a) - rank(b));
 }
+
+export function finishedWorker(t: Thread) {
+  return t.kind === "worker" && !t.archived && t.state === "done" && !t.activeTurnId && !!t.completion;
+}
+
+export function unseenCompletion(t: Thread) {
+  return finishedWorker(t) && !t.completion?.seen;
+}

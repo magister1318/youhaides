@@ -115,6 +115,9 @@ export interface Thread {
   code?: boolean;
   /** Code threads: their own checkout, the commit it started from and the branch to merge back into. */
   worktree: { path: string; branch: string; base?: string; baseBranch?: string } | null;
+  completion?: { at: number; seen?: boolean };
+  checklistUpdatedAt?: number;
+  pendingFiles?: { since:number; paths:string[] };
   checklist: string;
   checklistSource?: "plan";
   /** Model and reasoning effort for this thread's next turns; null = Codex default. */
@@ -506,6 +509,7 @@ export type UiCommand =
   | { type: "chooseDecision"; id: string; choice: number }
   /** The person answers a decision card in words. */
   | { type: "answerDecision"; id: string; text: string }
+  | { type: "seeCompletions"; items:{ threadId:string; at:number }[]; seen:boolean }
   | { type: "setThreadState"; threadId: string; state: ThreadState }
   /** Without beforeId: the newest page, for a thread whose messages the page doesn't have yet. */
   | { type: "loadHistory"; threadId: string; beforeId?: string; before?: string; limit?: number }

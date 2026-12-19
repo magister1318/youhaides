@@ -1,0 +1,46 @@
+/* Stage 2: quieter lists and badges, one size for pane buttons, color only for state. */
+
+/* D11: an unseen completion is a thin bar and a small check, not a green row. */
+.list-thread.new-result { background: none; box-shadow: inset 2px 0 var(--accent); }
+.list-thread.new-result:hover { background: var(--hover); }
+.list-thread .completion-count { background: none; padding: 0; font-weight: 600; }
+
+/* D12: one colored badge per project; the most urgent keeps its color, the rest go grey. */
+.project-item:has(.completion-open):not(.active):not(:hover) { background: none; }
+.project-item:has(.count.waiting) .project-activity .count:not(.waiting),
+.project-item:has(.count.waiting) .completion-count,
+.project-item:has(.project-activity .running) .completion-count,
+.project-item:has(.project-activity .compact-progress) .completion-count {
+  color: var(--muted); background: var(--hover);
+}
+.project-item:has(.count.waiting) .project-activity { color: var(--muted); }
+.project-item:has(.count.waiting) .project-activity .count.waiting { color: var(--warn); }
+
+/* D08: "스레드 열기" is always there, quietly. */
+.report-open { opacity: .55; }
+.report:hover .report-open, .report.open .report-open, .report-open:focus-visible { opacity: 1; }
+
+/* D14: close and expand in the pane head: same place, same size. */
+.work-tabs .icon-btn, .work-tabs .expand-thread { width: 32px; height: 32px; min-width: 32px; display: inline-grid; place-items: center;
+  border: 0; background: none; border-radius: var(--radius-sm); color: var(--text-2); }
+.work-tabs .icon-btn:hover, .work-tabs .expand-thread:hover { background: var(--hover); color: var(--text); }
+
+/* D17: engine badges are names, not states: one neutral style. */
+.engine-badge.claude, .engine-badge.agy, .engine-badge.codex { background: var(--hover); color: var(--text-2); border: 1px solid var(--border); }
+
+/* D19: board filters stay on one line and scroll sideways. */
+.status-board .scope-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.status-board .scope-row > button { flex: none; }
+/* D20: the project select looks like every other input. */
+.status-board > select, .status-board .sheet-body > select { border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text);
+  padding: 6px 10px; outline: none; box-shadow: none; }
+.status-board select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* D21: a disabled button is grey, whatever it would do. */
+.btn:disabled, .btn.danger:disabled { color: var(--muted); border-color: var(--border); background: var(--surface); opacity: .7; }
+
+/* D26: warning and danger tuned for the dark screen. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --warn: #e0a64a; --danger: #ef7070; }
+}
+:root[data-theme="dark"] { --warn: #e0a64a; --danger: #ef7070; }

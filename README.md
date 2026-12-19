@@ -10,6 +10,10 @@
 - **비용**: 유하네스는 무료(Apache-2.0)입니다. AI 사용량과 과금은 선택한 서비스의 계정과 요금제에 따릅니다.
 - **내 데이터**: 대화와 파일은 PC에 저장되며 요청과 첨부 자료는 선택한 AI 서비스에 전송됩니다. **유하랩스는 아무것도 받지 않습니다.** 선택한 백업은 내 GitHub 비공개 저장소에 올라갑니다. 휴대폰을 연결하면 내 PC와 휴대폰이 암호화해서 데이터를 주고받습니다.
 
+### 1.4.0 업데이트
+
+프로젝트별 완료함과 5초 되돌리기, 진행 목차의 갱신 시각, 대화별 파일 찾기와 동영상 조작을 추가했습니다. 휴대폰에서는 메시지를 눌러 동작을 열고 화면 키보드의 Enter로 줄을 바꿉니다.
+
 ### 설치
 
 1. [Releases](https://github.com/magister1318/youhaides/releases/latest)에서 `Youhaness-setup-<버전>.exe`를 받아 실행합니다.
@@ -36,6 +40,8 @@ PC에서 유하네스를 켜 두고 **설정 → 휴대폰**에서 연결하면 
 ---
 
 ## English
+
+**1.4.0** adds a per-project completion inbox with five-second undo, checklist timestamps, thread file search and video controls. On touch screens, tap a message for actions and use Enter for a new line.
 
 Youhaness is a "project chat + task threads" workspace that runs on **Codex, Antigravity CLI or Claude Code** on your PC. You talk to a coordinator in the project chat; it splits the work into task threads that run in parallel. You can steer a thread while it is working, and each thread shows its progress as a checklist.
 
@@ -71,6 +77,8 @@ The project-and-thread behaviour Youhaness follows is written down in plain word
 ---
 
 ## 日本語
+
+**1.4.0** ではプロジェクトごとの完了一覧と5秒間の取り消し、進捗の更新時刻、スレッド内ファイル検索と動画操作を追加しました。スマホではメッセージをタップして操作を表示し、Enterで改行できます。
 
 ユハネスは、自分の PC の **Codex、Antigravity CLI または Claude Code** で動く「プロジェクトチャット＋作業スレッド」型のワークスペースです。プロジェクトチャットでコーディネーターに話しかけると、仕事を複数の作業スレッドに分けて同時に進めます。作業中のスレッドにもその場で指示を送れ、各スレッドはチェックリストで進み具合を表示します。
 

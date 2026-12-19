@@ -240,7 +240,7 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
       >
         {busy && (
           <div className="composer-note">
-            <span className="spinner" />{translate("composer.sends_when_the_current_work_finishes")}
+            {translate("composer.sends_when_the_current_work_finishes")}
             {isRemote && !isCoord && <button className="btn sm" onClick={() => submit(false, true)} disabled={!ready}>{translate("phone.steer_now")}</button>}
           </div>
         )}
@@ -271,7 +271,7 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
             void addFiles(pasted);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (e.key === "Enter" && !(matchMedia("(pointer: coarse)").matches && !e.ctrlKey && !e.metaKey) && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               // Ctrl/Cmd+Enter in the project chat skips the coordinator and starts a thread.
               submit(isCoord && (e.ctrlKey || e.metaKey));

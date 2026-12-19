@@ -144,6 +144,11 @@ export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (
     case "answerDecision":
       await orch.answerDecision(cmd.id, cmd.text);
       return;
+    case "seeCompletions":
+      if (Array.isArray(cmd.items) && typeof cmd.seen === "boolean") {
+        for (const item of cmd.items) if (item) orch.seeCompletion(item.threadId, item.at, cmd.seen);
+      }
+      return;
     case "setThreadState":
       orch.setThreadState(cmd.threadId, cmd.state);
       return;

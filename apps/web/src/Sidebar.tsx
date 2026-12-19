@@ -1,5 +1,8 @@
+import {tr} from "./labels.ts";
+import { CompletionDialog } from "./Completions.tsx";
+import { finishedWorker, unseenCompletion } from "./workspaceLogic.ts";
 import { t as translate } from "./i18n/index.ts";
-import { Bell, FolderPlus, ListTree, PanelLeftClose, Pin, PinOff, Plug, Search, Settings, Trash2 } from "lucide-react";
+import { Bell, FolderPlus, ListTree, X, PanelLeftClose, Pin, PinOff, Plug, Search, Settings, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { Project, RunnerInfo } from "../../../packages/core/src/types.ts";
 import { ConfirmDialog } from "./Confirm.tsx";
@@ -35,6 +38,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
   }, [usage]);
   const windows = [usage?.primary, usage?.secondary].filter(w => w && (!w.resetsAt || w.resetsAt > now));
   const notif = useNotificationPermission();
+  const [inbox,setInbox]=useState("");
   const [deleting, setDeleting] = useState<Project | null>(null);
   // Pinned first; then the order the person dragged them into, with projects made since on top;
   // with no order yet, the ones with the latest activity.
@@ -63,7 +67,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
           <img className="logo" src={`${import.meta.env.BASE_URL}logo.svg`} alt="" />{translate("sidebar.youhaness")}{" "}<span className="brand-sub">{translate("sidebar.for_codex")}</span>
         </div>
         <IconButton label={translate("sidebar.collapse_sidebar")} shortcut="Ctrl B" onClick={onCollapse}>
-          <PanelLeftClose size={17} />
+          <PanelLeftClose className="pc-collapse" size={17} /><X className="mobile-collapse" size={18}/>
         </IconButton>
       </div>
 
@@ -81,6 +85,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
       </div>
 
       <div className="side-label">{translate("sidebar.projects")}</div>
+      {state.projects.filter(p=>p.id===inbox).map(p=><CompletionDialog key={p.id} project={p} threads={state.threads} send={send} onSelect={onSelect} onClose={()=>setInbox("")}/>)}
       <nav className="projects">
         {state.projects.length === 0 && <div className="muted small pad">{translate("sidebar.no_projects_yet")}</div>}
         {projects.map((p) => {
@@ -91,6 +96,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
             if (t.projectId === p.id && !t.archived && ["review", "blocked", "failed"].includes(t.state)) attention.add(t.id);
           }
           const waiting = attention.size;
+          const results=state.threads.filter(t=>t.projectId===p.id&&finishedWorker(t)), fresh=results.filter(unseenCompletion).length;
           return (
             <div
               key={p.id}
@@ -108,6 +114,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
                 {waiting > 0 && <span className="count waiting" title={translate("sidebar.items_need_attention", { waiting })}>{waiting}</span>}
                 {working > 0 && <span className={`count ${waiting ? "next" : ""}`} title={translate("sidebar.threads_working", { working })}>{working}</span>}
               </button>
+              {results.length>0 && <button className="completion-open" title={tr("완료함","Completed","完了")} onClick={()=>setInbox(p.id)}><span className="completion-count">✓ {fresh||""}</span></button>}
               {p.pinned && <Pin size={12} className="pinned-mark" aria-label={translate("sidebar.pinned")} />}
               <button className="hover-btn" title={p.pinned ? translate("sidebar.unpin") : translate("sidebar.pin_to_top")} onClick={() => send({ type: "updateProject", projectId: p.id, pinned: !p.pinned })}>
                 {p.pinned ? <PinOff size={14} /> : <Pin size={14} />}
