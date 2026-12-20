@@ -8,7 +8,7 @@ import type { IncomingNotification, IncomingRequest } from "./codex/rpc.ts";
 import { type ByteRange, type FileData, type Host } from "./host.ts";
 import type { Memory } from "./memory.ts";
 import * as approvals from './orchestrator/approvals.ts';
-import type { OrchestratorContext } from './orchestrator/context.ts';
+import type { OrchestratorContext, TurnOutputs } from './orchestrator/context.ts';
 import * as filesModule from './orchestrator/files.ts';
 import * as integrations from './orchestrator/integrations.ts';
 import * as notifications from './orchestrator/notifications.ts';
@@ -60,7 +60,7 @@ export class Orchestrator extends EventEmitter {
   private undelegated = new Map<string, string>();
 
   /** Workers' running turns: when they started and the files their reports attached. */
-  private turnOutputs = new Map<string, { since: number; files: Set<string> }>();
+  private turnOutputs = new Map<string, TurnOutputs>();
 
   /** Workers that handed off to a new thread and are archived when their turn ends. */
   private closingThreads = new Set<string>();

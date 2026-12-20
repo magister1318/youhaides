@@ -9,6 +9,9 @@ import type { Store, Uploading } from "../store.ts";
 import type { AccountState, AllowRule, ApprovalChange, Attachment, Author, Diagnostics, FolderListing, LibraryItem, McpServer, McpServerView, McpStatus, Message, ModelChoice, ModelOption, OutputFile, PendingInput, Project, Routine, RunnerInfo, SearchHit, Snapshot, Thread, ThreadReview, ThreadState, UiEvent, Upload } from "../types.ts";
 import { OrchestratorOptions, PendingApproval, Runner } from './shared.ts';
 
+/** Files a worker attached during one turn, for that turn's reply. */
+export type TurnOutputs = { turnId: string; since: number; files: Set<string> };
+
 /** Internal capabilities shared by the composed modules; each module selects only what it uses. */
 export interface OrchestratorContext {
   store: Store;
@@ -21,7 +24,7 @@ export interface OrchestratorContext {
   guardedTurns: Set<string>;
   spawningTurns: Set<string>;
   undelegated: Map<string, string>;
-  turnOutputs: Map<string, { since: number; files: Set<string>; }>;
+  turnOutputs: Map<string, TurnOutputs>;
   closingThreads: Set<string>;
   settings: Settings;
   toolResults: Map<string, DynamicToolCallResponse>;

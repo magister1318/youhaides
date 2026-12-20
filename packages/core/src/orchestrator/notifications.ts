@@ -88,7 +88,7 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
       break;
     case "turn/started":
       ctx.activityOf(thread, params.turn.id);
-      if (thread.kind === "worker") ctx.turnOutputs.set(thread.id, ctx.turnOutputs.get(thread.id) ?? { since: Date.now(), files: new Set() });
+      if (thread.kind === "worker") startTurnOutputs(ctx, thread, params.turn.id);
       if (!thread.activeTurnId) thread.stateSince = Date.now();
       thread.activeTurnId = params.turn.id;
       ctx.setState(thread, "working");
@@ -114,6 +114,9 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
       }
       if (thread.kind === "worker" && currentTurn) {
         void ctx.track(ctx.attachTurnOutputs(thread), thread.id).catch(() => {});
+      } else if (ctx.turnOutputs.get(thread.id)?.turnId === turn.id) {
+        // A turn that ended after it stopped being current has no reply to attach to.
+        dropTurnOutputs(ctx, thread);
       }
       if (turn.status === "failed") {
         ctx.addMessage(thread.id, "system", translate("notifications.the_task_failed", { value: sessionEngine(thread.codexThreadId) ? turn.error?.message : codexTrouble(turn.error?.message ?? translate("notifications.unknown_error")) }));
@@ -149,6 +152,27 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
     case "error":
       if (!params.willRetry) ctx.addMessage(thread.id, "system", translate("notifications.codex_error", { value: codexTrouble(params.error?.message ?? translate("notifications.unknown_error")) }));
       break;
+  }
+}
+
+/**
+ * Files a worker attaches belong to the turn that attached them. A turn that was stopped
+ * and replaced before it completed never attaches its files, so they must not carry
+ * over to the next turn's reply.
+ */
+function startTurnOutputs(ctx: Context, thread: Thread, turnId: string): void {
+  if (ctx.turnOutputs.get(thread.id)?.turnId === turnId) return;
+  dropTurnOutputs(ctx, thread);
+  ctx.turnOutputs.set(thread.id, { turnId, since: Date.now(), files: new Set() });
+}
+
+function dropTurnOutputs(ctx: Context, thread: Thread): void {
+  const old = ctx.turnOutputs.get(thread.id);
+  if (!old) return;
+  ctx.turnOutputs.delete(thread.id);
+  if (thread.pendingFiles?.since === old.since) {
+    delete thread.pendingFiles;
+    ctx.touchThread(thread);
   }
 }
 
