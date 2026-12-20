@@ -141,7 +141,24 @@ export function AppDialogs({ workspace }: { workspace: Props }) {
         <FilePopup state={state} send={send} file={file} reloadKey={fileThread ? (fileThread.activeTurnId ?? "idle") : undefined} side={fileThread && project && (
           <ErrorBoundary key={fileThread.id} label={translate("appDialogs.file_chat")}>
             <div className="viewer-side-head">
-              {fileThread.kind==="worker"&&<MoreMenu items={[{label:translate("appDialogs.open_thread"),run:()=>select(fileThread.id)},{label:translate(fileThread.pinnedAt?"threadContext.unpin":"threadContext.pin"),run:()=>send({type:"pinThread",threadId:fileThread.id,pinned:!fileThread.pinnedAt})},{label:translate("threadPane.rename"),run:()=>{const title=window.prompt(translate("threadPane.rename"),fileThread.title)?.trim();if(title)send({type:"renameThread",threadId:fileThread.id,title})}},...(!fileThread.activeTurnId&&fileThread.state!=="done"?[{label:translate("threadPane.mark_as_done"),run:()=>send({type:"setThreadState",threadId:fileThread.id,state:"done"})}]:[])]}/>}
+              {fileThread.kind === "worker" && <MoreMenu items={[
+                { label: translate("appDialogs.open_thread"), run: () => select(fileThread.id) },
+                {
+                  label: translate(fileThread.pinnedAt ? "threadContext.unpin" : "threadContext.pin"),
+                  run: () => send({ type: "pinThread", threadId: fileThread.id, pinned: !fileThread.pinnedAt }),
+                },
+                {
+                  label: translate("threadPane.rename"),
+                  // The file popup has no room for an inline title field; the browser's own prompt asks for the new name.
+                  run: () => {
+                    const title = window.prompt(translate("threadPane.rename"), fileThread.title)?.trim();
+                    if (title) send({ type: "renameThread", threadId: fileThread.id, title });
+                  },
+                },
+                ...(!fileThread.activeTurnId && fileThread.state !== "done"
+                  ? [{ label: translate("threadPane.mark_as_done"), run: () => send({ type: "setThreadState", threadId: fileThread.id, state: "done" }) }]
+                  : []),
+              ]} />}
                 {fileThread.kind === "worker" ? (
                 <button className="link ellipsis" onClick={() => select(fileThread.id)} title={translate("appDialogs.open_thread")}><StateDot state={fileThread.state} /> {fileThread.title}</button>
               ) : <b>{translate("appDialogs.coordinator")}</b>}

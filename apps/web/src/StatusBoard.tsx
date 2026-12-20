@@ -14,7 +14,7 @@ export function StatusBoard({ open, onOpenChange, state, send, onSelect }: { ope
   const selected = state.projects.some(p => p.id === project) ? project : "";
   const groups = boardRows(state, now, selected).filter(row=>row.threads.length>0);
   const filter = groups.some(row => row.group === status) ? status : "";
-  const visible = groups.filter(row => row.threads.length && (!filter || filter === row.group));
+  const visible = filter ? groups.filter(row => row.group === filter) : groups;
   return <Dialog.Root open={open} onOpenChange={onOpenChange}><Dialog.Portal><Dialog.Overlay className="overlay" /><Dialog.Content title={translate("commandPalette.status_board")} className="dialog wide status-board" aria-describedby={undefined}>
     <div className="board-filters">
       <select aria-label={translate("savedPrompts.project")} value={selected} onChange={e => setProject(e.target.value)}>

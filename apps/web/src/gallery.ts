@@ -57,17 +57,6 @@ export function fileGroup(name: string, mime?: string): FileGroup {
   return /\.(pdf|docx?|xlsx?|pptx?|csv|html?|txt|md|json|tsx?|js)$/i.test(name) || mime?.startsWith("text/") ? "doc":"other";
 }
 
-/** A library's general file list must not give an unowned image thread controls. */
-export function imageGalleryFile(initial: ViewFile, images: readonly ViewFile[]): ViewFile {
-  if (!isGalleryImage(initial.name, initial.mime)) return initial;
-  const threadId = initial.galleryThreadId ?? initial.threadId;
-  if (!threadId) return { ...initial, siblings: undefined };
-  const match = images.find((file) => initial.galleryKey ? file.galleryKey === initial.galleryKey : file.url === initial.url);
-  if (match) return { ...initial, ...match, siblings: [...images] };
-  const siblings = initial.siblings?.filter((file) => isGalleryImage(file.name, file.mime));
-  return { ...initial, siblings: siblings?.length ? siblings : undefined };
-}
-
 export function siblingIndex(file: ViewFile): number {
   const list = file.siblings ?? [];
   const keyed = file.galleryKey ? list.findIndex(f => f.galleryKey === file.galleryKey) : -1;

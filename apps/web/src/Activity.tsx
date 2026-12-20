@@ -5,7 +5,7 @@ import type { Message, Thread } from "../../../packages/core/src/types.ts";
 
 /** What the turn is doing now; each kind has its own motion. */
 export type ActivityKind = "thinking" | "command" | "fileChange" | "webSearch" | "tool" | "subagent" | "waiting" | "writing";
-export type Activity = { kind: ActivityKind; label: string; detail?: string };
+export type Activity = { kind: ActivityKind; label: string };
 
 const RUNNING = new Set(["running", "inProgress"]);
 const labels = ():Partial<Record<ActivityKind,string>> => ({
@@ -56,14 +56,13 @@ function useNow(active: boolean) {
 /** The single live indicator of a conversation, right above the composer. */
 export function ActivityLine({ thread, last }: { thread: Thread; last: Message | undefined }) {
   const act = activityOf(thread, last);
-  const run = {time:thread.stateSince??thread.updatedAt};
+  const since = thread.stateSince ?? thread.updatedAt;
   const now = useNow(true);
   return (
     <div className={`activity-line act-${act.kind}`} role="status" aria-live="polite">
       <ActivityMotion kind={act.kind} />
       <span className="act-label">{act.label}</span>
-      {act.detail && <code className="act-detail" title={act.detail}>{act.detail}</code>}
-      {run && <span className="act-time" title={translate("activity.elapsed")}>{elapsedLabel(now - run.time)}</span>}
+      <span className="act-time" title={translate("activity.elapsed")}>{elapsedLabel(now - since)}</span>
     </div>
   );
 }

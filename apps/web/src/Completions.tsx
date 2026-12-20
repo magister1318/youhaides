@@ -12,9 +12,6 @@ type Receipt = { threadId: string; at: number };
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/** Kept for callers: the app-wide time label. */
-export const completedLabel = timeLabel;
-
 /** "Mark all seen" with a five-second undo, for exactly the completions that were listed. */
 export function useBulkSee(send: Send) {
   const [undo, setUndo] = useState<Receipt[] | null>(null);
@@ -62,7 +59,7 @@ export function CompletionDialog({ project, threads, send, onSelect, onClose }: 
       {fresh && <span className="completion-dot" aria-label={translate("completions.unseen")} />}
       <span className="completion-title">{t.title}</span>
       <time className="completion-when" dateTime={new Date(t.completion!.at).toISOString()} title={fullTime(t.completion!.at)}>
-        {completedLabel(t.completion!.at, now)}
+        {timeLabel(t.completion!.at, now)}
       </time>
       <ChevronRight size={16} aria-hidden className="completion-chev" />
     </button>

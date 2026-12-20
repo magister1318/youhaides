@@ -4,7 +4,7 @@ import {SheetHandle} from "./SheetHandle.tsx";
 import {useRef} from "react";
 import { formatDate, t as translate } from "./i18n/index.ts";
 import { AlarmClock, Archive, ArchiveRestore, CheckCheck, GitBranch, GitFork, GitPullRequest, Pencil, ShieldCheck, Square, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Project, RunnerInfo, Thread } from "../../../packages/core/src/types.ts";
 import { Composer } from "./Composer.tsx";
 import { ConfirmDialog } from "./Confirm.tsx";
@@ -31,7 +31,14 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
   const narrow = useNarrow();
   const [expanded,expand]=useState(false), [info,setInfo]=useState(false),[context,setContext]=useState(false),[folded,fold]=useState(false);
   const gesture=useRef(0),scroll=useRef(0);
-  const recent=[...state.messages].reverse().find(m=>m.threadId===thread.id&&m.activity)?.activity;
+  // The thread's latest tool activity, found from the end without copying the whole message list.
+  const recent = useMemo(() => {
+    for (let i = state.messages.length - 1; i >= 0; i--) {
+      const m = state.messages[i]!;
+      if (m.threadId === thread.id && m.activity) return m.activity;
+    }
+    return undefined;
+  }, [state.messages, thread.id]);
   const work=recent?.kind==="fileChange"?translate("threadPane.editing"):recent?.kind==="command"?translate("threadPane.command"):recent?.kind==="webSearch"?translate("threadPane.search"):translate("threadPane.tool_use");
   const age=<small className="age">{translate("threadPane.checklist_updated")} {thread.checklistUpdatedAt?<Ago ts={thread.checklistUpdatedAt}/>:translate("threadPane.time_unknown")}{recent&&" · "+work}</small>;
   const cl = parseChecklist(thread.checklist);
