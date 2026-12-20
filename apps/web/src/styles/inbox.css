@@ -1,9 +1,9 @@
 /* Things waiting for the person, above the project chat */
-.inbox { margin: 10px auto 0; width: min(760px, calc(100% - 32px)); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--warn) 6%, var(--surface)); }
-.inbox-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: none; background: none; text-align: left; flex-wrap: wrap; }
+.inbox { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; max-height: 45%; margin: 10px auto 0; width: min(760px, calc(100% - 32px)); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--warn) 6%, var(--surface)); }
+.inbox-head { flex: none; display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: none; background: none; text-align: left; flex-wrap: wrap; }
 .inbox-head .chev { transition: transform 0.15s; }
 .inbox.open .inbox-head .chev { transform: rotate(90deg); }
-.inbox-list { display: flex; flex-direction: column; gap: 12px; padding: 0 12px 12px; max-height: 45vh; overflow: auto; }
+.inbox-list { display: flex; flex-direction: column; gap: 12px; padding: 4px 12px 12px; min-height: 0; max-height: none; overflow: auto; }
 .inbox-item { display: flex; flex-direction: column; gap: 6px; }
 .inbox-thread { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; align-self: flex-start; }
 .count.waiting { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
@@ -15,3 +15,16 @@
 .unread-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
 .list-thread.unread .lt-title { font-weight: 600; }
 
+/* Completions: finished work to look at, marked seen with a five-second undo. */
+.completion-dialog { overflow-y: auto; }
+.completion-row, .completion-seen { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.completion-row { border-bottom: 1px solid var(--border); }
+.completion-row:hover, .completion-row:focus-visible { background: var(--hover); }
+.completion-title { flex: 1; }
+.completion-when { flex: none; color: var(--muted); font-size: var(--fs-sm); }
+.completion-dot { background: var(--success); border-radius: 50%; width: 7px; height: 7px; }
+.completion-open { flex: none; border: 0; background: none; color: inherit; cursor: pointer; }
+.completion-count { flex: none; color: var(--success); }
+.completion-title-count, .completion-empty { padding: 16px; }
+.undo-bar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 16px; background: var(--surface); }
+.undo-bar button { border: 0; background: none; color: var(--accent); cursor: pointer; }

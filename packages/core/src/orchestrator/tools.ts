@@ -3,7 +3,8 @@ import { type DynamicToolCallParams, type DynamicToolCallResponse } from "../cod
 import { wrapMessage } from "../prompts.ts";
 import type { Author, Decision, ThreadState } from "../types.ts";
 import type { OrchestratorContext } from './context.ts';
-import { cleanRoutine, errMsg, fail, id, isCloud, ok, prUrlOf } from './shared.ts';
+import { errMsg, fail, id, isCloud, ok, prUrlOf } from './shared.ts';
+import { deviceZone, preview, routineStatus, ScheduleError } from "../schedule.ts";
 
 type Context = Pick<OrchestratorContext,
   | 'addMessage'
@@ -17,6 +18,7 @@ type Context = Pick<OrchestratorContext,
   | 'mustThread'
   | 'outputsOf'
   | 'renameThread'
+  | 'routineOp'
   | 'setState'
   | 'spawnWorker'
   | 'spawningTurns'
@@ -24,7 +26,6 @@ type Context = Pick<OrchestratorContext,
   | 'threadRoot'
   | 'touchThread'
   | 'turnOutputs'
-  | 'updateProject'
   | 'watchPr'
   | 'withPersonsWords'
 >;
@@ -35,6 +36,13 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
   if (!thread) return fail("unknown thread");
   const project = ctx.store.project(thread.projectId)!;
   const args = (call.arguments ?? {}) as Record<string, any>;
+  // A missing argument must fail the call. `String(undefined)` once turned a report
+  // without text into the visible message "undefined".
+  const required = (name: string): string => {
+    const value = args[name];
+    if (typeof value !== "string" || !value.trim()) throw new Error(`${name} is required: a non-empty string`);
+    return value;
+  };
   const target = () => {
     const t = ctx.store.thread(String(args.threadId));
     if (!t || t.projectId !== project.id) throw new Error(`no thread ${args.threadId} in this project`);
@@ -44,7 +52,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
     switch (call.tool) {
       case "spawn_thread": {
         ctx.spawningTurns.add(call.turnId);
-        const t = await ctx.spawnWorker(project, String(args.title), ctx.withPersonsWords(thread, String(args.task)), thread, {
+        const t = await ctx.spawnWorker(project, required("title"), ctx.withPersonsWords(thread, required("task")), thread, {
           from: "coordinator",
           code: args.kind !== "research",
           model: typeof args.model === "string" ? args.model : null,
@@ -55,7 +63,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
       }
       case "message_thread": {
         const t = target();
-        const text = thread.kind === "coordinator" ? ctx.withPersonsWords(thread, String(args.text)) : String(args.text);
+        const text = thread.kind === "coordinator" ? ctx.withPersonsWords(thread, required("text")) : required("text");
         const author: Author = thread.kind === "coordinator" ? "coordinator" : "thread";
         ctx.addMessage(t.id, author, text, { fromThreadId: thread.id });
         const wrapped = thread.kind === "coordinator" ? wrapMessage("coordinator", text) : wrapMessage("thread", text, thread);
@@ -98,11 +106,11 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
         const request = ctx.store.page(thread.id, 1, undefined, "user").messages[0];
         const code = args.kind ? args.kind !== "research" : isCloud(project) ? !!thread.code : !!thread.worktree;
         const task = [
-          String(args.task),
+          required("task"),
           translate("tools.continuing_work_from_thread_use_read_thread", { title: thread.title, id: thread.id }),
           request ? translate("tools.request_from_that_thread", { value: request.text.split("\n").join("\n> ") }) : "",
         ].filter(Boolean).join("\n\n");
-        const t = await ctx.spawnWorker(project, String(args.title), task, coord, {
+        const t = await ctx.spawnWorker(project, required("title"), task, coord, {
           from: "coordinator",
           via: thread,
           code,
@@ -127,8 +135,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
       }
       case "report_to_coordinator": {
         const coord = ctx.mustThread(project.coordinatorThreadId);
-        if(typeof args.text !== "string" || !args.text.trim() || args.text.trim() === "undefined") return fail("A non-empty report is required.");
-        const text = args.text;
+        const text = required("text");
         const { outputs, outside } = await ctx.outputsOf(thread, text, Array.isArray(args.files) ? args.files.map(String) : []);
         const current = ctx.turnOutputs.get(thread.id);
         if(current && outputs.length) {
@@ -160,7 +167,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
         const d: Decision = {
           id: id("dec"),
           threadId: thread.id,
-          question: String(args.question),
+          question: required("question"),
           options,
           ...(consequences.some(Boolean) ? { consequences } : {}),
           ...(args.context ? { context: String(args.context) } : {}),
@@ -186,7 +193,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
       case "rename_thread": {
         const t = args.threadId ? target() : thread;
         if (t.kind !== "worker") return fail("only threads can be renamed");
-        ctx.renameThread(t.id, String(args.title));
+        ctx.renameThread(t.id, required("title"));
         return ok(`Renamed to "${t.title}".`);
       }
       case "wake_me_later": {
@@ -203,19 +210,29 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
         return ok(`Watching ${url}. New CI failures and review comments will wake you as a <pr-event> message; fix them and push. When it is merged or closed the watch ends.`);
       }
       case "create_routine": {
+        const calendar = args.calendar && typeof args.calendar === "object" ? { ...args.calendar, zone: args.calendar.zone || deviceZone() } : undefined;
         const first = Date.parse(String(args.firstRun ?? ""));
         const hours = Number(args.everyHours);
-        if (!Number.isFinite(first)) return fail(`firstRun must be an ISO 8601 time with the person's UTC offset, e.g. 2026-10-30T09:00:00+09:00. It is now ${new Date().toISOString()}.`);
-        const r = cleanRoutine({ title: String(args.title), task: String(args.task), code: args.kind === "code", everyMinutes: hours * 60, nextAt: first });
-        ctx.updateProject(project.id, { routines: [...(project.routines ?? []), r] });
-        return ok(`Routine ${r.id} "${r.title}" starts a new thread every ${hours} hour(s), first at ${new Date(r.nextAt).toISOString()}. The person can pause or change it in the project settings.`);
+        if (!calendar && !Number.isFinite(first)) return fail(`Give calendar, or everyHours with firstRun as an ISO 8601 time with the person's UTC offset, e.g. 2026-10-30T09:00:00+09:00. It is now ${new Date().toISOString()}.`);
+        const r = ctx.routineOp(project.id, { op: "add", routine: { title: String(args.title ?? ""), task: String(args.task ?? ""), code: args.kind === "code", ...(calendar ? { calendar } : { everyMinutes: Math.round(hours * 60), startAt: first }) } }, "agent")!;
+        const when = r.calendar ? `on the rule ${JSON.stringify(r.calendar)}` : `every ${r.everyMinutes / 60} hour(s)`;
+        return ok(`Routine ${r.id} "${r.title}" starts a new thread ${when}; next runs ${preview(r).map((t) => new Date(t).toISOString()).join(", ")}. The person can pause or change it in the schedule screen.`);
       }
-      case "list_routines":
-        return ok(JSON.stringify((project.routines ?? []).map((r) => ({ id: r.id, title: r.title, everyHours: r.everyMinutes / 60, nextRun: new Date(r.nextAt).toISOString(), paused: !!r.paused, task: r.task })), null, 1) + `\nNow: ${new Date().toISOString()}`);
+      case "list_routines": {
+        const now = Date.now();
+        return ok(JSON.stringify((project.routines ?? []).map((r) => {
+          const last = r.lastThreadId ? ctx.store.thread(r.lastThreadId) : undefined;
+          return {
+            id: r.id, title: r.title, task: r.task, revision: r.revision ?? 0,
+            ...(r.calendar ? { calendar: r.calendar } : { everyHours: r.everyMinutes / 60 }),
+            status: routineStatus(r, last?.routineRun ?? r.removedRuns?.[0], last, now),
+            nextRun: r.ended ? null : new Date(r.nextAt).toISOString(), paused: !!r.paused, ended: !!r.ended,
+            lastRun: r.lastRunAt ? new Date(r.lastRunAt).toISOString() : null,
+          };
+        }), null, 1) + `\nNow: ${new Date(now).toISOString()}`);
+      }
       case "delete_routine": {
-        const left = (project.routines ?? []).filter((r) => r.id !== String(args.routineId));
-        if (left.length === (project.routines ?? []).length) return fail(`no routine ${args.routineId}`);
-        ctx.updateProject(project.id, { routines: left });
+        ctx.routineOp(project.id, { op: "delete", id: String(args.routineId) }, "agent");
         return ok("Routine deleted.");
       }
       case "memory_read": {
@@ -224,7 +241,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
         return ok(mem.read(String(args.name)) ?? `No memory named ${args.name}.`);
       }
       case "memory_write":
-        ctx.memoryOf(project.id).write(String(args.name), String(args.content));
+        ctx.memoryOf(project.id).write(required("name"), required("content"));
         return ok(`Saved ${args.name}.`);
       case "memory_delete":
         ctx.memoryOf(project.id).delete(String(args.name));
@@ -233,7 +250,8 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
         return fail(`unknown tool ${call.tool}`);
     }
   } catch (err) {
-    return fail(errMsg(err));
+    // Schedule refusals carry a code the agent can act on (see ScheduleErrorCode).
+    return fail(err instanceof ScheduleError ? `Refused (${err.code}): ${err.message}` : errMsg(err));
   }
 }
 

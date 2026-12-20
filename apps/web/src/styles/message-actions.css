@@ -1,5 +1,4 @@
 /* The person's messages render markdown but keep their line breaks; actions show on hover. */
-.msg.user .bubble { white-space: normal; }
 .msg.user .bubble p { white-space: pre-wrap; }
 .msg.user .bubble > :first-child > :first-child { margin-top: 0; }
 .msg.user .bubble > :last-child > :last-child { margin-bottom: 0; }

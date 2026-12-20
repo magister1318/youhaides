@@ -1,5 +1,4 @@
 import { timeLabel } from "./time.ts";
-import {tr} from "./labels.ts";
 import {unseenCompletion} from "./workspaceLogic.ts";
 import {useBulkSee,UndoBar} from "./Completions.tsx";
 import { t as translate } from "./i18n/index.ts";
@@ -49,14 +48,14 @@ export function ThreadList({ projectId,replies, workers, archived, onSelect, onC
   return (
     <aside className="pane">
       <header className="pane-head">
-        {narrow?<button className="link-btn" onClick={onClose}>‹ {tr("프로젝트","Project","プロジェクト")}</button>:<h2>{translate("threadList.title")}</h2>}
+        {narrow?<button className="link-btn" onClick={onClose}>‹ {translate("threadList.project")}</button>:<h2>{translate("threadList.title")}</h2>}
         <span className="muted small">{translate("threadList.count", { count: workers.length })}</span>
         <div className="spacer" />
         {!narrow&&<IconButton label={translate("appHeader.close_right_pane")} shortcut="Ctrl J" onClick={onClose}><X size={16} /></IconButton>}
       </header>
       <div ref={list} className="pane-body">
-        {workers.length>0 && <div className="thread-filters"><div className="filter-chips">{(["","fresh","working","review","blocked","failed","done"] as const).map(f=><button key={f} className="btn sm" aria-pressed={filter===f} onClick={()=>setFilter(f)}>{!f?tr("전체","All","すべて"):f==="fresh"?tr("미확인 완료","New results","未確認の完了"):STATE_LABEL[f]}</button>)}</div></div>}
-        {filter==="fresh"&&visible.length>0&&<button className="btn sm" onClick={()=>seeAll(visible)}>{tr("모두 확인","Mark all seen","すべて確認")}</button>}
+        {workers.length>0 && <div className="thread-filters"><div className="filter-chips">{(["","fresh","working","review","blocked","failed","done"] as const).map(f=><button key={f} className="btn sm" aria-pressed={filter===f} onClick={()=>setFilter(f)}>{!f?translate("threadList.all"):f==="fresh"?translate("threadList.new_results"):STATE_LABEL[f]}</button>)}</div></div>}
+        {filter==="fresh"&&visible.length>0&&<button className="btn sm" onClick={()=>seeAll(visible)}>{translate("threadList.mark_all_seen")}</button>}
         {undo&&<UndoBar count={undo.length} onUndo={revert}/>}
         {workers.length === 0 && <div className="muted small pad">{translate("threadList.no_threads_yet_assign_a_task_in")}</div>}
         {(workers.length > 1 || query) && <input className="thread-search" type="search" value={query}

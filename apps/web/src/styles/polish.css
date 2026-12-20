@@ -5,7 +5,6 @@
 :lang(ko) body, :lang(ja) body { word-break: keep-all; overflow-wrap: anywhere; }
 
 /* Sidebar: this PC + the signed-in ChatGPT account on one tidy block. */
-.account { gap: 6px; padding: 10px 8px 4px; }
 .runner-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-2); }
 .account-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .account-row .account-text { flex: 1; min-width: 0; line-height: 1.35; }
@@ -20,7 +19,6 @@
 .settings-section > .btn { align-self: flex-start; }
 .settings-section > label.check { min-height: 32px; }
 @media (pointer: coarse) { .settings-section > label.check { min-height: 40px; } }
-.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
 /* Dialog close buttons: a focus ring that hugs the button instead of a large box. */
 .dialog .icon-btn:focus-visible { outline-offset: 0; border-radius: var(--radius-sm); }
@@ -28,12 +26,7 @@
 /* Share sheet (from the phone share target). */
 .dialog.share-sheet { width: min(440px, calc(100vw - 24px)); }
 
-/* Things waiting for the person: keep the chat visible under them. */
-.inbox { max-height: 40%; }
-.inbox-list { padding-top: 4px; max-height: none; min-height: 0; }
-
 /* First-run guide */
-.onboarding-note { display: flex; align-items: flex-start; gap: 8px; }
 .onboarding-note > svg { flex: none; margin-top: 2px; color: var(--accent); }
 .onboarding-checks { display: grid; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
 .onboarding-check { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; }
@@ -47,8 +40,6 @@
 .check-icon.bad { color: var(--warn); }
 .check-icon.wait { color: var(--muted); animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.onboarding-actions { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); align-items: center; }
-.onboarding-actions > .link { color: var(--muted); }
 .onboarding-actions > .link:hover { color: var(--text); }
 .onboarding-content .field label { font-size: 13px; font-weight: 600; }
 /* Headings focused by code (step changes) should not show a keyboard focus box. */
@@ -59,3 +50,6 @@ h2[tabindex="-1"]:focus, h2[tabindex="-1"]:focus-visible { outline: none; }
 @media (pointer: coarse) {
   .project-item:not(.active) .hover-btn { visibility: hidden; }
 }
+
+/* A disabled button is grey, whatever it would do (after the .on and .primary variants above). */
+.btn:disabled, .btn.danger:disabled { color: var(--muted); border-color: var(--border); background: var(--surface); opacity: .7; }

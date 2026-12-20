@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { ClaudeCli } from "./claude.ts";
+import { CLAUDE_TURN, ClaudeCli } from "./claude.ts";
 import { type JsonRpcPeer, JsonRpcConnection, RpcRequestError, type IncomingNotification, type IncomingRequest } from "../codex/rpc.ts";
 import { t } from "../i18n.ts";
 import type { OrchestratorContext } from "../orchestrator/context.ts";
@@ -21,6 +21,8 @@ interface Session {
   generation: number;
   prefix?: string;
   stopping?: boolean;
+  /** Generation of a turn Claude Code started by itself (see `CLAUDE_TURN`). */
+  ownRun?: number;
 }
 
 export function agyError(error: unknown) {
@@ -71,6 +73,7 @@ export class LocalAcpEngine {
         }
         return;
       }
+      if (method === CLAUDE_TURN && this.claude) return this.claudeRun(params);
       if (method !== "session/update") return;
       const s = this.sessions.get(params?.sessionId);
       const turnId = s?.thread.activeTurnId;
@@ -82,7 +85,7 @@ export class LocalAcpEngine {
     rpc.on("request", (req: IncomingRequest) => this.permission(rpc, req));
     try {
       const hello = await rpc.request("initialize", {
-        protocolVersion: 1, clientInfo: { name: "youhaness", version: process.env.YOUHANESS_APP_VERSION ?? "1.4.0" },
+        protocolVersion: 1, clientInfo: { name: "youhaness", version: process.env.YOUHANESS_APP_VERSION ?? "1.5.0" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       }, { timeoutMs: 30000 });
       if (hello?.protocolVersion !== 1) throw new Error("Unsupported ACP version");
@@ -157,6 +160,29 @@ export class LocalAcpEngine {
     }, e => {
       if (s.generation === generation) this.finish(s, "failed", this.claude ? t("claude.failed") : agyError(e));
     });
+  }
+
+  /**
+   * Claude Code ran again by itself after a background command ended. Show the run as
+   * a turn of its own; a prompt sent meanwhile takes the turn over and finishes it.
+   */
+  private claudeRun(params: { sessionId: string; state: string; stopReason?: string }) {
+    const s = this.sessions.get(params.sessionId);
+    if (!s || s.stopping) return;
+    const { thread } = s;
+    if (params.state === "started") {
+      if (thread.activeTurnId) return;
+      s.mapper.resetTurn();
+      s.ownRun = ++s.generation;
+      s.ctx.onNotification(s.runnerId, { method: "turn/started", params: {
+        threadId: thread.codexThreadId, turn: { id: randomUUID(), status: "inProgress" },
+      } });
+    } else if (params.state === "ended" && s.ownRun === s.generation) {
+      s.ownRun = undefined;
+      if (params.stopReason === "end_turn") this.finish(s, "completed");
+      else if (params.stopReason === "cancelled") this.finish(s, "interrupted");
+      else this.finish(s, "failed", t("claude.failed"));
+    }
   }
 
   private permission(rpc: JsonRpcPeer, { id: rpcId, method, params }: IncomingRequest) {

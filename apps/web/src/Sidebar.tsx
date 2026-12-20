@@ -1,4 +1,3 @@
-import {tr} from "./labels.ts";
 import { CompletionDialog } from "./Completions.tsx";
 import { finishedWorker, unseenCompletion } from "./workspaceLogic.ts";
 import { t as translate } from "./i18n/index.ts";
@@ -9,6 +8,7 @@ import { ConfirmDialog } from "./Confirm.tsx";
 import { waitingIn } from "./Inbox.tsx";
 import { useNotificationPermission } from "./notify.ts";
 import { RunnerAccount } from "./Runners.tsx";
+import { ScheduleNavButton } from "./ScheduleManager.tsx";
 import { IconButton, UsageBar, windowLabel } from "./ui.tsx";
 import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
 import { isRemote } from "./phone/link.ts";
@@ -78,6 +78,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
           <Search size={16} />{translate("sidebar.search")}{" "}<kbd>Ctrl K</kbd>
         </button>
         <button className="side-btn" onClick={onBoard}><ListTree size={16} />{translate("sidebar.status_board")}</button>
+        <ScheduleNavButton state={state} />
         <button className="side-btn" onClick={onMcp}>
           <Plug size={16} />{translate("sidebar.mcp_servers")}{" "}</button>
         <button className="side-btn" onClick={onSettings}>
@@ -114,7 +115,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
                 {waiting > 0 && <span className="count waiting" title={translate("sidebar.items_need_attention", { waiting })}>{waiting}</span>}
                 {working > 0 && <span className={`count ${waiting ? "next" : ""}`} title={translate("sidebar.threads_working", { working })}>{working}</span>}
               </button>
-              {results.length>0 && <button className="completion-open" title={tr("완료함","Completed","完了")} onClick={()=>setInbox(p.id)}><span className="completion-count">✓ {fresh||""}</span></button>}
+              {results.length>0 && <button className="completion-open" title={translate("sidebar.completed")} onClick={()=>setInbox(p.id)}><span className="completion-count">✓ {fresh||""}</span></button>}
               {p.pinned && <Pin size={12} className="pinned-mark" aria-label={translate("sidebar.pinned")} />}
               <button className="hover-btn" title={p.pinned ? translate("sidebar.unpin") : translate("sidebar.pin_to_top")} onClick={() => send({ type: "updateProject", projectId: p.id, pinned: !p.pinned })}>
                 {p.pinned ? <PinOff size={14} /> : <Pin size={14} />}

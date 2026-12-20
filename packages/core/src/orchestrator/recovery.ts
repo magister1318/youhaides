@@ -28,14 +28,13 @@ type Context = Pick<OrchestratorContext,
   | 'quietCheckMs'
   | 'recoverWorking'
   | 'restartQuietTurn'
-  | 'runRoutine'
   | 'runSchedules'
   | 'runnerIdOfThread'
   | 'runnerOfThread'
   | 'runners'
   | 'scheduling'
   | 'setState'
-  | 'spawnWorker'
+  | 'startRoutine'
   | 'stallRestarts'
   | 'store'
   | 'touchThread'
@@ -59,7 +58,7 @@ export async function tick(ctx: Context, now = Date.now()): Promise<void> {
 export function nextDueAt(ctx: Context, now = Date.now()): number | null {
   let at = Number.POSITIVE_INFINITY;
   for (const t of ctx.store.threads) if (t.wake) at = Math.min(at, t.wake.at);
-  for (const p of ctx.store.projects) for (const r of p.routines ?? []) if (!r.paused) at = Math.min(at, r.nextAt);
+  for (const p of ctx.store.projects) for (const r of p.routines ?? []) if (!r.paused && !r.ended) at = Math.min(at, r.nextAt);
   if (ctx.store.threads.some((t) => t.pr?.state === "open")) at = Math.min(at, ctx.prCheckedAt + PR_POLL_MS);
   if (ctx.busy()) at = Math.min(at, now + ctx.quietCheckMs);
   for (const t of ctx.store.threads) if (ctx.orphaned(t)) at = Math.min(at, t.updatedAt + WORKING_RECOVERY_MS);
@@ -160,10 +159,10 @@ export async function runSchedules(ctx: Context, now = Date.now()): Promise<void
       void ctx.deliver(t, `<wake reason="scheduled">\n${note || "The time you set with wake_me_later has come."}\n</wake>`);
     }
     for (const p of ctx.store.projects) {
-      for (const r of p.routines ?? []) {
-        if (r.paused || r.nextAt > now) continue;
+      for (const r of [...(p.routines ?? [])]) {
+        if (r.paused || r.ended || r.nextAt > now) continue;
         try {
-          await ctx.runRoutine(p.id, r.id, now);
+          await ctx.startRoutine(p.id, r.id, { at: now });
         } catch (err) {
           ctx.addMessage(p.coordinatorThreadId, "system", translate("recovery.could_not_start_routine", { title: r.title, value: errMsg(err) }));
         }
@@ -176,24 +175,6 @@ export async function runSchedules(ctx: Context, now = Date.now()): Promise<void
   } finally {
     ctx.scheduling = false;
   }
-}
-
-/** Starts a routine's thread now. A run that came due moves the routine to its next time after now, skipping runs missed while no PC was on. */
-export async function runRoutine(ctx: Context, projectId: string, routineId: string, now = Date.now()): Promise<Thread> {
-  const project = ctx.store.project(projectId);
-  const r = project?.routines?.find((x) => x.id === routineId);
-  if (!project || !r) throw new Error(translate("recovery.routine_not_found"));
-  const every = r.everyMinutes * 60_000;
-  if (r.nextAt <= now) r.nextAt += Math.ceil((now - r.nextAt + 1) / every) * every;
-  r.lastRunAt = now;
-  ctx.store.touch();
-  ctx.emitUi({ type: "project", project });
-  const coord = ctx.mustThread(project.coordinatorThreadId);
-  const t = await ctx.spawnWorker(project, r.title, translate("recovery.the_routine_started_this_thread_on_schedule", { task: r.task, title: r.title }), coord, { from: "coordinator", code: r.code, routineRun: true });
-  r.lastThreadId = t.id;
-  ctx.store.touch();
-  ctx.emitUi({ type: "project", project });
-  return t;
 }
 
 /** Clears a thread's wakeup. */

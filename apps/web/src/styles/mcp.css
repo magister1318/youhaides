@@ -1,6 +1,4 @@
 /* MCP servers. */
-.dialog-title-row { display: flex; align-items: center; gap: 8px; }
-.dialog-title-row h2 { margin: 0; }
 .spin { animation: spin 1s linear infinite; }
 .mono { font-family: var(--mono); }
 .dialog .banner.info, .banner.info { margin: 0; background: var(--accent-soft); color: var(--text-2); }

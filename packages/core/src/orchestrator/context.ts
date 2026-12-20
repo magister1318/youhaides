@@ -9,6 +9,9 @@ import type { Store, Uploading } from "../store.ts";
 import type { AccountState, AllowRule, ApprovalChange, Attachment, Author, Diagnostics, FolderListing, LibraryItem, McpServer, McpServerView, McpStatus, Message, ModelChoice, ModelOption, OutputFile, PendingInput, Project, Routine, RunnerInfo, SearchHit, Snapshot, Thread, ThreadReview, ThreadState, UiEvent, Upload } from "../types.ts";
 import { OrchestratorOptions, PendingApproval, Runner } from './shared.ts';
 
+/** Files a worker attached during one turn, for that turn's reply. */
+export type TurnOutputs = { turnId: string; since: number; files: Set<string> };
+
 /** Internal capabilities shared by the composed modules; each module selects only what it uses. */
 export interface OrchestratorContext {
   store: Store;
@@ -21,7 +24,7 @@ export interface OrchestratorContext {
   guardedTurns: Set<string>;
   spawningTurns: Set<string>;
   undelegated: Map<string, string>;
-  turnOutputs: Map<string, { since: number; files: Set<string>; }>;
+  turnOutputs: Map<string, TurnOutputs>;
   closingThreads: Set<string>;
   settings: Settings;
   toolResults: Map<string, DynamicToolCallResponse>;
@@ -104,7 +107,7 @@ export interface OrchestratorContext {
   archiveThread: (threadId: string, archived: boolean) => void;
   pinThread: (threadId: string, pinned: boolean) => void;
   resumeThread: (threadId: string) => Promise<void>;
-  updateProject: (projectId: string, patch: { filePin?: { key: string; pinned: boolean }; name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Routine[]; }) => void;
+  updateProject: (projectId: string, patch: { filePin?: { key: string; pinned: boolean }; name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Array<Partial<Routine>>; }) => void;
   reorderProjects: (ids: string[]) => void;
   moveProject: (projectId: string, to: { repoPath?: string; repoUrl?: string; }) => Promise<void>;
   search: (q: string, limit?: number) => SearchHit[];
@@ -159,10 +162,12 @@ export interface OrchestratorContext {
   forkThread: (threadId: string, upto?: { messageId: string; before?: boolean; }) => Promise<Thread>;
   runSchedules: (now?: number) => Promise<void>;
   runRoutine: (projectId: string, routineId: string, now?: number) => Promise<Thread>;
+  startRoutine: (projectId: string, routineId: string, opts?: { at?: number; requestId?: string; revision?: number }) => Promise<import("./schedules.ts").RoutineOutcome>;
+  routineOp: (projectId: string, op: import("../types.ts").RoutineOp, by: import("../types.ts").RoutineActor) => Routine | undefined;
   cancelWake: (threadId: string) => void;
   watchPr: (threadId: string, url: string | null) => void;
   checkPullRequests: () => Promise<void>;
-  spawnWorker: (project: Project, title: string, task: string, parent: Thread, opts: { from: "user" | "coordinator"; via?: Thread; code?: boolean; routineRun?: boolean; model?: string | null; effort?: string | null; images?: string[]; attachments?: Attachment[]; userText?: string; }) => Promise<Thread>;
+  spawnWorker: (project: Project, title: string, task: string, parent: Thread, opts: { from: "user" | "coordinator"; via?: Thread; code?: boolean; routineRun?: import("../types.ts").RoutineRun; model?: string | null; effort?: string | null; images?: string[]; attachments?: Attachment[]; userText?: string; }) => Promise<Thread>;
   outputsOf: (thread: Thread, text: string, attached: string[]) => Promise<{ outputs: OutputFile[]; outside: string[]; }>;
   attachTurnOutputs: (thread: Thread) => Promise<void>;
   onNotification: (runnerId: string, { method, params }: IncomingNotification) => void;

@@ -9,11 +9,12 @@ import { activeLink, PhoneLink, setActiveLink } from "./link.ts";
 import { canPush, installed, registerPush } from "./push.ts";
 import { importPair, phones, removePhone, type SavedPair } from "./storage.ts";
 import { installWorkerRelay } from "./transport.ts";
+import { watchUpdates } from "../updates.ts";
 import "./phone.css";
 
 installWorkerRelay();
 if (window.isSecureContext && "serviceWorker" in navigator) {
-  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}remote-sw.js`, { updateViaCache: "none" }).catch(() => {});
+  watchUpdates(navigator.serviceWorker, `${import.meta.env.BASE_URL}remote-sw.js`);
 }
 
 type NoticeWindow = Window & { __youhanessPendingThread?: string };

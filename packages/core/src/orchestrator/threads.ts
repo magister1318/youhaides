@@ -2,9 +2,10 @@ import { sessionEngine, localEngine } from "./shared.ts";
 import { t as translate } from "../i18n.ts";
 import { wrapMessage } from "../prompts.ts";
 import { moveRefusal, projectFolder } from "../threadMove.ts";
-import type { AllowRule, Attachment, Message, Project, Routine, Thread, Upload } from "../types.ts";
+import type { AllowRule, Attachment, Message, Project, Routine, RoutineRun, Thread, Upload } from "../types.ts";
 import type { OrchestratorContext } from './context.ts';
-import { cleanRoutine, errMsg, id, imagesOf, isCloud, LOCAL_RUNNER, OfflineError, withAttachments } from './shared.ts';
+import { errMsg, id, imagesOf, isCloud, LOCAL_RUNNER, OfflineError, withAttachments } from './shared.ts';
+import { keepRemovedRun, legacyRoutineOps } from './schedules.ts';
 
 type Context = Pick<OrchestratorContext,
   | 'addMessage'
@@ -27,6 +28,7 @@ type Context = Pick<OrchestratorContext,
   | 'prepareThread'
   | 'queues'
   | 'respondApproval'
+  | 'routineOp'
   | 'reviewOn'
   | 'runner'
   | 'runnerIdOf'
@@ -202,6 +204,7 @@ export function deleteThreadNow(ctx: Context, threadId: string): void {
     ctx.emitUi({ type: "approvalResolved", id: a.id });
   }
   const removedMessages = [...ctx.store.fileMessages(t.id)];
+  if (t.routineRun) keepRemovedRun(ctx, t);
   ctx.store.removeThread(t.id);
   // An upload can be referenced by several conversations; remove only this thread's own.
   const remaining = ctx.store.threadsOf(t.projectId).flatMap((other) => [...ctx.store.fileMessages(other.id)].flatMap((m) => m.attachments ?? []));
@@ -241,7 +244,7 @@ export function resumeThread(ctx: Context, threadId: string): Promise<void> {
   return ctx.sendUserMessage(thread.id, translate("threads.the_app_restarted_and_interrupted_this_task"));
 }
 
-export function updateProject(ctx: Context, projectId: string, patch: { filePin?: { key: string; pinned: boolean }; name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Routine[] }): void {
+export function updateProject(ctx: Context, projectId: string, patch: { filePin?: { key: string; pinned: boolean }; name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Array<Partial<Routine>> }): void {
   const project = ctx.store.project(projectId);
   if (!project) throw new Error(translate("threads.project_not_found_it_may_have_been", { projectId }));
   if (patch.filePin !== undefined) {
@@ -258,10 +261,8 @@ export function updateProject(ctx: Context, projectId: string, patch: { filePin?
   if (patch.allow !== undefined) project.allow = patch.allow.length ? patch.allow : undefined;
   if (patch.mcpOff !== undefined) project.mcpOff = patch.mcpOff.length ? patch.mcpOff : undefined;
   if (patch.pinned !== undefined) project.pinned = patch.pinned || undefined;
-  if (patch.routines !== undefined) {
-    const routines = patch.routines.map(cleanRoutine);
-    project.routines = routines.length ? routines : undefined;
-  }
+  // Pages from before 1.5.0 send the whole list; it becomes per-routine changes (see legacyRoutineOps).
+  if (patch.routines !== undefined) for (const op of legacyRoutineOps(project, patch.routines)) ctx.routineOp(project.id, op, "person");
   ctx.store.touch();
   ctx.emitUi({ type: "project", project });
 }
@@ -395,14 +396,14 @@ export async function forkThread(ctx: Context, threadId: string, upto?: { messag
   return thread;
 }
 
-export async function spawnWorker(ctx: Context, project: Project, title: string, task: string, parent: Thread, opts: { from: "user" | "coordinator"; via?: Thread; code?: boolean; routineRun?: boolean; model?: string | null; effort?: string | null; images?: string[]; attachments?: Attachment[]; userText?: string }): Promise<Thread> {
+export async function spawnWorker(ctx: Context, project: Project, title: string, task: string, parent: Thread, opts: { from: "user" | "coordinator"; via?: Thread; code?: boolean; routineRun?: RoutineRun; model?: string | null; effort?: string | null; images?: string[]; attachments?: Attachment[]; userText?: string }): Promise<Thread> {
   const now = Date.now();
   const thread: Thread = {
     id: id("thr"),
     projectId: project.id,
     kind: "worker",
     title: title.trim() || translate("core.default_task"),
-    ...(opts.routineRun ? { routineRun: true } : {}),
+    ...(opts.routineRun ? { routineRun: opts.routineRun } : {}),
     state: "working",
     codexThreadId: null,
     activeTurnId: null,
@@ -418,7 +419,12 @@ export async function spawnWorker(ctx: Context, project: Project, title: string,
   // keep their preparation in the delivery, so creating one does not wait for the PC.
   thread.code = opts.code !== false && !!(project.repoPath || project.repoUrl);
   const runner = ctx.runners.get(ctx.runnerIdOf(project));
-  if (project.repoPath && runner?.host && runner.info.online) {
+  if (opts.routineRun) {
+    // A routine run exists from the moment its slot is taken: preparation happens in delivery,
+    // so a failure there is recorded on the run instead of losing it.
+    const r = project.routines?.find((x) => x.id === opts.routineRun!.routineId);
+    if (r) r.lastThreadId = thread.id;
+  } else if (project.repoPath && runner?.host && runner.info.online) {
     try {
       await ctx.track(ctx.prepareThread(thread, project, runner), thread.id);
     } catch (err) {

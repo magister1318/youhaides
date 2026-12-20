@@ -7,7 +7,9 @@ test("worker reminders need both thresholds and reset after a checklist",()=>{
   assert.equal(checklistNudge(w,"Read",300000),null);
   noteTool(w,"Read",299999);
   assert.equal(checklistNudge(w,"Read",299999),null);
-  assert.ok(checklistNudge(w,"Read",300000));
+  const nudge=checklistNudge(w,"Read",300000);
+  assert.match(nudge??"",/^Youhaness: .*5 min \(10 other tool calls\).*update_checklist/);
+  assert.doesNotMatch(nudge??"",/[\uac00-\ud7a3]/);
   assert.equal(checklistNudge(w,"Read",300001),null);
   noteTool(w,"Read",310000);
   noteTool(w,"mcp__youhaness_worker__update_checklist",320000);

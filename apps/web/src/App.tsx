@@ -7,6 +7,7 @@ import { AppHeader } from './AppHeader.tsx';
 import { Composer } from "./Composer.tsx";
 import { MessageList } from "./Conversation.tsx";
 import { Inbox } from "./Inbox.tsx";
+import { ScheduleManager } from "./ScheduleManager.tsx";
 import { loadShare, removeShare } from "./share.ts";
 import { Sidebar } from './Sidebar.tsx';
 import { ThreadList } from './ThreadList.tsx';
@@ -105,7 +106,7 @@ export function App() {
             {!narrow && <div className="resizer" onPointerDown={panes.startDrag(rightSide, panes.leftOpen ? panes.left : 0)} onDoubleClick={panes.reset} />}
             <ErrorBoundary key={open?.id ?? "list"} label={translate("app.right_pane")}>
               {open ? (
-                <ThreadPane onContext={kind=>kind==="memory"?workspace.setMemory(true):kind==="settings"?workspace.setSettings(true):workspace.setLibrary(true)} state={state} send={send} project={project} runner={runnerOf(state, project, open)} thread={open} onSelect={select} onClose={() => {setOpenId(null);if(narrow)setPhone("list")}} />
+                <ThreadPane onContext={kind=>kind==="memory"?workspace.setMemory(true):kind==="settings"?workspace.setSettings(true):workspace.setLibrary(true)} state={state} send={send} project={project} runner={runnerOf(state, project, open)} thread={open} confirmAt={workspace.confirmed?.id === open.id ? workspace.confirmed.at : undefined} onSelect={select} onClose={() => {setOpenId(null);if(narrow)setPhone("list")}} />
               ) : (
                 <ThreadList projectId={project.id} key={project.id}
                   send={send}
@@ -122,6 +123,7 @@ export function App() {
       </div>
       {state.error && <div className="feature-error" role="alert"><span>{state.error}</span><button className="icon-btn" aria-label={translate("app.dismiss_notification")} onClick={clearError}><X size={18} /></button></div>}
       <AppDialogs workspace={workspace} />
+      <ScheduleManager state={state} send={send} onSelect={select} />
     </Tooltip.Provider>
   );
 }

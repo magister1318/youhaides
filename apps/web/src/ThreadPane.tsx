@@ -1,11 +1,10 @@
 import {STATE_LABEL} from "./ui.tsx";
-import {tr} from "./labels.ts";
 import * as Dialog from "./Dialog.tsx";
 import {SheetHandle} from "./SheetHandle.tsx";
 import {useRef} from "react";
 import { formatDate, t as translate } from "./i18n/index.ts";
 import { AlarmClock, Archive, ArchiveRestore, CheckCheck, GitBranch, GitFork, GitPullRequest, Pencil, ShieldCheck, Square, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Project, RunnerInfo, Thread } from "../../../packages/core/src/types.ts";
 import { Composer } from "./Composer.tsx";
 import { ConfirmDialog } from "./Confirm.tsx";
@@ -15,26 +14,36 @@ import { ExportDialog } from "./Backup.tsx";
 import { MoreMenu } from './MoreMenu.tsx';
 import { useNarrow } from "./panes.ts";
 import { ReviewPanel } from "./Review.tsx";
+import { RoutineRunInfo } from "./RoutineRunInfo.tsx";
 import { Ago, IconButton, Progress, StatePill, parseChecklist } from "./ui.tsx";
 import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
 type Send = (cmd: PageCommand) => void;
 
-export function ThreadPane({ state, send, project, runner, thread, onSelect, onClose,onContext }: {
+export function ThreadPane({ state, send, project, runner, thread, confirmAt, onSelect, onClose,onContext }: {
   onContext:(kind:string)=>void;
   state: YouhanessState;
   send: Send;
   project: Project;
   runner: RunnerInfo | null;
   thread: Thread;
+  /** Completion time of this thread's result the person opened on purpose. */
+  confirmAt?: number;
   onSelect: (id: string) => void;
   onClose: () => void;
 }) {
   const narrow = useNarrow();
   const [expanded,expand]=useState(false), [info,setInfo]=useState(false),[context,setContext]=useState(false),[folded,fold]=useState(false);
   const gesture=useRef(0),scroll=useRef(0);
-  const recent=[...state.messages].reverse().find(m=>m.threadId===thread.id&&m.activity)?.activity;
-  const work=recent?.kind==="fileChange"?tr("파일 편집","Editing","編集"):recent?.kind==="command"?tr("명령 실행","Command","コマンド"):recent?.kind==="webSearch"?tr("웹 검색","Search","検索"):tr("도구 사용","Tool use","ツール");
-  const age=<small className="age">{tr("목차 갱신","Updated","更新")} {thread.checklistUpdatedAt?<Ago ts={thread.checklistUpdatedAt}/>:tr("시각 미상","Unknown","時刻不明")}{recent&&" · "+work}</small>;
+  // The thread's latest tool activity, found from the end without copying the whole message list.
+  const recent = useMemo(() => {
+    for (let i = state.messages.length - 1; i >= 0; i--) {
+      const m = state.messages[i]!;
+      if (m.threadId === thread.id && m.activity) return m.activity;
+    }
+    return undefined;
+  }, [state.messages, thread.id]);
+  const work=recent?.kind==="fileChange"?translate("threadPane.editing"):recent?.kind==="command"?translate("threadPane.command"):recent?.kind==="webSearch"?translate("threadPane.search"):translate("threadPane.tool_use");
+  const age=<small className="age">{translate("threadPane.checklist_updated")} {thread.checklistUpdatedAt?<Ago ts={thread.checklistUpdatedAt}/>:translate("threadPane.time_unknown")}{recent&&" · "+work}</small>;
   const cl = parseChecklist(thread.checklist);
   const [showSteps, setShowSteps] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -72,11 +81,11 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
       onScrollCapture={e=>{const el=e.target as HTMLElement;if(!narrow||!el.classList.contains("messages"))return;
         const dy=el.scrollTop-scroll.current;scroll.current=el.scrollTop;
         if(Date.now()-gesture.current<600 && Math.abs(dy)>12)fold(dy>0&&el.scrollTop>40)}}>
-      {(info||context)&&<Dialog.Root open onOpenChange={v=>{if(!v){setInfo(false);setContext(false)}}}><Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content className="dialog task-sheet" title={context?tr("컨텍스트","Context","コンテキスト"):thread.title} aria-describedby={undefined}>
+      {(info||context)&&<Dialog.Root open onOpenChange={v=>{if(!v){setInfo(false);setContext(false)}}}><Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content className="dialog task-sheet" title={context?translate("threadPane.context"):thread.title} aria-describedby={undefined}>
       <SheetHandle onClose={()=>{setInfo(false);setContext(false)}}/>
-      {context?<div className="context-actions">{["settings","memory","library"].map((k,i)=><button key={k} className="btn" onClick={()=>{setContext(false);onContext(k)}}>{[tr("프로젝트 설정","Project settings","設定"),tr("기억","Memory","メモリ"),tr("자료","Library","資料")][i]}</button>)}</div>:<div className="sheet-body">{age}<p style={{whiteSpace:"pre-wrap"}}>{thread.checklist||STATE_LABEL[thread.state]}</p></div>}
+      {context?<div className="context-actions">{["settings","memory","library"].map((k,i)=><button key={k} className="btn" onClick={()=>{setContext(false);onContext(k)}}>{[translate("threadPane.project_settings"),translate("threadPane.memory"),translate("threadPane.library")][i]}</button>)}</div>:<div className="sheet-body"><RoutineRunInfo thread={thread} project={project} />{age}<p style={{whiteSpace:"pre-wrap"}}>{thread.checklist||STATE_LABEL[thread.state]}</p></div>}
       </Dialog.Content></Dialog.Portal></Dialog.Root>}
-      <header className="pane-head">{narrow&&<button className="link-btn" onClick={onClose}>‹ {tr("목록","List","一覧")}</button>}
+      <header className="pane-head">{narrow&&<button className="link-btn" onClick={onClose}>‹ {translate("threadPane.list")}</button>}
         <div className="pane-title">
           {renaming ? (
             <input
@@ -101,6 +110,7 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
             )}
             {thread.worktree && <span className="muted small"><GitBranch size={12} /> {thread.worktree.branch}</span>}
             <ContextMeter context={thread.context} />
+            <RoutineRunInfo thread={thread} project={project} />
             {thread.wake && (
               <button className="muted small link-btn" title={translate("threadPane.note_click_to_cancel_the_schedule", { note: thread.wake.note })} onClick={() => send({ type: "cancelWake", threadId: thread.id })}>
                 <AlarmClock size={12} /> {formatDate(thread.wake.at, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}{translate("threadPane.wake_scheduled_cancel")}{" "}</button>
@@ -142,7 +152,7 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
           ...(!thread.activeTurnId ? [{ label: translate("threadPane.fork"), run: () => { setForkedAt({ at: Date.now(), text: "" }); send({ type: "forkThread", threadId: thread.id }); } }] : []),
           { label: translate("threadPane.delete_thread"), run: () => setDeleting(true) },
         ]} />
-        {!narrow&&<><button className="icon-btn" aria-label={tr("확대·복원","Expand or restore","拡大・復元")} onClick={()=>expand(!expanded)}>⤢</button><IconButton label={translate("threadPane.close_thread")} shortcut="Esc" onClick={onClose}><X size={16} /></IconButton></>}
+        {!narrow&&<><button className="icon-btn" aria-label={translate("threadPane.expand_or_restore")} onClick={()=>expand(!expanded)}>⤢</button><IconButton label={translate("threadPane.close_thread")} shortcut="Esc" onClick={onClose}><X size={16} /></IconButton></>}
         <ConfirmDialog open={deleting} onOpenChange={setDeleting} title={translate("threadPane.delete_the_thread", { title: thread.title })} confirm={translate("threadPane.delete_thread_2")} onConfirm={() => (send({ type: "deleteThread", threadId: thread.id }), onClose())}>
           <p>{translate("threadPane.this_threads_conversation_and_output_listing_will")}{thread.activeTurnId ? translate("threadPane.current_work_will_also_stop") : ""}</p>
           <p className="muted small">{translate("threadPane.use_archive_to_hide_it_from_the")}</p>
@@ -150,7 +160,7 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
       </header>
       <div className="tabs work-tabs" data-thread-tabs="">
         <button className={tab === "chat" ? "on" : ""} onClick={() => setTab("chat")}>{translate("conversation.chat")}</button>
-        <button onClick={()=>setContext(true)}>{tr("컨텍스트","Context","コンテキスト")}</button>
+        <button onClick={()=>setContext(true)}>{translate("threadPane.context")}</button>
         <button className={tab === "review" ? "on" : ""} onClick={() => setTab("review")}>{thread.worktree ? translate("threadPane.changes") : translate("library.outputs")}</button>
       </div>
       {tab === "review" && <ReviewPanel thread={thread} review={state.reviews[thread.id]} send={send} />}
@@ -173,7 +183,7 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
           )}
         </div>
       )}
-      {tab === "chat" && <MessageList state={state} send={send} thread={thread} onSelect={onSelect} openId={null} />}
+      {tab === "chat" && <MessageList state={state} send={send} thread={thread} onSelect={onSelect} openId={null} confirmAt={confirmAt} />}
       <Composer savedPrompts={state.savedPrompts} online={!!runner?.online} thread={thread} project={project} models={runner?.models ?? []} codexDefaults={runner?.codexDefaults} send={send} />
     </aside>
   );

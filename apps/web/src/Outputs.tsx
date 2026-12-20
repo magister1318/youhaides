@@ -14,7 +14,7 @@ import { middleTruncate, relativeThreadFile, threadFileUrl } from "./filePaths.t
 import { clampPan, containScale, createImageGeometry, fitPosition, imageGeometry, initialFit, pinchPair, pinchPosition, type FitMode, type ImagePosition, type Point } from "./imageGeometry.ts";
 import { heicNote, isHeic } from "./uploadImage.ts";
 import { VideoPlayer } from "./VideoPlayer.tsx";
-import { FilePicker } from "./FilePicker.tsx";
+import { FilePicker, OPEN_PICKER } from "./FilePicker.tsx";
 import { threadFileView, threadFiles, isGalleryImage, swipeStep } from "./gallery.ts";
 import type { YouhanessState, PageCommand } from "./useYouhaness.ts";
 import { MarkupEditor } from "./MarkupEditor.tsx";
@@ -178,7 +178,7 @@ export function FilePopup({ file: initial, side, reloadKey, state, send }: { fil
   useEffect(() => {
     if (!file) return;
     const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector(".pick-list")) return;
+      if (document.querySelector(OPEN_PICKER)) return;
       if (document.querySelector('.prompt-picker[role="dialog"], .markup-editor[role="dialog"]')) return;
       // Esc while typing about the file keeps it open.
       if (e.key === "Escape" && !(e.target instanceof HTMLTextAreaElement && e.target.value)) {
