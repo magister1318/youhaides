@@ -204,6 +204,11 @@ export async function reconcileTurns(ctx: Context, r: Runner, codex: CodexClient
           ? turns.find((_turn, i) => sent.afterTurnId === null || (before >= 0 && i > before))
           : turns.find((turn) => turn.id === sent.afterTurnId && turn.items?.some((it) => it.type === "userMessage" && !sent.userMessageIds.includes(it.id)));
       if (accepted) {
+        // The PC's history settles a routine delivery that was held as unknown.
+        if (t.routineRun?.attention) {
+          delete t.routineRun.attention;
+          if (t.state === "blocked") t.state = "working";
+        }
         t.pendingInput = head;
         if (accepted.status === "inProgress") {
           t.activeTurnId = accepted.id;
@@ -214,11 +219,13 @@ export async function reconcileTurns(ctx: Context, r: Runner, codex: CodexClient
           if (t.state === "working") ctx.setState(t, accepted.status === "failed" ? "failed" : "idle");
         }
         ctx.acceptInput(t, head);
-      } else {
+      } else if (!t.routineRun?.attention) {
         delete head.delivery;
         ctx.store.touch();
         ctx.store.flush();
       }
+      // A held routine delivery the history does not show stays held: the person decides.
+      if (t.routineRun?.attention) continue;
     }
     if (!t.activeTurnId) continue;
     const status = r.loaded.has(t.codexThreadId) ? await codex.threadStatus(t.codexThreadId).catch(() => "unknown") : "notLoaded";

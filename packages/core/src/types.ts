@@ -241,7 +241,8 @@ export interface PendingInput {
 }
 
 export interface Thread {
-  routineRun?: boolean;
+  /** Started by a routine. 1.4.0 stored `true`; it loads as a legacy record. */
+  routineRun?: RoutineRun;
   id: string;
   /** How full the model's context is (tokens of the last request) and how often Codex compacted it. */
   context?: { used: number; window: number | null; compactions?: number; compactedAt?: number };

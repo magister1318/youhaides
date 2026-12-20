@@ -35,7 +35,7 @@ test("native notifications filter by event, focused thread and preferences witho
   const done = worker("t4", "done");
   emit({ type: "thread", thread: done });
   orch.emit("workerTurnFinished", done);
-  orch.emit("workerTurnFinished", worker("t5", "idle", { routineRun: true }));
+  orch.emit("workerTurnFinished", worker("t5", "idle", { routineRun: { routineId: "r1", revision: 1, scheduledAt: 0, requestedAt: 0, manual: false, skipped: 0 } }));
   orch.emit("testNotification");
   assert.deepEqual(delivered.map(({ kind, thread }) => [kind, thread]), [
     ["approval", "c1"], ["failed", "t2"], ["decision", "t1"], ["done", "t4"], ["done", "t5"], ["test", ""],

@@ -14,6 +14,7 @@ import * as integrations from './orchestrator/integrations.ts';
 import * as notifications from './orchestrator/notifications.ts';
 import * as recovery from './orchestrator/recovery.ts';
 import * as runners from './orchestrator/runners.ts';
+import * as routinesModule from './orchestrator/schedules.ts';
 import { id, LOCAL_RUNNER, OrchestratorOptions, PendingApproval, Runner, SCHEDULE_MS } from './orchestrator/shared.ts';
 import * as stateModule from './orchestrator/state.ts';
 import * as threads from './orchestrator/threads.ts';
@@ -22,7 +23,7 @@ import * as turns from './orchestrator/turns.ts';
 import * as uploadsModule from './orchestrator/uploads.ts';
 import { MemorySettings, type Settings } from "./settings.ts";
 import type { Store } from "./store.ts";
-import type { AccountState, AllowRule, ApprovalChange, Attachment, Author, Diagnostics, FolderListing, LibraryItem, McpServer, McpServerView, McpStatus, Message, ModelChoice, ModelOption, OutputFile, PendingInput, Project, Routine, RunnerInfo, SearchHit, Snapshot, Thread, ThreadReview, ThreadState, UiEvent, Upload } from "./types.ts";
+import type { AccountState, AllowRule, ApprovalChange, Attachment, Author, Diagnostics, FolderListing, LibraryItem, McpServer, McpServerView, McpStatus, Message, ModelChoice, ModelOption, OutputFile, PendingInput, Project, Routine, RoutineActor, RoutineOp, RoutineRun, RoutineRunView, RunnerInfo, SearchHit, Snapshot, Thread, ThreadReview, ThreadState, UiEvent, Upload } from "./types.ts";
 export { allowRuleOf, codexTrouble, formFields, HISTORY_PAGE, LOCAL_RUNNER, OfflineError, prUrlOf, UploadGoneError, WORKING_RECOVERY_MS } from './orchestrator/shared.ts';
 export type { OrchestratorOptions } from './orchestrator/shared.ts';
 
@@ -257,6 +258,8 @@ export class Orchestrator extends EventEmitter {
       forkThread: (...args) => this.forkThread(...args),
       runSchedules: (...args) => this.runSchedules(...args),
       runRoutine: (...args) => this.runRoutine(...args),
+      startRoutine: (...args) => this.startRoutine(...args),
+      routineOp: (...args) => this.routineOp(...args),
       cancelWake: (...args) => this.cancelWake(...args),
       watchPr: (...args) => this.watchPr(...args),
       checkPullRequests: (...args) => this.checkPullRequests(...args),
@@ -288,6 +291,7 @@ export class Orchestrator extends EventEmitter {
       emit: (...args) => this.emit(...args),
     };
     this.store = opts.store;
+    routinesModule.normalizeSchedules(this.store);
     // One-time IDs for older queues, without writes on snapshot/read paths.
     for (const t of this.store.threads) for (const input of t.pendingInputs ?? []) if (!input.id) {
       input.id = id("input");
@@ -457,7 +461,7 @@ export class Orchestrator extends EventEmitter {
   archiveThread(threadId: string, archived: boolean): void { return threads.archiveThread(this.context, threadId, archived); }
   pinThread(threadId: string, pinned: boolean): void { return threads.pinThread(this.context, threadId, pinned); }
   resumeThread(threadId: string): Promise<void> { return threads.resumeThread(this.context, threadId); }
-  updateProject(projectId: string, patch: { filePin?: { key: string; pinned: boolean }; name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Routine[] }): void { return threads.updateProject(this.context, projectId, patch); }
+  updateProject(projectId: string, patch: { filePin?: { key: string; pinned: boolean }; name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Array<Partial<Routine>> }): void { return threads.updateProject(this.context, projectId, patch); }
   reorderProjects(ids: string[]): void { return threads.reorderProjects(this.context, ids); }
   moveProject(projectId: string, to: { repoPath?: string; repoUrl?: string }): Promise<void> { return threads.moveProject(this.context, projectId, to); }
   search(q: string, limit: number | undefined = undefined): SearchHit[] { return stateModule.search(this.context, q, limit); }
@@ -517,7 +521,18 @@ export class Orchestrator extends EventEmitter {
   private chatSoFar(coord: Thread): string | Promise<string> { return turns.chatSoFar(this.context, coord); }
   forkThread(threadId: string, upto?: { messageId: string; before?: boolean }): Promise<Thread> { return threads.forkThread(this.context, threadId, upto); }
   runSchedules(now: number | undefined = undefined): Promise<void> { return recovery.runSchedules(this.context, now); }
-  runRoutine(projectId: string, routineId: string, now: number | undefined = undefined): Promise<Thread> { return recovery.runRoutine(this.context, projectId, routineId, now); }
+  /** Starts a run (a due slot when `now` is given, else "run now") and returns its thread, or the open run that held it; throws when nothing started. */
+  async runRoutine(projectId: string, routineId: string, now: number | undefined = undefined): Promise<Thread> {
+    const { result, thread } = await this.startRoutine(projectId, routineId, now === undefined ? {} : { at: now });
+    if (thread) return thread;
+    throw new Error(translate("schedule.not_started", { result }));
+  }
+  /** Starts a run or says why not (see RoutineStartResult). */
+  startRoutine(projectId: string, routineId: string, opts: { at?: number; requestId?: string; revision?: number } = {}): Promise<routinesModule.RoutineOutcome> { return routinesModule.startRoutine(this.context, projectId, routineId, opts); }
+  /** One routine change from a page ("person") or an agent tool ("agent"). Throws ScheduleError. */
+  routineOp(projectId: string, op: RoutineOp, by: RoutineActor = "person"): Routine | undefined { return routinesModule.routineOp(this.context, projectId, op, by); }
+  resolveRoutineRun(threadId: string, action: "retry" | "close"): Promise<"retried" | "closed" | "changed" | "none"> { return routinesModule.resolveRoutineRun(this.context, threadId, action); }
+  routineRuns(projectId: string, routineId: string, before?: number, limit?: number): { runs: RoutineRunView[]; hasMore: boolean } { return routinesModule.routineRuns(this.store, projectId, routineId, before, limit); }
   cancelWake(threadId: string): void { return recovery.cancelWake(this.context, threadId); }
   watchPr(threadId: string, url: string | null): void { return recovery.watchPr(this.context, threadId, url); }
   private checkPullRequests(): Promise<void> { return recovery.checkPullRequests(this.context); }
@@ -526,7 +541,7 @@ export class Orchestrator extends EventEmitter {
     title: string,
     task: string,
     parent: Thread,
-    opts: { from: "user" | "coordinator"; via?: Thread; code?: boolean; routineRun?: boolean; model?: string | null; effort?: string | null; images?: string[]; attachments?: Attachment[]; userText?: string },
+    opts: { from: "user" | "coordinator"; via?: Thread; code?: boolean; routineRun?: RoutineRun; model?: string | null; effort?: string | null; images?: string[]; attachments?: Attachment[]; userText?: string },
   ): Promise<Thread> { return threads.spawnWorker(this.context, project, title, task, parent, opts); }
   private outputsOf(thread: Thread, text: string, attached: string[]): Promise<{ outputs: OutputFile[]; outside: string[] }> { return filesModule.outputsOf(this.context, thread, text, attached); }
   private attachTurnOutputs(thread: Thread): Promise<void> { return filesModule.attachTurnOutputs(this.context, thread); }

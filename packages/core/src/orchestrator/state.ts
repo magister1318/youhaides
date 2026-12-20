@@ -3,7 +3,8 @@ import type { RateLimitSnapshot, RateLimitWindow } from "../codex/protocol.ts";
 import { type DynamicToolCallResponse } from "../codex/protocol.ts";
 import type { Author, Message, ModelChoice, SearchHit, Snapshot, Thread, ThreadState, UiEvent, UsageWindow } from "../types.ts";
 import type { OrchestratorContext } from './context.ts';
-import { CHAT_PAGE, HISTORY_PAGE, id, PROBLEM, Runner } from './shared.ts';
+import { CHAT_PAGE, HISTORY_PAGE, id, LOCAL_RUNNER, PROBLEM, Runner, sessionEngine } from './shared.ts';
+import { stampRun } from './schedules.ts';
 
 type Context = Pick<OrchestratorContext,
   | 'addMessage'
@@ -206,6 +207,15 @@ export function noteCompaction(ctx: Context, thread: Thread): void {
 
 export function touchThread(ctx: Context, thread: Thread): void {
   thread.updatedAt = Date.now();
+  if (thread.routineRun && !thread.routineRun.endedAt) {
+    const project = ctx.store.project(thread.projectId);
+    const runner = ctx.runners.get(thread.runnerId ?? project?.runnerId ?? LOCAL_RUNNER);
+    stampRun(thread, {
+      runnerId: thread.runnerId ?? project?.runnerId ?? LOCAL_RUNNER,
+      engine: sessionEngine(thread.codexThreadId) ?? project?.engine ?? "codex",
+      model: thread.model ?? projectDefault(ctx, thread).model ?? ctx.opts.model ?? runner?.info.codexDefaults.model,
+    });
+  }
   ctx.store.touch();
   ctx.emitUi({ type: "thread", thread });
 }

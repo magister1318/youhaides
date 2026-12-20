@@ -443,7 +443,10 @@ test("a thread wakes itself later, and routines start threads on schedule", asyn
   assert.equal(run.title, "아침 요약");
   await waitFor(() => textsOf(run.id).includes("agent: 요약 끝"));
   assert.equal(orch.store.threadsOf(project.id).filter((x) => x.title === "아침 요약").length, 1);
-  assert.throws(() => orch.updateProject(project.id, { routines: [{ ...r, everyMinutes: 5 }] }));
+  // Intervals under 15 minutes are refused with a code; an old page's whole list cannot change a schedule.
+  assert.throws(() => orch.routineOp(project.id, { op: "update", id: r.id, revision: r.revision!, fields: { everyMinutes: 5 } }), { code: "interval" });
+  orch.updateProject(project.id, { routines: [{ ...r, everyMinutes: 5 }] });
+  assert.equal(orch.store.project(project.id)!.routines![0]!.everyMinutes, 1440);
 });
 
 test("a watched pull request wakes its thread on a CI failure or a review, and ends when merged", async () => {

@@ -7,7 +7,7 @@ import { type Host } from "../host.ts";
 import type { Memory } from "../memory.ts";
 import { type Settings } from "../settings.ts";
 import type { Store } from "../store.ts";
-import type { AccountState, AllowRule, Approval, ApprovalChange, Attachment, FormField, Message, Project, Routine, RunnerInfo, ThreadState } from "../types.ts";
+import type { AccountState, AllowRule, Approval, ApprovalChange, Attachment, FormField, Message, Project, RunnerInfo, ThreadState } from "../types.ts";
 
 export interface OrchestratorOptions {
   claude?: import("../acp/local.ts").LocalAcpEngine;
@@ -188,28 +188,6 @@ export const PROBLEM = /못했|실패|오류|멈췄|끊겼|응답이 없/;
 export const SCHEDULE_MS = 30_000;
 
 export const PR_POLL_MS = 3 * 60_000;
-
-/** A routine as the page or a tool sent it, checked: at least every 15 minutes, with a title and a task. */
-export function cleanRoutine(r: Partial<Routine>): Routine {
-  const title = String(r.title ?? "").trim().slice(0, 80);
-  const task = String(r.task ?? "").trim().slice(0, 4000);
-  const everyMinutes = Math.round(Number(r.everyMinutes));
-  const nextAt = Number(r.nextAt);
-  if (!title || !task) throw new Error(translate("shared.a_routine_needs_a_name_and_a"));
-  if (!Number.isFinite(everyMinutes) || everyMinutes < 15) throw new Error(translate("shared.routines_must_run_at_least_15_minutes"));
-  if (!Number.isFinite(nextAt)) throw new Error(translate("shared.the_first_run_time_is_invalid"));
-  return {
-    id: typeof r.id === "string" && r.id ? r.id : id("rtn"),
-    title,
-    task,
-    code: !!r.code,
-    everyMinutes,
-    nextAt,
-    ...(r.paused ? { paused: true } : {}),
-    ...(r.lastRunAt ? { lastRunAt: r.lastRunAt } : {}),
-    ...(r.lastThreadId ? { lastThreadId: r.lastThreadId } : {}),
-  };
-}
 
 /** A GitHub pull request address without anything after its number, or null. */
 export function prUrlOf(text: string): string | null {
