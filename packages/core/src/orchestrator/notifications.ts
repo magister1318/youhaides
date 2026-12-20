@@ -237,11 +237,11 @@ export function guardCoordinator(ctx: Context, coord: Thread, turnId: string, vi
   const project = ctx.store.project(coord.projectId);
   if (!project) return;
   if (!request) {
-    ctx.addMessage(coord.id, "system", translate("notifications.the_coordinator_tried_to_do_the_work", { violation }));
+    ctx.addMessage(coord.id, "system", translate("notifications.the_coordinator_tried_to_do_the_work", { violation }), { notice: "blocked" });
     return;
   }
   const title = request.split("\n")[0]!.trim().slice(0, 40) || "Task";
-  ctx.addMessage(coord.id, "system", translate("notifications.the_coordinator_tried_to_do_the_work_2", { violation }));
+  ctx.addMessage(coord.id, "system", translate("notifications.the_coordinator_tried_to_do_the_work_2", { violation }), { notice: "blocked" });
   ctx.undelegated.delete(coord.id);
   void ctx.spawnWorker(project, title, request, coord, { from: "user", images: ctx.imagesForRequest(coord, request) });
 }

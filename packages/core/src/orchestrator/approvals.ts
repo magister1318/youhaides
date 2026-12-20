@@ -196,7 +196,7 @@ export async function onServerRequest(ctx: Context, runnerId: string, req: Incom
       }
       default: {
         const thread = params?.threadId ? ctx.store.threadByCodexId(params.threadId) : undefined;
-        if (thread) ctx.addMessage(thread.id, "system", translate("approvals.youhaness_declined_an_unsupported_codex_request", { method }));
+        if (thread) ctx.addMessage(thread.id, "system", translate("approvals.youhaness_declined_an_unsupported_codex_request", { method }), { notice: "blocked" });
         rpc.respondError(rpcId, { code: -32601, message: `Youhaness does not handle ${method} yet` });
       }
     }

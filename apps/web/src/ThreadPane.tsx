@@ -19,13 +19,15 @@ import { Ago, IconButton, Progress, StatePill, parseChecklist } from "./ui.tsx";
 import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
 type Send = (cmd: PageCommand) => void;
 
-export function ThreadPane({ state, send, project, runner, thread, onSelect, onClose,onContext }: {
+export function ThreadPane({ state, send, project, runner, thread, confirmAt, onSelect, onClose,onContext }: {
   onContext:(kind:string)=>void;
   state: YouhanessState;
   send: Send;
   project: Project;
   runner: RunnerInfo | null;
   thread: Thread;
+  /** Completion time of this thread's result the person opened on purpose. */
+  confirmAt?: number;
   onSelect: (id: string) => void;
   onClose: () => void;
 }) {
@@ -173,7 +175,7 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
           )}
         </div>
       )}
-      {tab === "chat" && <MessageList state={state} send={send} thread={thread} onSelect={onSelect} openId={null} />}
+      {tab === "chat" && <MessageList state={state} send={send} thread={thread} onSelect={onSelect} openId={null} confirmAt={confirmAt} />}
       <Composer savedPrompts={state.savedPrompts} online={!!runner?.online} thread={thread} project={project} models={runner?.models ?? []} codexDefaults={runner?.codexDefaults} send={send} />
     </aside>
   );
