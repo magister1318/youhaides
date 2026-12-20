@@ -1,4 +1,4 @@
-import {tr} from "./labels.ts";
+import { t as translate } from "./i18n/index.ts";
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { Project, Thread } from "../../../packages/core/src/types.ts";
@@ -15,7 +15,7 @@ const DAY = 24 * 60 * 60 * 1000;
 /** Kept for callers: the app-wide time label. */
 export const completedLabel = timeLabel;
 
-/** "모두 확인" with a five-second undo, for exactly the completions that were listed. */
+/** "Mark all seen" with a five-second undo, for exactly the completions that were listed. */
 export function useBulkSee(send: Send) {
   const [undo, setUndo] = useState<Receipt[] | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -40,8 +40,8 @@ export function useBulkSee(send: Send) {
 export function UndoBar({ count, onUndo }: { count: number; onUndo: () => void }) {
   return (
     <div className="undo-bar" role="status">
-      <span>{tr("확인한 완료","Marked seen","確認済み")} {count}</span>
-      <button type="button" onClick={onUndo}>{tr("되돌리기","Undo","元に戻す")}</button>
+      <span>{translate("completions.marked_seen")} {count}</span>
+      <button type="button" onClick={onUndo}>{translate("completions.undo")}</button>
     </div>
   );
 }
@@ -59,7 +59,7 @@ export function CompletionDialog({ project, threads, send, onSelect, onClose }: 
   const { seeAll, undo, revert } = useBulkSee(send);
   const row = (t: Thread, fresh: boolean) => (
     <button key={t.id} className={`completion-row${fresh ? "" : " seen"}`} onClick={() => { onClose(); onSelect(t.id); }}>
-      {fresh && <span className="completion-dot" aria-label={tr("미확인","Unseen","未確認")} />}
+      {fresh && <span className="completion-dot" aria-label={translate("completions.unseen")} />}
       <span className="completion-title">{t.title}</span>
       <time className="completion-when" dateTime={new Date(t.completion!.at).toISOString()} title={fullTime(t.completion!.at)}>
         {completedLabel(t.completion!.at, now)}
@@ -71,14 +71,14 @@ export function CompletionDialog({ project, threads, send, onSelect, onClose }: 
     <Dialog.Root open onOpenChange={(v) => { if (!v) onClose(); }}>
       <Dialog.Portal><Dialog.Overlay className="overlay" />
         <Dialog.Content className="dialog completion-dialog" aria-describedby={undefined}
-          title={<>{project.name}{unseen.length > 0 && <span className="completion-title-count">{tr("미확인","Unseen","未確認")} {unseen.length}</span>}</>}
-          headerActions={unseen.length > 0 && <button type="button" className="btn sm completion-all" onClick={() => seeAll(unseen)}>{tr("모두 확인","Mark all seen","すべて確認")}</button>}>
+          title={<>{project.name}{unseen.length > 0 && <span className="completion-title-count">{translate("completions.unseen")} {unseen.length}</span>}</>}
+          headerActions={unseen.length > 0 && <button type="button" className="btn sm completion-all" onClick={() => seeAll(unseen)}>{translate("completions.mark_all_seen")}</button>}>
           {unseen.length > 0
-            ? <section aria-label={tr("미확인","Unseen","未確認")}>{unseen.map((t) => row(t, true))}</section>
-            : <p className="completion-empty muted">{tr("새로 확인할 완료가 없습니다.","No new results.","新しい結果はありません。")}</p>}
+            ? <section aria-label={translate("completions.unseen")}>{unseen.map((t) => row(t, true))}</section>
+            : <p className="completion-empty muted">{translate("completions.no_new_results")}</p>}
           {seen.length > 0 && <section className="completion-seen">
             <button type="button" className="completion-section" aria-expanded={showSeen} onClick={() => setShowSeen(!showSeen)}>
-              <ChevronRight size={14} aria-hidden /> {tr("최근 7일 확인함","Seen in 7 days","7日以内の確認済み")} {seen.length}
+              <ChevronRight size={14} aria-hidden /> {translate("completions.seen_in_7_days")} {seen.length}
             </button>
             {showSeen && seen.map((t) => row(t, false))}
           </section>}

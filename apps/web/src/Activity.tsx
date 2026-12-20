@@ -1,4 +1,4 @@
-import {tr} from "./labels.ts";
+import { t as translate } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import { Bot, FilePen, Globe, Hammer, Terminal } from "lucide-react";
 import type { Message, Thread } from "../../../packages/core/src/types.ts";
@@ -9,20 +9,20 @@ export type Activity = { kind: ActivityKind; label: string; detail?: string };
 
 const RUNNING = new Set(["running", "inProgress"]);
 const labels = ():Partial<Record<ActivityKind,string>> => ({
-  command: tr("명령 실행 중","Running command","コマンド実行中"), fileChange: tr("파일 수정 중","Editing","編集中"), webSearch: tr("웹 검색 중","Searching","検索中"), tool: tr("도구 사용 중","Using tool","ツール使用中"), subagent: tr("하위 에이전트 작업 중","Agent running","エージェント実行中"),
+  command: translate("activity.running_command"), fileChange: translate("activity.editing"), webSearch: translate("activity.searching"), tool: translate("activity.using_tool"), subagent: translate("activity.agent_running"),
 });
 
 /** From the live thread and its last message, the one line that says what is happening now. */
 export function activityOf(thread: Thread, last: Message | undefined): Activity {
-  if (last?.partial) return { kind: "writing", label: tr("답 쓰는 중","Writing","回答中") };
+  if (last?.partial) return { kind: "writing", label: translate("activity.writing") };
   const a = last?.activity;
   // Some tools (web search, sub-agents) never say they finished; as the newest item of a live turn they are still the work.
   if (a && (RUNNING.has(a.status) || a.status === "") && a.kind !== "reasoning" && a.kind !== "plan") {
     const kind = (labels()[a.kind as ActivityKind] ? a.kind : "tool") as ActivityKind;
     return { kind, label: labels()[kind]! };
   }
-  if (last?.activity?.status==="waiting") return { kind: "waiting", label: tr("응답 확인 중","Waiting for response","応答待ち") };
-  return { kind: "thinking", label: thread.kind === "coordinator" ? tr("생각 중","Thinking","考え中") : tr("작업 중","Working","作業中") };
+  if (last?.activity?.status==="waiting") return { kind: "waiting", label: translate("activity.waiting_for_response") };
+  return { kind: "thinking", label: thread.kind === "coordinator" ? translate("activity.thinking") : translate("activity.working") };
 }
 
 export function elapsedLabel(ms: number) {
@@ -63,7 +63,7 @@ export function ActivityLine({ thread, last }: { thread: Thread; last: Message |
       <ActivityMotion kind={act.kind} />
       <span className="act-label">{act.label}</span>
       {act.detail && <code className="act-detail" title={act.detail}>{act.detail}</code>}
-      {run && <span className="act-time" title={tr("이번 턴 경과 시간","Elapsed","経過時間")}>{elapsedLabel(now - run.time)}</span>}
+      {run && <span className="act-time" title={translate("activity.elapsed")}>{elapsedLabel(now - run.time)}</span>}
     </div>
   );
 }

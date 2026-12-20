@@ -1,4 +1,3 @@
-import {tr} from "./labels.ts";
 import {unseenCompletion} from "./workspaceLogic.ts";
 import {ActivityLine} from "./Activity.tsx";
 import { messageImageUrl } from "./gallery.ts";
@@ -383,7 +382,7 @@ function ThreadCard({ t, active, onSelect }: { t: Thread; active: boolean; onSel
 /** A thread's report in the project chat: one quiet line; the coordinator's reply below it carries the gist. */
 function ReportRow({ m, from, onSelect, openLink }: { m: Message; from: Thread | null; onSelect: (id: string) => void; openLink: (href: string) => boolean }) {
   const [open, setOpen] = useState(false);
-  if(!m.text?.trim()||m.text==="undefined")m={...m,text:tr("내용 없는 보고","Empty report","空の報告")};
+  if(!m.text?.trim()||m.text==="undefined")m={...m,text:translate("conversation.empty_report")};
   return (
     <div className={`report ${open ? "open" : ""}`}>
       <div className="report-head">
