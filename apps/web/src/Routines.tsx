@@ -1,7 +1,7 @@
 import { formatDate, t as translate } from "./i18n/index.ts";
 import { useState } from "react";
 import { Pause, Play, Plus, Trash2 } from "lucide-react";
-import type { Routine } from "../../../packages/core/src/types.ts";
+import type { Routine, RoutineOp, UiCommand } from "../../../packages/core/src/types.ts";
 
 const EVERY: Array<[number, string]> = [
   [60, translate("routines.hourly")],
@@ -29,15 +29,17 @@ function tomorrowNine(): number {
   return d.getTime();
 }
 
+const requestId = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
 /**
- * The project's recurring work: each run starts a new thread with the task. Edits are kept
- * here until the settings dialog is saved; "지금 실행" runs a saved routine at once.
+ * The project's recurring work: each run starts a new thread with the task. Every change is one
+ * routine operation with the revision this page saw, applied at once (the full schedule screen
+ * replaces this list later).
  */
-export function RoutineList({ routines, onChange, onRunNow, saved }: {
+export function RoutineList({ projectId, routines, send }: {
+  projectId: string;
   routines: Routine[];
-  onChange: (r: Routine[]) => void;
-  onRunNow: (id: string) => void;
-  saved: Set<string>;
+  send: (cmd: UiCommand) => void;
 }) {
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
@@ -45,10 +47,11 @@ export function RoutineList({ routines, onChange, onRunNow, saved }: {
   const [every, setEvery] = useState(1440);
   const [first, setFirst] = useState(() => localInput(tomorrowNine()));
   const [code, setCode] = useState(false);
+  const op = (o: RoutineOp) => send({ type: "routineOp", projectId, requestId: requestId(), op: o });
   const add = () => {
-    const nextAt = new Date(first).getTime();
-    if (!title.trim() || !task.trim() || !Number.isFinite(nextAt)) return;
-    onChange([...routines, { id: "", title: title.trim(), task: task.trim(), code, everyMinutes: every, nextAt }]);
+    const startAt = new Date(first).getTime();
+    if (!title.trim() || !task.trim() || !Number.isFinite(startAt)) return;
+    op({ op: "add", routine: { title: title.trim(), task: task.trim(), code, everyMinutes: every, startAt } });
     setAdding(false);
     setTitle("");
     setTask("");
@@ -57,26 +60,28 @@ export function RoutineList({ routines, onChange, onRunNow, saved }: {
     <div className="routines">
       {routines.length === 0 && !adding && <span className="muted small">{translate("routines.no_routines_yet_you_can_also_ask")}</span>}
       <ul className="allow-list">
-        {routines.map((r, i) => (
-          <li key={r.id || i} className={r.paused ? "paused" : ""}>
+        {routines.map((r) => (
+          <li key={r.id} className={r.paused || r.ended ? "paused" : ""}>
             <span>
               <b>{r.title}</b>
-              <span className="muted small"> · {everyLabel(r.everyMinutes)} · {r.paused ? translate("routines.paused") : translate("routines.next", { value: when(r.nextAt) })}</span>
+              <span className="muted small"> · {r.calendar ? `${r.calendar.kind} ${r.calendar.time}` : everyLabel(r.everyMinutes)} · {r.paused ? translate("routines.paused") : r.ended ? "—" : translate("routines.next", { value: when(r.nextAt) })}</span>
             </span>
             <span className="row-actions">
-              {r.id && saved.has(r.id) && <button type="button" className="link small" onClick={() => onRunNow(r.id)}>{translate("routines.run_now")}</button>}
-              <button type="button" className="icon-btn" title={r.paused ? translate("routines.resume") : translate("routines.pause")} onClick={() => onChange(routines.map((x) => (x === r ? { ...x, paused: !x.paused } : x)))}>
-                {r.paused ? <Play size={13} /> : <Pause size={13} />}
-              </button>
-              <button type="button" className="icon-btn" title={translate("conversation.remove")} onClick={() => onChange(routines.filter((x) => x !== r))}><Trash2 size={13} /></button>
+              {!r.paused && !r.ended && <button type="button" className="link small" onClick={() => send({ type: "runRoutine", projectId, routineId: r.id, requestId: requestId(), revision: r.revision ?? 0 })}>{translate("routines.run_now")}</button>}
+              {!r.ended && (
+                <button type="button" className="icon-btn" title={r.paused ? translate("routines.resume") : translate("routines.pause")} onClick={() => op({ op: r.paused ? "resume" : "pause", id: r.id, revision: r.revision ?? 0 })}>
+                  {r.paused ? <Play size={13} /> : <Pause size={13} />}
+                </button>
+              )}
+              <button type="button" className="icon-btn" title={translate("conversation.remove")} onClick={() => op({ op: "delete", id: r.id, revision: r.revision ?? 0 })}><Trash2 size={13} /></button>
             </span>
           </li>
         ))}
       </ul>
       {adding ? (
         <div className="routine-form">
-          <input placeholder={translate("routines.name_e_g_summarize_the_morning_news")} value={title} onChange={(e) => setTitle(e.target.value)} />
-          <textarea rows={3} placeholder={translate("routines.what_to_do_each_time_new_threads")} value={task} onChange={(e) => setTask(e.target.value)} />
+          <input placeholder={translate("routines.name_e_g_summarize_the_morning_news")} maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <textarea rows={3} placeholder={translate("routines.what_to_do_each_time_new_threads")} maxLength={4000} value={task} onChange={(e) => setTask(e.target.value)} />
           <div className="routine-when">
             <select value={every} onChange={(e) => setEvery(Number(e.target.value))}>
               {EVERY.map(([m, l]) => <option key={m} value={m}>{l}</option>)}
@@ -92,7 +97,7 @@ export function RoutineList({ routines, onChange, onRunNow, saved }: {
       ) : (
         <button type="button" className="link small" onClick={() => setAdding(true)}><Plus size={12} />{translate("routines.add_routine")}</button>
       )}
-      <span className="muted small">{translate("routines.runs_while_a_pc_is_online_if")}</span>
+      <span className="muted small">{translate("routines.changes_apply_at_once")} {translate("routines.runs_while_a_pc_is_online_if")}</span>
     </div>
   );
 }

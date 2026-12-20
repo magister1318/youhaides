@@ -196,6 +196,10 @@ export function reduceState(s: YouhanessState, e: Action): YouhanessState {
       return { ...s, memory: { ...s.memory, [e.projectId]: e.files } };
     case "notice":
       return { ...s, notice: e.message };
+    case "routineOpResult":
+      return e.ok ? s : { ...s, error: translate("routines.not_saved", { code: e.code ?? "invalid" }) };
+    case "routineRun":
+      return e.result === "started" ? s : { ...s, notice: translate("routines.did_not_start", { result: e.result }) };
     case "folders":
       return { ...s, folders: { ...s.folders, [e.runnerId]: e.listing } };
     case "mcp":

@@ -39,17 +39,16 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
   const [defaults, setDefaults] = useState(project.defaults ?? {});
   const [allow, setAllow] = useState(project.allow ?? []);
   const [mcpOff, setMcpOff] = useState(project.mcpOff ?? []);
-  const [routines, setRoutines] = useState(project.routines ?? []);
   useEffect(() => {
     if (!open) return;
-    setRoutines(project.routines ?? []);
     if (project.engine !== "agy" && project.engine !== "claude" && !mcp) send({ type: "loadMcp" });
     setMcpOff(project.mcpOff ?? []);
     setName(project.name);
     setInstructions(project.instructions);
     setDefaults(project.defaults ?? {});
     setAllow(project.allow ?? []);
-  }, [open, project]);
+  // Only on opening: a project event (a routine ran) must not reset what the person is editing.
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -58,7 +57,7 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              send({ type: "updateProject", projectId: project.id, name, instructions, defaults, allow, mcpOff, routines });
+              send({ type: "updateProject", projectId: project.id, name, instructions, defaults, allow, mcpOff });
               onOpenChange(false);
             }}
           >
@@ -110,12 +109,7 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
             </>}
             <div className="field">
               <div className="field-label">{translate("projectSettings.routines")}</div>
-              <RoutineList
-                routines={routines}
-                onChange={setRoutines}
-                saved={new Set((project.routines ?? []).map((r) => r.id))}
-                onRunNow={(routineId) => (send({ type: "runRoutine", projectId: project.id, routineId }), onOpenChange(false))}
-              />
+              <RoutineList projectId={project.id} routines={project.routines ?? []} send={send} />
             </div>
             <LocationField project={project} location={location} send={send} />
             <div className="dialog-actions">
