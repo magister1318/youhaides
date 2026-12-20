@@ -69,18 +69,18 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  width: 22px;
-  height: 22px;
   font-size: 12px;
   font-weight: 700;
   color: var(--accent);
   background: var(--accent-soft);
 }
+.phone-guide-number { width: 22px; height: 22px; }
 .phone-guide-image { width: 100%; height: auto; background: var(--bg); border-radius: var(--radius); }
 .phone-guide-image .guide-screen { fill: var(--surface); stroke: var(--border-strong); }
 .phone-guide-image .guide-chrome { fill: var(--hover); }
 .phone-guide-image .guide-highlight { fill: var(--accent-soft); stroke: var(--accent); }
-.phone-guide-image .guide-lines, .phone-guide-image .guide-mark { fill: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5; }
+.phone-guide-image .guide-lines, .phone-guide-image .guide-mark { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5; }
+.phone-guide-image .guide-lines { stroke: var(--muted); }
 .phone-guide-image .guide-mark { stroke: var(--accent); }
 .phone-guide-image .guide-dots { stroke-width: 2.2; }
 .phone-guide-image text { font: 700 8px var(--font); fill: var(--text); }
@@ -249,7 +249,8 @@ button.phone-connected { min-height: var(--phone-header-height); background: non
 .phone-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .phone-steps[hidden] { display: none; }
 .phone-steps li, .phone-github { padding: 6px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
-.phone-step-line, .phone-github { min-height: 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
+.phone-step-line { min-height: 32px; }
+.phone-step-line, .phone-github { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
 .phone-github { min-height: 44px; color: var(--text-2); font-size: 13px; }
 .phone-github strong { overflow-wrap: anywhere; }
 .phone-github svg { flex: none; color: var(--accent); }

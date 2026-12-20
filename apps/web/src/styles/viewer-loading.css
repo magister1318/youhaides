@@ -19,7 +19,6 @@
 .settings-section { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .settings-section p { margin: 0; line-height: 1.55; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.viewer-body.video { position: relative; }
 .viewer-body.video .viewer-loading, .viewer-body.video .viewer-loading .muted { color: #c9d1cd; }
 .viewer-body.video .viewer-loading .load-bar { background: rgb(255 255 255 / 18%); }
 .viewer-body.video .viewer-note { position: absolute; top: 0; left: 0; right: 0; }
