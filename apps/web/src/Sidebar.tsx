@@ -8,6 +8,7 @@ import { ConfirmDialog } from "./Confirm.tsx";
 import { waitingIn } from "./Inbox.tsx";
 import { useNotificationPermission } from "./notify.ts";
 import { RunnerAccount } from "./Runners.tsx";
+import { ScheduleNavButton } from "./ScheduleManager.tsx";
 import { IconButton, UsageBar, windowLabel } from "./ui.tsx";
 import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
 import { isRemote } from "./phone/link.ts";
@@ -77,6 +78,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
           <Search size={16} />{translate("sidebar.search")}{" "}<kbd>Ctrl K</kbd>
         </button>
         <button className="side-btn" onClick={onBoard}><ListTree size={16} />{translate("sidebar.status_board")}</button>
+        <ScheduleNavButton state={state} />
         <button className="side-btn" onClick={onMcp}>
           <Plug size={16} />{translate("sidebar.mcp_servers")}{" "}</button>
         <button className="side-btn" onClick={onSettings}>

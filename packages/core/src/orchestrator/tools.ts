@@ -3,7 +3,8 @@ import { type DynamicToolCallParams, type DynamicToolCallResponse } from "../cod
 import { wrapMessage } from "../prompts.ts";
 import type { Author, Decision, ThreadState } from "../types.ts";
 import type { OrchestratorContext } from './context.ts';
-import { cleanRoutine, errMsg, fail, id, isCloud, ok, prUrlOf } from './shared.ts';
+import { errMsg, fail, id, isCloud, ok, prUrlOf } from './shared.ts';
+import { deviceZone, preview, routineStatus, ScheduleError } from "../schedule.ts";
 
 type Context = Pick<OrchestratorContext,
   | 'addMessage'
@@ -17,6 +18,7 @@ type Context = Pick<OrchestratorContext,
   | 'mustThread'
   | 'outputsOf'
   | 'renameThread'
+  | 'routineOp'
   | 'setState'
   | 'spawnWorker'
   | 'spawningTurns'
@@ -24,7 +26,6 @@ type Context = Pick<OrchestratorContext,
   | 'threadRoot'
   | 'touchThread'
   | 'turnOutputs'
-  | 'updateProject'
   | 'watchPr'
   | 'withPersonsWords'
 >;
@@ -209,19 +210,29 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
         return ok(`Watching ${url}. New CI failures and review comments will wake you as a <pr-event> message; fix them and push. When it is merged or closed the watch ends.`);
       }
       case "create_routine": {
+        const calendar = args.calendar && typeof args.calendar === "object" ? { ...args.calendar, zone: args.calendar.zone || deviceZone() } : undefined;
         const first = Date.parse(String(args.firstRun ?? ""));
         const hours = Number(args.everyHours);
-        if (!Number.isFinite(first)) return fail(`firstRun must be an ISO 8601 time with the person's UTC offset, e.g. 2026-10-30T09:00:00+09:00. It is now ${new Date().toISOString()}.`);
-        const r = cleanRoutine({ title: String(args.title), task: String(args.task), code: args.kind === "code", everyMinutes: hours * 60, nextAt: first });
-        ctx.updateProject(project.id, { routines: [...(project.routines ?? []), r] });
-        return ok(`Routine ${r.id} "${r.title}" starts a new thread every ${hours} hour(s), first at ${new Date(r.nextAt).toISOString()}. The person can pause or change it in the project settings.`);
+        if (!calendar && !Number.isFinite(first)) return fail(`Give calendar, or everyHours with firstRun as an ISO 8601 time with the person's UTC offset, e.g. 2026-10-30T09:00:00+09:00. It is now ${new Date().toISOString()}.`);
+        const r = ctx.routineOp(project.id, { op: "add", routine: { title: String(args.title ?? ""), task: String(args.task ?? ""), code: args.kind === "code", ...(calendar ? { calendar } : { everyMinutes: Math.round(hours * 60), startAt: first }) } }, "agent")!;
+        const when = r.calendar ? `on the rule ${JSON.stringify(r.calendar)}` : `every ${r.everyMinutes / 60} hour(s)`;
+        return ok(`Routine ${r.id} "${r.title}" starts a new thread ${when}; next runs ${preview(r).map((t) => new Date(t).toISOString()).join(", ")}. The person can pause or change it in the schedule screen.`);
       }
-      case "list_routines":
-        return ok(JSON.stringify((project.routines ?? []).map((r) => ({ id: r.id, title: r.title, everyHours: r.everyMinutes / 60, nextRun: new Date(r.nextAt).toISOString(), paused: !!r.paused, task: r.task })), null, 1) + `\nNow: ${new Date().toISOString()}`);
+      case "list_routines": {
+        const now = Date.now();
+        return ok(JSON.stringify((project.routines ?? []).map((r) => {
+          const last = r.lastThreadId ? ctx.store.thread(r.lastThreadId) : undefined;
+          return {
+            id: r.id, title: r.title, task: r.task, revision: r.revision ?? 0,
+            ...(r.calendar ? { calendar: r.calendar } : { everyHours: r.everyMinutes / 60 }),
+            status: routineStatus(r, last?.routineRun ?? r.removedRuns?.[0], last, now),
+            nextRun: r.ended ? null : new Date(r.nextAt).toISOString(), paused: !!r.paused, ended: !!r.ended,
+            lastRun: r.lastRunAt ? new Date(r.lastRunAt).toISOString() : null,
+          };
+        }), null, 1) + `\nNow: ${new Date(now).toISOString()}`);
+      }
       case "delete_routine": {
-        const left = (project.routines ?? []).filter((r) => r.id !== String(args.routineId));
-        if (left.length === (project.routines ?? []).length) return fail(`no routine ${args.routineId}`);
-        ctx.updateProject(project.id, { routines: left });
+        ctx.routineOp(project.id, { op: "delete", id: String(args.routineId) }, "agent");
         return ok("Routine deleted.");
       }
       case "memory_read": {
@@ -239,7 +250,8 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
         return fail(`unknown tool ${call.tool}`);
     }
   } catch (err) {
-    return fail(errMsg(err));
+    // Schedule refusals carry a code the agent can act on (see ScheduleErrorCode).
+    return fail(err instanceof ScheduleError ? `Refused (${err.code}): ${err.message}` : errMsg(err));
   }
 }
 

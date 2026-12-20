@@ -40,7 +40,7 @@
   }
   .sheet-head { padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); min-height: calc(56px + env(safe-area-inset-top)); }
   .sheet-body, .dialog.library .sheet-body { flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-  .sheet-body :where(form, fieldset, label, input, textarea, select, .field, .field-row, .routine-form, .mcp-main) { min-width: 0; max-width: 100%; }
+  .sheet-body :where(form, fieldset, label, input, textarea, select, .field, .field-row, .mcp-main) { min-width: 0; max-width: 100%; }
   .dialog input:not([type="checkbox"]):not([type="radio"]), .dialog textarea, .dialog select { width: 100%; }
   .dialog .field-row { grid-template-columns: minmax(0, 1fr); }
   .dialog-actions, .row-actions { flex-wrap: wrap; }
@@ -56,8 +56,6 @@
   .settings-row > .btn { align-self: flex-start; }
   .settings-row .row-actions { display: flex; gap: 8px; }
   .settings-row .btn { white-space: nowrap; justify-content: center; }
-  .routine-when { flex-direction: column; align-items: stretch; }
-  .routine-when > * { width: 100%; }
   .routines input[type="datetime-local"], .routines .row-actions > button { min-height: 44px; }
   .allow-list li { flex-wrap: wrap; }
   .allow-list li > span { min-width: 0; overflow-wrap: anywhere; }

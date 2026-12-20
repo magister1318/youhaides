@@ -215,7 +215,7 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
   };
 
   return (
-    <div className="composer-wrap">
+    <div className="composer-wrap" data-defer-update={draft.trim() || files.length ? "" : undefined}>
       {!context && <QueuedInputs thread={thread} online={online} send={send} />}
       <div className="composer-anchor">
       {promptsOpen && <PromptPicker open onOpenChange={(v) => { setPromptsOpen(v); if (!v) requestAnimationFrame(() => box.current?.focus()); }} prompts={savedPrompts} projectId={project.id} onPick={(body) => {

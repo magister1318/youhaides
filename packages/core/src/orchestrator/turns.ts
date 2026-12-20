@@ -10,6 +10,7 @@ import { projectFolder } from "../threadMove.ts";
 import { toolsFor } from "../tools.ts";
 import type { Message, PendingInput, Project, Thread, Upload } from "../types.ts";
 import { sharedPath } from "./files.ts";
+import { firstRoutineInput, holdDelivery } from "./schedules.ts";
 import type { OrchestratorContext } from './context.ts';
 import { codexTrouble, COORDINATOR_EFFORT, errMsg, hashText, id, imagesOf, OfflineError, Runner, withAttachments } from './shared.ts';
 
@@ -175,6 +176,8 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
   const next = ctx.track(Promise.resolve().then(async () => {
     while (ctx.store.thread(thread.id) === thread && thread.pendingInputs?.length) {
       if (thread.pendingMove && !thread.activeTurnId) break;
+      // A routine's first message with an unknown outcome waits for the person (resolveRoutineRun).
+      if (thread.routineRun?.attention) break;
       const runner = ctx.runnerFor(thread);
       if (!runner) break;
       let input = thread.pendingInputs[0]!;
@@ -194,6 +197,10 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
       thread.pendingInput = input;
       const engine = ctx.store.project(thread.projectId)?.engine;
       const agy = engine === "agy" || engine === "claude";
+      if (agy && input.delivery && firstRoutineInput(thread)) {
+        holdDelivery(ctx, thread);
+        break;
+      }
       if (agy && input.delivery) {
         // No ACP turn history to verify an interrupted send. Never replay it automatically.
         ctx.acceptInput(thread, input);
@@ -219,6 +226,11 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
           break;
         }
         if ((!runner.codex && !agy) || err instanceof OfflineError) break;
+        if (firstRoutineInput(thread)) {
+          // The PC may have taken the run's first message before failing: never send it twice on our own.
+          if (input.delivery && !(err instanceof RpcRequestError)) { holdDelivery(ctx, thread); break; }
+          thread.routineRun!.failure = "delivery";
+        }
         delete thread.pendingInput;
         ctx.addMessage(thread.id, "system", translate("turns.could_not_deliver_the_message", { value: engine === "claude" ? translate("claude.failed") : agy ? agyError(err) : codexTrouble(errMsg(err)) }));
         ctx.setState(thread, "failed");

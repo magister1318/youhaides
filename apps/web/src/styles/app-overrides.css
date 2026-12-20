@@ -27,9 +27,6 @@
 .routines { display: flex; flex-direction: column; gap: 6px; }
 .routines li.paused b { opacity: 0.55; }
 .routines .row-actions { display: inline-flex; align-items: center; gap: 6px; }
-.routine-form { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
-.routine-when { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.routine-form .row-actions { justify-content: flex-end; }
 .pr-failing { color: var(--danger, #c0392b); }
 .routines .btn.small { padding: 4px 10px; font-size: 12px; }
 .routines .icon-btn { width: 24px; height: 24px; }

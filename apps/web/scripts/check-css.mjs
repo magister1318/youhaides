@@ -13,6 +13,8 @@ const root = fileURLToPath(new URL("../src/", import.meta.url));
 
 /** Classes put together at run time, so their full names never appear in the source. */
 export const DYNAMIC = new Set([
+  // scheduleView.ts: badge tone built as `tone-${tone}`.
+  "tone-brand", "tone-ok", "tone-run", "tone-warn", "tone-danger", "tone-neutral",
   // Activity.tsx: `act-${kind}` on the activity line and its motion.
   "act-thinking", "act-command", "act-fileChange", "act-webSearch", "act-tool", "act-subagent", "act-waiting", "act-writing",
   // theme / state classes built as `${state}` or `count ${kind}` from thread and runner states.

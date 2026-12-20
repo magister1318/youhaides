@@ -45,18 +45,172 @@ export interface Project {
   createdAt: number;
 }
 
-/** A recurring task: every `everyMinutes`, from `nextAt`, a new thread starts with `task`. */
+// ─────────────────────────────── schedules (see docs/SCHEDULES.md) ───────────────────────────────
+
+export type ScheduleKind = "once" | "daily" | "weekdays" | "weekly" | "monthly";
+
+/**
+ * A calendar rule, evaluated in `zone` (IANA). A wall time skipped by daylight saving runs at the
+ * next valid minute that day; a repeated one runs once, at its earlier instance.
+ */
+export interface ScheduleCalendar {
+  kind: ScheduleKind;
+  zone: string;
+  /** "HH:mm", 24-hour. */
+  time: string;
+  /** once: the day, "YYYY-MM-DD". */
+  date?: string;
+  /** once: which instance of a wall time that daylight saving repeats (default earlier). */
+  instance?: "earlier" | "later";
+  /** weekly: weekdays, 0 = Sunday … 6 = Saturday. */
+  days?: number[];
+  /** monthly: day of the month 1-31, 0 = the last day. A month without that day is skipped. */
+  day?: number;
+  /** Optional: only in these months (1-12). Not for once. */
+  months?: number[];
+  /** Optional last day, inclusive, "YYYY-MM-DD" in `zone`. Not for once. */
+  until?: string;
+}
+
+/** Why a schedule or a routine change was refused. Pages translate the code. */
+export type ScheduleErrorCode =
+  | "kind" | "zone" | "time" | "date" | "instance" | "days" | "day" | "months" | "until" | "dayNotInMonths"
+  /** The rule has no run after now (a once-rule in the past, an until date passed). */
+  | "noFuture"
+  /** Interval routines: whole minutes, at least 15. */
+  | "interval"
+  /** Interval routines: the first run time is not a valid instant. */
+  | "startAt"
+  | "titleEmpty" | "titleTooLong" | "taskEmpty" | "taskTooLong"
+  /** Same title, task and schedule as an existing routine. */
+  | "duplicate"
+  | "notFound"
+  /** The routine changed since the page read it (revision differs); reload and try again. */
+  | "changed"
+  /** The routine has no future run; only deletion is possible. */
+  | "ended"
+  | "invalid";
+
+/** A recurring task: on its calendar (or every `everyMinutes` from `nextAt`), a new thread starts with `task`. */
 export interface Routine {
   id: string;
   title: string;
   task: string;
   /** code: the thread gets a worktree (or the repository), like spawn_thread's kind "code". */
   code: boolean;
+  /**
+   * Interval routines: minutes between runs (at least 15). Calendar routines keep 1440 so an older
+   * app that ignores `calendar` runs them once a day.
+   */
   everyMinutes: number;
+  /** A calendar rule; absent for interval routines. */
+  calendar?: ScheduleCalendar;
+  /** The next slot. Server-owned: computed from the rule, never taken from a page. */
   nextAt: number;
   paused?: boolean;
+  /** No run is left (a once-rule ran, or `until` passed). Only deletion remains. */
+  ended?: boolean;
+  /** Bumped on every definition change (not on runs). Server-owned. */
+  revision?: number;
+  createdAt?: number;
+  createdBy?: RoutineActor;
+  /** The latest changes, newest first, at most 5. */
+  changes?: RoutineChange[];
+  /** Server-owned run state. */
   lastRunAt?: number;
   lastThreadId?: string;
+  /** Runs without a thread (deleted, or never created), newest first, at most 100. */
+  removedRuns?: RoutineRun[];
+}
+
+export type RoutineActor = "person" | "agent";
+
+export interface RoutineChange {
+  at: number;
+  by: RoutineActor;
+  kind: "add" | "update" | "pause" | "resume";
+}
+
+/** Why a due slot did not start a new run: the previous run of the routine is still open. */
+export type RoutineSkipReason = "pending" | "running" | "blocked" | "wake";
+
+export interface RoutineSkip {
+  at: number;
+  reason: RoutineSkipReason;
+}
+
+/** How an ended run ended. Thread states, or: cancelled by a change before it started, closed by the person without sending. */
+export type RoutineRunEnd = "done" | "review" | "idle" | "failed" | "cancelled" | "closed";
+
+/** Why a run failed: its thread could not be created, its first message could not be delivered, or its turn failed. */
+export type RoutineFailure = "spawn" | "delivery" | "turn";
+
+/** One run of a routine, kept on its thread (Thread.routineRun) or in Routine.removedRuns. */
+export interface RoutineRun {
+  routineId: string;
+  /** The routine's revision when the run was requested. */
+  revision: number;
+  /** The slot it serves (manual runs: when the person asked). */
+  scheduledAt: number;
+  requestedAt: number;
+  /** "Run now" rather than a slot. */
+  manual: boolean;
+  /** Manual runs: the page's request id, so a resent request starts nothing new. */
+  requestId?: string;
+  /** Its first turn started. */
+  startedAt?: number;
+  endedAt?: number;
+  result?: RoutineRunEnd;
+  failure?: RoutineFailure;
+  /** Where it ran. */
+  runnerId?: string;
+  engine?: Engine;
+  model?: string;
+  /** Slots that passed while this run was open (or missed before it), in all. */
+  skipped: number;
+  /** The latest of those, newest first, at most 50. */
+  skips?: RoutineSkip[];
+  /** When the coordinator was told this run holds later slots back (once per run). */
+  notified?: number;
+  /** "delivery": the first message may or may not have reached the PC; it waits for the person (retry or close). */
+  attention?: "delivery";
+  /** Recorded by 1.4.0 or earlier as `routineRun: true`: shown as an earlier run, never holds a slot. */
+  legacy?: true;
+  /** Removed runs only: the thread it had, its title, and when it was deleted. */
+  threadId?: string;
+  title?: string;
+  removedAt?: number;
+}
+
+/** What a routine is doing (see routineStatus in schedule.ts). */
+export type RoutineStatus = "scheduled" | "overdue" | "waitingPc" | "running" | "waiting" | "attention" | "failed" | "paused" | "ended";
+
+/** What a person's "run now" (or a slot) did. Hold reasons say which open run kept it from starting. */
+export type RoutineStartResult = "started" | RoutineSkipReason | "recent" | "due" | "changed" | "ended" | "paused" | "notFound" | "failed";
+
+/** The editable part of a routine as a page or an agent sends it. Either `calendar` or `everyMinutes` + `startAt`. */
+export interface RoutineDraft {
+  title: string;
+  task: string;
+  code: boolean;
+  calendar?: ScheduleCalendar | null;
+  everyMinutes?: number;
+  /** Interval routines: the first run (a passed time moves to the next slot on its grid). */
+  startAt?: number;
+}
+
+/** One change to one routine. `revision` is the revision the page last saw; a different one is refused with "changed". */
+export type RoutineOp =
+  | { op: "add"; routine: RoutineDraft & { paused?: boolean } }
+  | { op: "update"; id: string; revision: number; fields: Partial<RoutineDraft> }
+  | { op: "pause" | "resume" | "delete"; id: string; revision?: number };
+
+/** A run for the history list: Thread.routineRun with its thread, or a removed run. */
+export interface RoutineRunView extends RoutineRun {
+  threadId?: string;
+  title?: string;
+  /** The thread was deleted (Routine.removedRuns). */
+  removed?: boolean;
 }
 
 /** One kind of request a project allows without asking: an MCP tool, a command, or file changes. */
@@ -87,7 +241,8 @@ export interface PendingInput {
 }
 
 export interface Thread {
-  routineRun?: boolean;
+  /** Started by a routine. 1.4.0 stored `true`; it loads as a legacy record. */
+  routineRun?: RoutineRun;
   id: string;
   /** How full the model's context is (tokens of the last request) and how often Codex compacted it. */
   context?: { used: number; window: number | null; compactions?: number; compactedAt?: number };
@@ -470,6 +625,14 @@ export type UiEvent =
   | { type: "mcpLogin"; runnerId: string; name: string; url: string }
   /** A message the page sent could not be taken; the page keeps it to send again. */
   | { type: "sendFailed"; clientId: string; message: string }
+  /** Answer to routineOp (to the asking page). The project itself arrives as a "project" event. */
+  | { type: "routineOpResult"; requestId: string; projectId: string; ok: boolean; routineId?: string; code?: ScheduleErrorCode; routine?: Routine }
+  /** Answer to runRoutine (to the asking page). */
+  | { type: "routineRun"; requestId?: string; projectId: string; routineId: string; result: RoutineStartResult; threadId?: string }
+  /** Answer to resolveRoutineRun. "none": nothing waits on the person in that thread. */
+  | { type: "routineRunResolved"; threadId: string; action: "retry" | "close"; result: "retried" | "closed" | "changed" | "none" }
+  /** A page of a routine's runs, newest first (answer to loadRoutineRuns). */
+  | { type: "routineRuns"; projectId: string; routineId: string; before?: number; runs: RoutineRunView[]; hasMore: boolean }
   | { type: "error"; message: string };
 
 export type UiCommand =
@@ -532,7 +695,14 @@ export type UiCommand =
   | { type: "reorderProjects"; ids: string[] }
   | { type: "moveProject"; projectId: string; repoPath?: string; repoUrl?: string }
   | { type: "watchPr"; threadId: string; url: string | null }
-  | { type: "runRoutine"; projectId: string; routineId: string }
+  /** "Run now". Send a fresh requestId per click (resend the same one after a reconnect) and the revision shown. */
+  | { type: "runRoutine"; projectId: string; routineId: string; requestId?: string; revision?: number }
+  /** One routine change; answered with routineOpResult. A resent requestId gets the first answer. */
+  | { type: "routineOp"; projectId: string; requestId: string; op: RoutineOp }
+  /** A run whose first message may not have arrived (RoutineRun.attention): send it again, or close the run without sending. */
+  | { type: "resolveRoutineRun"; threadId: string; action: "retry" | "close" }
+  /** History of one routine, 20 per page; `before`: requestedAt of the last run shown. */
+  | { type: "loadRoutineRuns"; projectId: string; routineId: string; before?: number; limit?: number }
   | { type: "setAlwaysAllow"; threadId: string; on: boolean }
   | { type: "resumeThread"; threadId: string }
   | { type: "loadReview"; threadId: string }

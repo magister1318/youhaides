@@ -1,6 +1,10 @@
 import { t as translate } from "./i18n.ts";
 import type { Orchestrator } from "./orchestrator.ts";
+import { ScheduleError } from "./schedule.ts";
 import type { UiCommand, UiEvent } from "./types.ts";
+
+/** Answers to recent routine changes by request id, so a page that resends one after a reconnect changes nothing twice. */
+const routineAnswers = new Map<string, Extract<UiEvent, { type: "routineOpResult" }>>();
 
 /**
  * Runs one command from a page. Reads and results only the asking page needs go to `reply`;
@@ -167,9 +171,33 @@ export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (
     case "watchPr":
       orch.watchPr(cmd.threadId, cmd.url);
       return;
-    case "runRoutine":
-      await orch.runRoutine(cmd.projectId, cmd.routineId);
-      return;
+    case "runRoutine": {
+      const { result, thread } = await orch.startRoutine(cmd.projectId, cmd.routineId, { requestId: cmd.requestId, revision: cmd.revision });
+      return reply({ type: "routineRun", ...(cmd.requestId ? { requestId: cmd.requestId } : {}), projectId: cmd.projectId, routineId: cmd.routineId, result, ...(thread ? { threadId: thread.id } : {}) });
+    }
+    case "routineOp": {
+      const key = `${cmd.projectId}:${String(cmd.requestId)}`;
+      const known = routineAnswers.get(key);
+      if (known) return reply(known);
+      let answer: Extract<UiEvent, { type: "routineOpResult" }>;
+      try {
+        const routine = orch.routineOp(cmd.projectId, cmd.op, "person");
+        const routineId = routine?.id ?? (cmd.op && "id" in cmd.op ? cmd.op.id : undefined);
+        answer = { type: "routineOpResult", requestId: cmd.requestId, projectId: cmd.projectId, ok: true, ...(routineId ? { routineId } : {}), ...(routine ? { routine } : {}) };
+      } catch (err) {
+        if (!(err instanceof ScheduleError)) throw err;
+        answer = { type: "routineOpResult", requestId: cmd.requestId, projectId: cmd.projectId, ok: false, code: err.code, ...(cmd.op && "id" in cmd.op ? { routineId: cmd.op.id } : {}) };
+      }
+      if (cmd.requestId) {
+        routineAnswers.set(key, answer);
+        if (routineAnswers.size > 200) routineAnswers.delete(routineAnswers.keys().next().value!);
+      }
+      return reply(answer);
+    }
+    case "resolveRoutineRun":
+      return reply({ type: "routineRunResolved", threadId: cmd.threadId, action: cmd.action, result: await orch.resolveRoutineRun(cmd.threadId, cmd.action === "retry" ? "retry" : "close") });
+    case "loadRoutineRuns":
+      return reply({ type: "routineRuns", projectId: cmd.projectId, routineId: cmd.routineId, ...(cmd.before !== undefined ? { before: cmd.before } : {}), ...orch.routineRuns(cmd.projectId, cmd.routineId, cmd.before, cmd.limit) });
     case "deleteThread":
       orch.deleteThread(cmd.threadId);
       return;
@@ -180,7 +208,8 @@ export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (
       await orch.resumeThread(cmd.threadId);
       return;
     case "updateProject":
-      orch.updateProject(cmd.projectId, cmd);
+      try { orch.updateProject(cmd.projectId, cmd); }
+      catch (err) { if (err instanceof ScheduleError) return reply({ type: "error", message: translate("schedule.refused", { code: err.code }) }); throw err; }
       return;
   }
 }
