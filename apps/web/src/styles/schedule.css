@@ -370,7 +370,21 @@
 }
 
 .sched-editor > .sheet-body { flex: 1; min-height: 0; overflow-y: auto; }
+
+/* The sheet body scrolls; Cancel/Save stay pinned to its bottom edge on short screens. */
 .sched-form { gap: 16px; }
+
+.sched-form > .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: auto;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  /* Cover the sheet body's bottom padding so fields never peek out below the buttons. */
+  box-shadow: 0 24px 0 var(--surface);
+}
 
 .sched-label-row {
   display: flex;
