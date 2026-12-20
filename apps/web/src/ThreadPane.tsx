@@ -15,6 +15,7 @@ import { ExportDialog } from "./Backup.tsx";
 import { MoreMenu } from './MoreMenu.tsx';
 import { useNarrow } from "./panes.ts";
 import { ReviewPanel } from "./Review.tsx";
+import { RoutineRunInfo } from "./RoutineRunInfo.tsx";
 import { Ago, IconButton, Progress, StatePill, parseChecklist } from "./ui.tsx";
 import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
 type Send = (cmd: PageCommand) => void;
@@ -101,6 +102,7 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
             )}
             {thread.worktree && <span className="muted small"><GitBranch size={12} /> {thread.worktree.branch}</span>}
             <ContextMeter context={thread.context} />
+            <RoutineRunInfo thread={thread} project={project} />
             {thread.wake && (
               <button className="muted small link-btn" title={translate("threadPane.note_click_to_cancel_the_schedule", { note: thread.wake.note })} onClick={() => send({ type: "cancelWake", threadId: thread.id })}>
                 <AlarmClock size={12} /> {formatDate(thread.wake.at, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}{translate("threadPane.wake_scheduled_cancel")}{" "}</button>

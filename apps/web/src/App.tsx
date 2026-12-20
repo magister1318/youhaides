@@ -7,6 +7,7 @@ import { AppHeader } from './AppHeader.tsx';
 import { Composer } from "./Composer.tsx";
 import { MessageList } from "./Conversation.tsx";
 import { Inbox } from "./Inbox.tsx";
+import { ScheduleManager } from "./ScheduleManager.tsx";
 import { loadShare, removeShare } from "./share.ts";
 import { Sidebar } from './Sidebar.tsx';
 import { ThreadList } from './ThreadList.tsx';
@@ -122,6 +123,7 @@ export function App() {
       </div>
       {state.error && <div className="feature-error" role="alert"><span>{state.error}</span><button className="icon-btn" aria-label={translate("app.dismiss_notification")} onClick={clearError}><X size={18} /></button></div>}
       <AppDialogs workspace={workspace} />
+      <ScheduleManager state={state} send={send} onSelect={select} />
     </Tooltip.Provider>
   );
 }
