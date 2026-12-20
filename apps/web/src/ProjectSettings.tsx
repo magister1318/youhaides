@@ -2,7 +2,7 @@ import { t as translate, effortLabel } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import type { ModelChoice, ModelOption, Project } from "../../../packages/core/src/types.ts";
 import * as Dialog from "./Dialog.tsx";
-import { RoutineList } from "./Routines.tsx";
+import { openSchedules } from "./scheduleNav.ts";
 import { type PageCommand } from "./useYouhaness.ts";
 
 type Send = (cmd: PageCommand) => void;
@@ -109,7 +109,8 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
             </>}
             <div className="field">
               <div className="field-label">{translate("projectSettings.routines")}</div>
-              <RoutineList projectId={project.id} routines={project.routines ?? []} send={send} />
+              <span className="muted small">{translate("schedule.settings_hint", { count: project.routines?.length ?? 0 })}</span>
+              <button type="button" className="link small sched-open-link" onClick={() => openSchedules({ projectId: project.id })}>{translate("schedule.open")}</button>
             </div>
             <LocationField project={project} location={location} send={send} />
             <div className="dialog-actions">

@@ -1,7 +1,7 @@
 import { systemLocale } from "../../../packages/core/src/preferences.ts";
 import { t as translate } from "./i18n/index.ts";
 import { useEffect, useReducer, useRef, useCallback } from "react";
-import type { FolderListing, McpServerView, McpStatus, Project, RunnerInfo, Snapshot, Thread, LibraryItem, ThreadReview, SearchHit, UiCommand, UiEvent, Diagnostics, UploadThumbnail, ThreadMoveInfo } from "../../../packages/core/src/types.ts";
+import type { FolderListing, McpServerView, McpStatus, Project, RunnerInfo, Snapshot, Thread, LibraryItem, ThreadReview, SearchHit, UiCommand, UiEvent, RoutineRunView, Diagnostics, UploadThumbnail, ThreadMoveInfo } from "../../../packages/core/src/types.ts";
 import { base64Size, checkUploadSizes } from "../../../packages/core/src/files.ts";
 import { appFetch, openAppSocket, tunnelUrl, type AppSocket } from "./phone/transport.ts";
 import { activeLink, isRemote } from "./phone/link.ts";
@@ -75,7 +75,13 @@ export interface YouhanessState extends Snapshot {
   mcpLogin: { runnerId: string; name: string; url: string } | null;
   /** Messages on their way; each leaves once Youhaness shows it back. */
   outbox: Outgoing[];
+  /** Run history pages loaded per routine id, newest first. */
+  routineRuns: Record<string, { runs: RoutineRunView[]; hasMore: boolean; received: number }>;
+  /** Answers to this page's routine changes and runs, by request id (thread id for resolveRoutineRun). */
+  routineReplies: Record<string, RoutineReply>;
 }
+
+export type RoutineReply = Extract<UiEvent, { type: "routineOpResult" | "routineRun" | "routineRunResolved" }>;
 
 const empty: YouhanessState = {
   connected: false,
@@ -92,6 +98,8 @@ const empty: YouhanessState = {
   mcp: null,
   mcpLogin: null,
   outbox: [],
+  routineRuns: {},
+  routineReplies: {},
   runners: [],
   projects: [],
   threads: [],
@@ -140,6 +148,12 @@ function saveOutbox(list: Outgoing[]): void {
   } catch {
     /* a private window or a full disk: held messages last until the page closes */
   }
+}
+
+/** Replies are looked up right after they arrive; the latest 100 are plenty. */
+function keepRecent<T>(map: Record<string, T>): Record<string, T> {
+  const keys = Object.keys(map);
+  return keys.length > 100 ? Object.fromEntries(keys.slice(-100).map((k) => [k, map[k]!])) : map;
 }
 
 const withoutArrived = (outbox: Outgoing[], ids: Set<string>) => (ids.size ? outbox.filter((o) => !ids.has(o.clientId)) : outbox);
@@ -196,10 +210,20 @@ export function reduceState(s: YouhanessState, e: Action): YouhanessState {
       return { ...s, memory: { ...s.memory, [e.projectId]: e.files } };
     case "notice":
       return { ...s, notice: e.message };
+    // The schedules page shows these answers where the person asked.
     case "routineOpResult":
-      return e.ok ? s : { ...s, error: translate("routines.not_saved", { code: e.code ?? "invalid" }) };
     case "routineRun":
-      return e.result === "started" ? s : { ...s, notice: translate("routines.did_not_start", { result: e.result }) };
+      return e.requestId ? { ...s, routineReplies: keepRecent({ ...s.routineReplies, [e.requestId]: e }) } : s;
+    case "routineRunResolved":
+      return { ...s, routineReplies: keepRecent({ ...s.routineReplies, [e.threadId]: e }) };
+    case "routineRuns": {
+      const previous = s.routineRuns[e.routineId];
+      // A first page replaces the newest rows and keeps older pages loaded below them.
+      const older = e.before === undefined ? (previous && previous.runs.length > e.runs.length ? previous.runs.filter((r) => r.requestedAt < (e.runs.at(-1)?.requestedAt ?? Infinity)) : []) : [];
+      const runs = e.before === undefined ? [...e.runs, ...older] : [...(previous?.runs ?? []).filter((r) => r.requestedAt >= e.before!), ...e.runs];
+      const hasMore = e.before === undefined && older.length ? previous!.hasMore : e.hasMore;
+      return { ...s, routineRuns: { ...s.routineRuns, [e.routineId]: { runs, hasMore, received: (previous?.received ?? 0) + 1 } } };
+    }
     case "folders":
       return { ...s, folders: { ...s.folders, [e.runnerId]: e.listing } };
     case "mcp":
