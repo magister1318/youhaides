@@ -6,7 +6,9 @@ Connecting first tries the GitHub CLI's existing sign-in. The app reads its cred
 
 With daily backup enabled, Youhaness checks at startup and hourly while running. It attempts a backup once a day and skips a commit when the snapshot has the same contents. **Back up now** checks immediately. GitHub writes use the Git Data API, reuse unchanged blobs, and update the default branch without forcing it. A branch change triggers one retry. The PC label defaults to `PC 1` and is editable.
 
-## Version 1 layout
+## Layout (format version 2; version 1 still restores)
+
+Version 2 (1.5.0) adds calendar rules, revisions and run history to `routines.json` and run records to thread JSON. Restore checks calendar rules again and caps run history; see [SCHEDULES.md](SCHEDULES.md).
 
 ```text
 youhaness-backup.json

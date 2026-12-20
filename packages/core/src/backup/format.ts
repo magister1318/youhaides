@@ -6,12 +6,15 @@ import { t } from "../i18n.ts";
 import { isLanguage } from "../preferences.ts";
 import type { Settings } from "../settings.ts";
 import type { Store, StoreData } from "../store.ts";
-import type { Attachment, Decision, Message, OutputFile, Project, Routine, SavedPrompt, Thread } from "../types.ts";
+import { cleanCalendar, CHANGES_KEPT, legacyRun, REMOVED_RUNS_KEPT, SKIPS_KEPT } from "../schedule.ts";
+import type { Attachment, Decision, Message, OutputFile, Project, Routine, RoutineRun, SavedPrompt, Thread } from "../types.ts";
 
 export const manifestPath = "youhaness-backup.json";
 export const MB = 1024 * 1024;
 export const MAX_FILE = 80 * MB;
 export const MAX_BACKUP = 512 * MB;
+/** 2 (1.5.0): routines may carry calendar rules, revisions and run history; threads carry run records. 1 still restores. */
+export const BACKUP_VERSION = 2;
 export type BackupTree = Map<string, Buffer>;
 export interface Manifest extends BackupSummary {
   format: "youhaness-backup";
@@ -151,7 +154,7 @@ export async function buildBackup(
     const threadIds = new Set(threads.map((thread) => thread.id));
     projects.push({ id: project.id, name: project.name, threads: threads.length });
     add(`${base}/project.json`, json(portableProject(project)));
-    if (project.routines !== undefined) routines[project.id] = project.routines;
+    if (project.routines !== undefined) routines[project.id] = project.routines.map((r) => boundedRoutine(r));
     add(`${base}/decisions.json`, json(store.decisions.filter((decision) => threadIds.has(decision.threadId))));
     for (const thread of threads) {
       add(`${base}/threads/${thread.id}.json`, json(portableThread(thread)));
@@ -195,7 +198,7 @@ export async function buildBackup(
   add("routines.json", json(routines));
   add("settings.json", json(portableSettings(settings.snapshot())));
   const manifest: Manifest = {
-    format: "youhaness-backup", version: 1, appVersion, createdAt: now.toISOString(), pcLabel: options.pcLabel, projects,
+    format: "youhaness-backup", version: BACKUP_VERSION, appVersion, createdAt: now.toISOString(), pcLabel: options.pcLabel, projects,
     skippedFiles: [...skipped].map(([path, reason]) => ({ path, reason })),
     files: Object.fromEntries([...tree].map(([path, contents]) => [path, { size: contents.length, sha: gitBlobSha(contents) }])),
   };
@@ -205,7 +208,7 @@ export async function buildBackup(
 
 export function readManifest(data: Buffer | undefined): Manifest {
   const manifest = parseJson(data);
-  if (!plain(manifest) || manifest.format !== "youhaness-backup" || manifest.version !== 1 || typeof manifest.appVersion !== "string"
+  if (!plain(manifest) || manifest.format !== "youhaness-backup" || (manifest.version !== 1 && manifest.version !== BACKUP_VERSION) || typeof manifest.appVersion !== "string"
     || typeof manifest.createdAt !== "string" || !Number.isFinite(Date.parse(manifest.createdAt)) || typeof manifest.pcLabel !== "string"
     || !Array.isArray(manifest.projects) || !Array.isArray(manifest.skippedFiles) || !plain(manifest.files)) throw invalid();
   const ids = new Set<string>();
@@ -238,6 +241,29 @@ function record<T>(value: unknown): T {
 function records<T>(value: unknown): T[] {
   if (!Array.isArray(value)) throw invalid();
   return value.map(record<T>);
+}
+
+/** A routine with its histories cut to their limits; on restore its calendar is validated too. */
+function boundedRoutine(r: Routine, restoring = false): Routine {
+  const out: Routine = { ...r };
+  if (restoring && out.calendar !== undefined) {
+    try { out.calendar = cleanCalendar(out.calendar); } catch { throw invalid(); }
+  }
+  if (out.removedRuns !== undefined) {
+    if (!Array.isArray(out.removedRuns)) throw invalid();
+    out.removedRuns = out.removedRuns.filter((run) => plain(run) && typeof run.routineId === "string" && Number.isFinite(run.requestedAt))
+      .slice(0, REMOVED_RUNS_KEPT).map((run) => ({ ...run, ...(Array.isArray(run.skips) ? { skips: run.skips.slice(0, SKIPS_KEPT) } : {}) }));
+  }
+  if (out.changes !== undefined) out.changes = Array.isArray(out.changes) ? out.changes.slice(0, CHANGES_KEPT) : undefined;
+  return out;
+}
+
+/** A thread's run record from a backup: 1.4.0 wrote `true`. */
+function restoredRun(run: unknown, createdAt: number): RoutineRun | undefined {
+  if (run === true) return legacyRun("", createdAt);
+  if (!plain(run) || typeof run.routineId !== "string" || !Number.isFinite(run.requestedAt)) return undefined;
+  const value = run as unknown as RoutineRun;
+  return Array.isArray(value.skips) ? { ...value, skips: value.skips.slice(0, SKIPS_KEPT) } : value;
 }
 
 function folderExists(path: string): boolean {
@@ -287,6 +313,8 @@ export function restoreBackup(tree: BackupTree, store: Store, settings: Settings
       incoming.routines = records<Routine>(routines[entry.id]);
       if (incoming.routines.some((r) => typeof r.title !== "string" || typeof r.task !== "string" || typeof r.code !== "boolean"
         || !Number.isFinite(r.nextAt) || !Number.isFinite(r.everyMinutes) || r.everyMinutes < 15)) throw invalid();
+      // Rules are checked again here: a backup is data from outside, maybe from a newer version.
+      incoming.routines = incoming.routines.map((r) => boundedRoutine(r, true));
     }
     const importedThreads = new Map<string, Thread>();
     const threadMeta = [...tree.keys()].filter((path) => path.startsWith(`${base}/threads/`) && path.endsWith(".json"));
@@ -299,6 +327,7 @@ export function restoreBackup(tree: BackupTree, store: Store, settings: Settings
         || typeof thread.title !== "string" || typeof thread.checklist !== "string"
         || !Number.isFinite(thread.createdAt) || !Number.isFinite(thread.updatedAt)) throw invalid();
       const imported = portableThread(thread);
+      if (thread.routineRun !== undefined) imported.routineRun = restoredRun(thread.routineRun, thread.createdAt);
       if (thread.kind === "coordinator" && incoming.repoPath) imported.cwd = incoming.repoPath;
       importedThreads.set(thread.id, imported);
       threadIds.add(thread.id.toLowerCase());

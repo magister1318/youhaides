@@ -237,3 +237,53 @@ test("GitHub defers a rate-limited request to the supplied retry time", async ()
     error instanceof GitHubError && error.status === 403 && !!error.retryAt && error.retryAt >= now + 60_000);
   assert.equal(calls, 1);
 });
+
+/** The tree with files replaced (manifest sizes and hashes kept consistent), optionally as another format version. */
+function rewritten(tree: Map<string, Buffer>, files: Record<string, unknown>, version?: number): Map<string, Buffer> {
+  const out = new Map(tree);
+  const manifest = JSON.parse(out.get(manifestPath)!.toString("utf8"));
+  for (const [path, value] of Object.entries(files)) {
+    const bytes = Buffer.from(JSON.stringify(value));
+    out.set(path, bytes);
+    manifest.files[path] = { size: bytes.length, sha: gitBlobSha(bytes) };
+  }
+  if (version !== undefined) manifest.version = version;
+  out.set(manifestPath, Buffer.from(JSON.stringify(manifest)));
+  return out;
+}
+
+test("format 2 carries calendar routines and run history; format 1 backups restore unchanged", async () => {
+  const source = await fixture();
+  const removed = Array.from({ length: 130 }, (_, i) => ({ routineId: "r2", revision: 1, scheduledAt: i, requestedAt: i, manual: false, skipped: 0, skips: Array.from({ length: 70 }, (_, j) => ({ at: j, reason: "running" })) }));
+  source.store.project("p1")!.routines = [
+    { id: "r1", title: "Routine", task: "Task", everyMinutes: 60, code: false, nextAt: +source.at },
+    { id: "r2", title: "Weekly", task: "Task", everyMinutes: 1440, code: false, nextAt: +source.at, revision: 3, calendar: { kind: "weekly", zone: "Europe/Berlin", time: "09:00", days: [1] }, removedRuns: removed as never },
+  ];
+  const tree = await source.exportTree();
+  assert.equal(readManifest(tree.get(manifestPath)).version, 2);
+  const exported = JSON.parse(tree.get("routines.json")!.toString("utf8")).p1;
+  assert.equal(exported[1].removedRuns.length, 100, "history is capped in the backup");
+
+  const store = new Store(openBackend(dir()));
+  restoreBackup(tree, store, new MemorySettings(), dir());
+  const [plain, weekly] = store.project("p1")!.routines!;
+  assert.deepEqual(plain, { id: "r1", title: "Routine", task: "Task", everyMinutes: 60, code: false, nextAt: +source.at });
+  assert.deepEqual(weekly!.calendar, { kind: "weekly", zone: "Europe/Berlin", time: "09:00", days: [1] });
+  assert.equal(weekly!.removedRuns!.length, 100);
+  assert.equal(weekly!.removedRuns![0]!.skips!.length, 50);
+
+  // A backup written by 1.4.0: version 1, interval routines, `routineRun: true` threads.
+  const legacyThread = { ...JSON.parse(tree.get("projects/p1/threads/t1.json")!.toString("utf8")), routineRun: true };
+  const v1 = rewritten(tree, { "routines.json": { p1: [{ id: "r1", title: "Routine", task: "Task", everyMinutes: 60, code: false, nextAt: 5 }] }, "projects/p1/threads/t1.json": legacyThread }, 1);
+  const old = new Store(openBackend(dir()));
+  restoreBackup(v1, old, new MemorySettings(), dir());
+  assert.deepEqual(old.project("p1")!.routines, [{ id: "r1", title: "Routine", task: "Task", everyMinutes: 60, code: false, nextAt: 5 }]);
+  assert.equal(old.thread("t1")!.routineRun?.legacy, true);
+
+  // Calendars are checked again on restore.
+  const bad = rewritten(tree, { "routines.json": { p1: [{ id: "r3", title: "Bad", task: "Task", everyMinutes: 1440, code: false, nextAt: 5, calendar: { kind: "monthly", zone: "Mars/Base", time: "09:00", day: 1 } }] } });
+  const refused = new Store(openBackend(dir()));
+  assert.throws(() => restoreBackup(bad, refused, new MemorySettings(), dir()));
+  assert.equal(refused.projects.length, 0);
+  assert.throws(() => readManifest(rewritten(tree, {}, 3).get(manifestPath)));
+});
