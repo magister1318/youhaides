@@ -7,3 +7,5 @@ When Playwright is available on the Node module path, the script also checks onb
 `node e2e/office.cjs` uses the same local mock setup with Playwright to check Word, PowerPoint, and Excel previews. The fixture documents are in `e2e/office/`.
 
 For phone connection, build the local and remote web apps, install Chromium with `npx playwright install chromium`, and run `node --import tsx e2e/stage2-phone.mjs`. This runs a loopback GitHub mock and checks both the WebRTC direct connection and the Data connection through the signal repository. `YOUHANESS_S2_SHOTS` saves the phone and PC wizard screenshots in light and dark. The QR in those screenshots uses fixture credentials.
+
+`node e2e/reading-position.cjs` checks at 390×844 that the message being read moves at most 4 px when a row above it grows and when older messages load above it. `node e2e/result-seen.cjs` checks that a finished thread's result counts as seen only after the thread is opened and the result is shown. Both use the same local mock setup and need the web build.

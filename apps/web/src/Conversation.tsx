@@ -50,7 +50,7 @@ export function MessageList({ state, send, thread, onSelect, openId, confirmAt }
     overscan: 6,
     getItemKey: (i) => itemKey(items[i]!),
   });
-  // Browser scroll position is authoritative while reading. History insertion is compensated below.
+  // The reading anchor below keeps the view in place; the virtualizer must not move it too.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange=()=>false;
   const total = virtualizer.getTotalSize();
 
@@ -80,27 +80,42 @@ export function MessageList({ state, send, thread, onSelect, openId, confirmAt }
     send({type:"seeCompletions",items:[{threadId:thread.id,at}],seen:true});
   },[state.connected,thread.completion?.at,thread.completion?.seen,thread.activeTurnId,thread.state,last?.partial,last?.id,confirmAt,stuck,active,lastVisible,covered]);
 
-  // Scrolling near the top loads the previous page and keeps the view where it was.
-  const anchor = useRef<{ height: number; top: number } | null>(null);
-  const loading = useRef(false);
-  const firstKey = items[0] ? itemKey(items[0]) : null;
+  // The message being read stays where it is on screen while rows above it change
+  // height (an image or code block finishing layout) or older messages load above it.
+  // Browser scroll anchoring cannot follow the virtual rows (`overflow-anchor: none` on
+  // `.messages`), so the first row in view is remembered by its key with its offset from
+  // the top, and put back after every layout change. When scrollTop changed since the
+  // anchor was taken, the person scrolled: the anchor is taken again instead.
+  const list = useRef<HTMLDivElement>(null);
+  const reading = useRef<{ key: string; offset: number; scrollTop: number } | null>(null);
+  const indexOfKey = useMemo(() => new Map(items.map((it, i) => [itemKey(it), i])), [items]);
+  const listTop = (el: HTMLDivElement) =>
+    list.current ? list.current.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop : 0;
+  const takeAnchor = (el: HTMLDivElement) => {
+    const base = listTop(el), top = el.scrollTop;
+    const first = virtualizer.measurementsCache.find((m) => base + m.end > top);
+    reading.current = first ? { key: String(first.key), offset: base + first.start - top, scrollTop: top } : null;
+  };
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && anchor.current) {
-      if(Math.abs(el.scrollTop-anchor.current.top)<2)el.scrollTop = el.scrollHeight - anchor.current.height + anchor.current.top;
-      anchor.current = null;
-    }
-    loading.current = false;
-  }, [firstKey, hasOlder, state.historyReceived?.[thread.id]]);
-  useEffect(() => {
-    loading.current = false;
-    anchor.current = null;
-  }, [thread.id]);
+    if (!el) return;
+    if (follow.current) { reading.current = null; return; }
+    const a = reading.current;
+    const i = a && Math.abs(el.scrollTop - a.scrollTop) < 1 ? indexOfKey.get(a.key) : undefined;
+    const m = i === undefined ? undefined : virtualizer.measurementsCache[i];
+    if (!a || !m) return takeAnchor(el);
+    const want = listTop(el) + m.start - a.offset;
+    if (Math.abs(want - el.scrollTop) > 0.5) el.scrollTop = want;
+    a.scrollTop = el.scrollTop;
+  });
+
+  // Scrolling near the top loads the previous page; the anchor keeps the view where it was.
+  // A view still following the bottom (a short thread filling up) keeps following it.
+  const loading = useRef(false);
+  useEffect(() => { loading.current = false; }, [thread.id, hasOlder, state.historyReceived?.[thread.id]]);
   const maybeLoadOlder = (el: HTMLDivElement) => {
     if (!hasOlder || loading.current || el.scrollTop > 300) return;
     loading.current = true;
-    anchor.current = { height: el.scrollHeight, top: el.scrollTop };
-    setStuck(false);
     send({ type: "loadHistory", threadId: thread.id, before: messages[0]?.id, limit: 150 });
   };
   // A thread opened for the first time has only its last reply: load more until the view is full.
@@ -119,6 +134,7 @@ export function MessageList({ state, send, thread, onSelect, openId, confirmAt }
           setFar(el.scrollHeight-el.scrollTop>=2*el.clientHeight);
           follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<60;
           setStuck(follow.current);
+          if (!follow.current) takeAnchor(el);
           maybeLoadOlder(el);
         }}
       >
@@ -142,7 +158,7 @@ export function MessageList({ state, send, thread, onSelect, openId, confirmAt }
             </p>
           </div>
         )}
-        <div className="virtual" style={{ height: total }}>
+        <div className="virtual" ref={list} style={{ height: total }}>
           {virtualizer.getVirtualItems().map((row) => {
             const it = items[row.index]!;
             return (
