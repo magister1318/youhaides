@@ -10,7 +10,7 @@
   --active: #e1e5e1;
   --text: #1c1f1d;
   --text-2: #4d534f;
-  --muted: #868c88;
+  --muted: #5f6662;
   --border: #e3e6e2;
   --border-strong: #cfd4cf;
   --accent: #a33e0c;
@@ -20,6 +20,7 @@
   --on-accent: #0a1c4a;
   --brand: #0b2a6b;
   --working: #2f6fdb;
+  --success: #147251;
   --warn: #c7811a;
   --phone-slow-bg: #f4ebce;
   --phone-slow-text: #30250f;
@@ -33,7 +34,46 @@
   --shadow-sm: 0 1px 2px rgb(16 24 20 / 6%);
   --shadow: 0 2px 8px rgb(16 24 20 / 6%), 0 0 0 1px rgb(16 24 20 / 4%);
   --shadow-lg: 0 16px 48px rgb(16 24 20 / 18%), 0 0 0 1px rgb(16 24 20 / 6%);
+  --radius-full: 999px;
   --content: 760px;
+  --dialog-top: min(10vh, 72px);
+
+  /* Type scale: six steps. Use these rather than raw px font sizes. */
+  --fs-xs: 11px;
+  --fs-sm: 12.5px;
+  --fs-md: 13.5px;
+  --fs-body: 14.5px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+
+  /* Spacing on a 4px grid. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+
+  /* Stacking order, lowest first. */
+  --z-raised: 1;
+  --z-sticky: 2;
+  --z-sheet-back: 28;
+  --z-sheet: 29;
+  --z-overlay: 30;
+  --z-dialog: 31;
+  --z-dialog-pop: 32;
+  --z-menu: 35;
+  --z-viewer: 40;
+  --z-float: 45;
+  --z-toast: 50;
+  --z-alert: 60;
+
+  /* Motion. */
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --t-fast: 120ms;
+  --t-base: 200ms;
+  --loop: 1.2s;
+  --loop-slow: 2.4s;
 
   color-scheme: light;
 }
@@ -48,7 +88,7 @@
     --active: #313633;
     --text: #e9ecea;
     --text-2: #bcc2be;
-    --muted: #868d89;
+    --muted: #b3bbb7;
     --border: #2e3230;
     --border-strong: #3d4340;
     --accent: #ff9b54;
@@ -58,6 +98,9 @@
     --on-accent: #0a1c4a;
     --brand: #bacbff;
     --working: #6b9cf0;
+    --success: #72d9ad;
+    --warn: #e0a64a;
+    --danger: #ef7070;
     --phone-slow-bg: #d6c597;
     --phone-slow-border: #b6a578;
     --code-bg: #171918;
@@ -74,7 +117,7 @@
     --active: #313633;
     --text: #e9ecea;
     --text-2: #bcc2be;
-    --muted: #868d89;
+    --muted: #b3bbb7;
     --border: #2e3230;
     --border-strong: #3d4340;
     --accent: #ff9b54;
@@ -84,6 +127,9 @@
     --on-accent: #0a1c4a;
     --brand: #bacbff;
     --working: #6b9cf0;
+    --success: #72d9ad;
+    --warn: #e0a64a;
+    --danger: #ef7070;
     --phone-slow-bg: #d6c597;
     --phone-slow-border: #b6a578;
     --code-bg: #171918;
@@ -97,6 +143,7 @@ html, body, #root { height: 100%; }
 body { margin: 0; font-family: var(--font); font-size: 14.5px; line-height: 1.5; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.msg[tabindex]:focus-visible, .link-btn:focus-visible { outline: 2px solid var(--accent); }
 button:disabled { cursor: default; opacity: .45; }
 input, textarea { font: inherit; color: inherit; }
 a { color: var(--accent); text-decoration: none; }
@@ -136,7 +183,8 @@ kbd { font-family: var(--font); font-size: 11px; color: var(--muted); border: 1p
   .thread-context-button { opacity: 1; pointer-events: auto; }
   .thread-list-row .list-thread { padding-right: 54px; }
 }
-.context-actions, .prompt-list { display: flex; flex-direction: column; gap: 8px; }
+.prompt-list { display: flex; flex-direction: column; gap: 8px; }
+.context-actions { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px; }
 .prompt-picker input { width: 100%; min-height: 40px; margin-bottom: 12px; }
 .prompt-picker .palette-item { display: flex; flex-direction: column; align-items: stretch; min-height: 44px; text-align: left; }
 .composer-anchor { position: relative; max-width: var(--content); margin: 0 auto; }
@@ -174,20 +222,26 @@ kbd { font-family: var(--font); font-size: 11px; color: var(--muted); border: 1p
 .tooltip kbd { color: inherit; opacity: .7; border-color: currentColor; }
 
 /* Status */
-.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
-.dot.working { background: var(--working); box-shadow: 0 0 0 3px color-mix(in srgb, var(--working) 22%, transparent); animation: pulse 1.4s infinite; }
+.dot { display: inline-block; width: 7px; min-width: 7px; max-width: 7px; height: 7px; min-height: 7px; max-height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+/* A working state dot is a place marker; the activity line is what moves. */
+.dot.working { background: var(--working); box-shadow: 0 0 0 3px color-mix(in srgb, var(--working) 22%, transparent); }
 .dot.blocked { background: var(--warn); }
 .dot.done { background: var(--accent); }
 .dot.review { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); flex: none; min-height: 7px; }
 .dot.failed { background: var(--danger); }
-@keyframes pulse { 50% { opacity: .45; } }
 .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--hover); color: var(--text-2); }
 .pill.working { background: color-mix(in srgb, var(--working) 14%, transparent); color: var(--working); }
 .pill.blocked { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 .pill.done { background: var(--accent-soft); color: var(--accent); }
 .pill.failed { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
-.spinner { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: spin .8s linear infinite; vertical-align: -2px; flex: none; }
+.spinner { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--working); animation: spin .8s linear infinite; vertical-align: -2px; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .progress { display: inline-block; width: 44px; height: 4px; border-radius: 4px; background: var(--border); overflow: hidden; flex: none; }
 .progress > span { display: block; height: 100%; background: var(--accent); transition: width .3s; }
 
+/* Motion: paused while the window is hidden (main.tsx sets html.hidden), and off for people who asked for less. */
+html.hidden *, html.hidden *::before, html.hidden *::after { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .spinner { border-color: var(--working); }
+}

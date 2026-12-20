@@ -1,4 +1,4 @@
-import {tr} from "./labels.ts";
+import { t as translate } from "./i18n/index.ts";
 import { useEffect, useReducer, useRef, useState } from "react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ChevronDown, Maximize, Minimize, Minus, Pause, Play, Plus, Volume2, VolumeX } from "lucide-react";
@@ -6,7 +6,7 @@ import { clampPan, containScale, createImageGeometry, imageGeometry, pinchPair, 
 import { swipeStep } from "./gallery.ts";
 import { IconButton } from "./ui.tsx";
 
-export function fitLabels():Record<FitMode,string>{return { contain: tr("화면 맞춤","Fit","全体"), width: tr("폭 맞춤","Width","幅"), height: tr("높이 맞춤","Height","高さ"), original: tr("원본 크기","Original","原寸") }}
+export function fitLabels():Record<FitMode,string>{return { contain: translate("videoPlayer.fit"), width: translate("videoPlayer.width"), height: translate("videoPlayer.height"), original: translate("videoPlayer.original") }}
 const RATES = [1, 1.5, 2, 0.5];
 const MAX_SCALE = 16;
 
@@ -230,9 +230,9 @@ export function VideoPlayer({ src, autoPlay, onError, onStep, onMeta }: {
         />
       </div>
       <div className="vp-bar" onPointerDown={(e) => e.stopPropagation()}>
-        <IconButton label={playing ? tr("일시정지 (Space)","Pause (Space)","一時停止 (Space)") : tr("재생 (Space)","Play (Space)","再生 (Space)")} onClick={toggle}>{playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}</IconButton>
+        <IconButton label={playing ? translate("videoPlayer.pause_space") : translate("videoPlayer.play_space")} onClick={toggle}>{playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}</IconButton>
         <span className="vp-time" title={image?image.width+"×"+image.height:""}>{clock(time)}</span>
-        <input className="vp-seek" type="range" min={0} max={duration || 0} step="any" value={Math.min(time, duration || 0)} aria-label={tr("재생 위치","Position","再生位置")}
+        <input className="vp-seek" type="range" min={0} max={duration || 0} step="any" value={Math.min(time, duration || 0)} aria-label={translate("videoPlayer.position")}
           style={{ "--vp-fill": `${duration ? (time / duration) * 100 : 0}%` } as React.CSSProperties}
           onChange={(e) => seekTo(Number(e.target.value))}
           onKeyDown={(e) => {
@@ -241,31 +241,31 @@ export function VideoPlayer({ src, autoPlay, onError, onStep, onMeta }: {
             seekTo(time + (e.key === "ArrowLeft" ? -5 : 5));
           }} />
         {!tiny&&<span className="vp-time">{clock(duration)}</span>}{width>850&&image&&<span className="vp-time">{image.width}×{image.height}</span>}
-        <IconButton label={muted ? tr("소리 켜기 (M)","Unmute (M)","ミュート解除 (M)") : tr("음소거 (M)","Mute (M)","ミュート (M)")} onClick={toggleMute}>{muted || volume === 0 ? <VolumeX size={17} /> : <Volume2 size={17} />}</IconButton>
-        {!compact && <input className="vp-volume" type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume} aria-label={tr("음량","Volume","音量")}
+        <IconButton label={muted ? translate("videoPlayer.unmute_m") : translate("videoPlayer.mute_m")} onClick={toggleMute}>{muted || volume === 0 ? <VolumeX size={17} /> : <Volume2 size={17} />}</IconButton>
+        {!compact && <input className="vp-volume" type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume} aria-label={translate("videoPlayer.volume")}
           style={{ "--vp-fill": `${(muted ? 0 : volume) * 100}%` } as React.CSSProperties}
           onChange={(e) => { const el = v(); if (el) { el.volume = Number(e.target.value); el.muted = el.volume === 0; } }} />}
-        {<button className="vp-rate" title={tr("재생 속도","Speed","再生速度")} aria-label={tr("재생 속도","Speed","再生速度")+" "+rate+"×"} onClick={() => { const el = v(); if (el) el.playbackRate = RATES[(RATES.indexOf(rate) + 1) % RATES.length] ?? 1; }}>{rate}×</button>}
+        {<button className="vp-rate" title={translate("videoPlayer.speed")} aria-label={translate("videoPlayer.speed")+" "+rate+"×"} onClick={() => { const el = v(); if (el) el.playbackRate = RATES[(RATES.indexOf(rate) + 1) % RATES.length] ?? 1; }}>{rate}×</button>}
         <span className="vp-sep" />
         {compact ? (
           <Dropdown.Root>
-            <Dropdown.Trigger asChild><button className="vp-fit-menu" disabled={!image} aria-label={tr("배율","Zoom","倍率")}>{mode ? fitLabels()[mode] : `${Math.round(z.scale * 100)}%`}<ChevronDown size={14} /></button></Dropdown.Trigger>
+            <Dropdown.Trigger asChild><button className="vp-fit-menu" disabled={!image} aria-label={translate("videoPlayer.zoom")}>{mode ? fitLabels()[mode] : `${Math.round(z.scale * 100)}%`}<ChevronDown size={14} /></button></Dropdown.Trigger>
             <Dropdown.Portal container={full ? player.current : undefined}><Dropdown.Content className="menu fit-menu" side="top" align="end" sideOffset={6} collisionPadding={8}>
               {fitButtons.map((m) => <Dropdown.Item key={m} className="menu-item" onSelect={() => fit(m)}>{fitLabels()[m]}{mode === m ? " ✓" : ""}</Dropdown.Item>)}
             </Dropdown.Content></Dropdown.Portal>
           </Dropdown.Root>
         ) : (
-          <span className="vp-fits" role="group" aria-label={tr("배율","Zoom","倍率")}>
+          <span className="vp-fits" role="group" aria-label={translate("videoPlayer.zoom")}>
             {fitButtons.map((m) => <button key={m} className={mode === m ? "on" : ""} aria-pressed={mode === m} disabled={!image} onClick={() => fit(m)}>{fitLabels()[m]}</button>)}
           </span>
         )}
         {!tiny && <>
-          <IconButton label={tr("축소","Zoom out","縮小")} onClick={() => zoom(1 / 1.5)}><Minus size={16} /></IconButton>
+          <IconButton label={translate("videoPlayer.zoom_out")} onClick={() => zoom(1 / 1.5)}><Minus size={16} /></IconButton>
           <span className="vp-pct" aria-live="polite">{image && view.width ? `${Math.round(z.scale * 100)}%` : "…"}</span>
-          <IconButton label={tr("확대","Zoom in","拡大")} onClick={() => zoom(1.5)}><Plus size={16} /></IconButton>
+          <IconButton label={translate("videoPlayer.zoom_in")} onClick={() => zoom(1.5)}><Plus size={16} /></IconButton>
         </>}
         <span className="vp-sep" />
-        <IconButton label={full ? tr("전체화면 끝내기 (F)","Exit fullscreen (F)","全画面を終了 (F)") : tr("전체화면 (F)","Fullscreen (F)","全画面 (F)")} onClick={toggleFull}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</IconButton>
+        <IconButton label={full ? translate("videoPlayer.exit_fullscreen_f") : translate("videoPlayer.fullscreen_f")} onClick={toggleFull}>{full ? <Minimize size={17} /> : <Maximize size={17} />}</IconButton>
       </div>
     </div>
   );

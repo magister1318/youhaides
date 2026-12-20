@@ -9,8 +9,8 @@
 .onboarding-progress { display: flex; gap: 6px; }
 .onboarding-progress span { flex: 1; height: 4px; background: var(--border); border-radius: 4px; }
 .onboarding-progress span.on { background: var(--accent-fill); }
-.onboarding-note { padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); }
-.onboarding-actions { flex-wrap: wrap; }
-.onboarding-actions > .link { margin-inline-end: auto; min-height: 32px; }
+.onboarding-note { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); }
+.onboarding-actions { flex-wrap: wrap; align-items: center; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.onboarding-actions > .link { margin-inline-end: auto; min-height: 32px; color: var(--muted); }
 .onboarding .account { padding: 0; border: 0; }
 .onboarding .path-row > input { min-width: 0; }

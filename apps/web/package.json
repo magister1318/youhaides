@@ -8,7 +8,8 @@
     "build": "vite build --configLoader runner",
     "build:remote": "vite build --configLoader runner --mode remote",
     "typecheck": "tsc -p .",
-    "test": "node --import tsx --test test/*.test.ts"
+    "test": "node --import tsx --test test/*.test.ts",
+    "check:css": "node scripts/check-css.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "1.1.2",

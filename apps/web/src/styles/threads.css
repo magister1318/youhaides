@@ -1,10 +1,10 @@
 /* Right pane */
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--sidebar); }
-.thread-pane { background: var(--bg); }
+.thread-pane { background: var(--bg); container-type: inline-size; }
 .pane-head { display: flex; align-items: center; gap: 4px; min-height: 50px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); flex: none; }
 .pane-head h2 { font-size: 14.5px; font-weight: 600; margin: 0 6px 0 0; }
 .pane-title { flex: 1; min-width: 0; }
-.pane-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
 .pane-meta { display: flex; align-items: center; gap: 10px; margin-top: 3px; flex-wrap: wrap; }
 .pane-meta .small { display: inline-flex; align-items: center; gap: 4px; }
 .pane-body { flex: 1; overflow-y: auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; }
@@ -13,10 +13,10 @@
 .lt-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .lt-title { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lt-sub { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-left: 15px; font-size: 12.5px; color: var(--muted); }
-.lt-sub > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt-sub > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .steps { border-bottom: 1px solid var(--border); padding: 4px 8px 8px; flex: none; max-height: 40%; overflow-y: auto; }
 .steps-head { display: flex; align-items: center; gap: 8px; width: 100%; border: none; background: none; padding: 6px 8px; border-radius: var(--radius-sm); font-weight: 600; font-size: 13px; text-align: left; }
-.steps-head > span:first-child { flex: 1; }
+.steps-head > span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .steps-head:hover { background: var(--hover); }
 .steps-list { list-style: none; margin: 2px 0 0; padding: 0 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .steps-list li { display: flex; gap: 8px; align-items: baseline; color: var(--text-2); }
@@ -26,9 +26,38 @@
 .thread-pane .messages { padding: 12px 16px 20px; }
 .thread-pane .composer-wrap { padding: 0 12px 12px; }
 
-
 .thread-search, .review-search { min-width: 0; width: 100%; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); background: var(--bg); }
 .lt-top > .small, .lt-top > svg { flex: none; white-space: nowrap; }
-.lt-sub > span:first-child { min-width: 0; }
 .diff-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .library-filters .seg { flex-wrap: wrap; }
+
+/* An unseen completion is a thin bar, not a colored row. */
+.list-thread.new-result { background: none; box-shadow: inset 2px 0 var(--success); }
+.list-thread.new-result:hover { background: var(--hover); }
+.list-thread .completion-count { background: none; padding: 0; font-weight: 600; }
+.steps .spinner { animation: none; background: var(--working); border: 0; }
+
+/* Filters: one row of chips that scrolls sideways. */
+.filter-chips { display: flex; align-items: center; gap: 6px; }
+.thread-filters .filter-chips { overflow: auto; padding: 8px; white-space: nowrap; }
+.filter-chips button { flex: none; }
+/* Higher than .btn:hover, so the chosen chip keeps its color under the pointer. */
+.filter-chips .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+
+/* The thread pane head: one line, buttons of one size; expanded, it covers the window. */
+.thread-pane.wide-thread { position: fixed; inset: 0; z-index: var(--z-sticky); width: 100%; background: var(--surface); }
+.thread-pane .pane-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane-head > .icon-btn { width: 32px; height: 32px; }
+.thread-pane .pane-head > .icon-btn { flex: none; }
+.pane-head > .link-btn { border: 0; background: none; color: inherit; cursor: pointer; }
+.thread-pane .pane-meta { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.fold-tabs .tabs { display: none; }
+/* When the checklist last changed, and the latest kind of work. */
+.age { display: block; padding: 0 12px 4px; color: var(--muted); font-size: var(--fs-sm); }
+/* Progress bars are blue like every other sign of work. */
+.steps .progress > *, .list-thread .progress > * { background-color: var(--working); }
+
+/* Touch screens have no hover: a tapped row does not stay highlighted. */
+@media (hover: none) {
+  .list-thread:hover, .project-item:not(.active):hover, .side-btn:hover, .steps-head:hover { background: transparent; }
+}
