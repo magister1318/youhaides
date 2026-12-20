@@ -807,6 +807,7 @@ export const en = {
   "schedule.row_menu": "More for {title}",
   "schedule.open": "Open schedules",
   "schedule.settings_hint": "{count} {count:schedule|schedules}. Add, change and pause them on the Schedules page; changes apply right away.",
+  "schedule.times_in": "Times in {zone} time",
   "schedule.history": "Run history",
   "schedule.settings": "Settings",
   "schedule.no_runs": "No runs yet.",

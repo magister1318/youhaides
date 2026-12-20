@@ -807,6 +807,7 @@ export const ko = {
   "schedule.row_menu": "{title} 더 보기",
   "schedule.open": "예약 열기",
   "schedule.settings_hint": "예약 {count}개. 예약 화면에서 추가·변경·일시정지하며, 바꾼 내용은 바로 적용됩니다.",
+  "schedule.times_in": "{zone} 시각 기준",
   "schedule.history": "실행 기록",
   "schedule.settings": "설정",
   "schedule.no_runs": "아직 실행 기록이 없습니다.",

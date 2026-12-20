@@ -60,7 +60,7 @@ export function ScheduleNavButton({ state }: { state: YouhanessState }) {
   useLocale();
   const count = useMemo(() => attentionCount(state.projects, state.threads, now), [state.projects, state.threads, now]);
   return (
-    <button className="side-btn" onClick={() => openSchedules()}>
+    <button className="side-btn sched-nav" onClick={() => openSchedules()}>
       <CalendarClock size={16} />{t("schedule.title")}
       {count > 0 && <span className="count waiting sched-nav-count" title={t("schedule.attention_count", { count })}>{count}</span>}
     </button>
@@ -106,11 +106,12 @@ function Manager({ state, send, onSelect }: { state: YouhanessState; send: Send;
   useBackClose(narrow && detail, () => setDetail(false));
 
   const rows = useMemo(() => routineRows(state.projects, state.threads, now), [state.projects, state.threads, now]);
-  const filtered = rows.filter((row) => (!projectFilter || row.project.id === projectFilter) && (!engine || row.engine === engine) && matches(row, query));
+  const inProject = rows.filter((row) => !projectFilter || row.project.id === projectFilter);
+  const filtered = inProject.filter((row) => (!engine || row.engine === engine) && matches(row, query));
   const visible = sortRows(filtered.filter((row) => inTab(row, tab)), sort);
   const current = selected ? rows.find((row) => row.routine.id === selected.routineId && (!selected.projectId || row.project.id === selected.projectId)) : undefined;
-  // A PC shows the first routine until the person picks one.
-  const shown = current ?? (narrow ? undefined : visible[0]);
+  // A PC shows the chosen routine while it is in the list, else the first one; a phone only what was opened.
+  const shown = narrow ? current : (current && visible.includes(current) ? current : visible[0]);
 
   // Answers to this page's requests.
   useEffect(() => {
@@ -217,9 +218,9 @@ function Manager({ state, send, onSelect }: { state: YouhanessState; send: Send;
                 {visible.length === 0 ? (
                   <div className="sched-empty">
                     <CalendarClock size={28} aria-hidden />
-                    <p>{rows.length === 0 ? t("schedule.empty") : t("schedule.no_match")}</p>
-                    {rows.length === 0 && <p className="muted small">{t("schedule.empty_hint")}</p>}
-                    {rows.length === 0 && state.projects.length > 0 && !narrow && <button className="btn" onClick={() => newProject && setEditor({ projectId: newProject })}><Plus size={15} />{t("schedule.new")}</button>}
+                    <p>{inProject.length === 0 ? t("schedule.empty") : t("schedule.no_match")}</p>
+                    {inProject.length === 0 && <p className="muted small">{t("schedule.empty_hint")}</p>}
+                    {inProject.length === 0 && state.projects.length > 0 && !narrow && <button className="btn" onClick={() => newProject && setEditor({ projectId: newProject })}><Plus size={15} />{t("schedule.new")}</button>}
                   </div>
                 ) : (
                   <ul className="sched-rows">
@@ -332,6 +333,7 @@ function History({ row, state, send, onThread }: { row: RoutineRow; state: Youha
   if (!page.runs.length) return <p className="muted small sched-pad">{t("schedule.no_runs")}</p>;
   return (
     <>
+      <p className="muted small sched-zone-note">{t("schedule.times_in", { zone: zoneLabel(zone) })}</p>
       <ul className="sched-runs">
         {page.runs.map((run) => <RunRow key={`${run.requestedAt}:${run.threadId ?? ""}`} run={run} zone={zone} state={state} thread={run.threadId ? threads.get(run.threadId) : undefined} send={send} onThread={onThread} />)}
       </ul>

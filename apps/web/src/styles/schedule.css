@@ -135,8 +135,9 @@
   padding: 12px 16px 8px;
 }
 
-.sched-search {
+.dialog .sched-search {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 6px;
   flex: 1 1 180px;
@@ -343,6 +344,7 @@
 .sched-actions .btn { white-space: nowrap; }
 .sched-detail-tabs { padding: 0; margin-bottom: 4px; }
 .sched-pad { padding: 12px 0; }
+.sched-zone-note { margin: 8px 0 0; }
 
 .sched-runs { margin: 0; padding: 0; list-style: none; }
 
@@ -606,6 +608,7 @@
 
 .sched-thread-run { display: inline-flex; align-items: center; gap: 4px; }
 .sched-thread-run .link-btn { color: var(--accent); }
+.task-sheet .sched-thread-run { display: flex; flex-wrap: wrap; margin-bottom: 8px; }
 .sched-open-link { align-self: flex-start; }
 
 /* ─── Phone ─── */
@@ -626,7 +629,7 @@
     padding: 8px 12px;
   }
 
-  .sched-search { grid-column: 1 / -1; }
+  .dialog .sched-search { grid-column: 1 / -1; }
   .sched-bar select { width: 100%; font-size: 14px; }
   .sched-tabs { padding: 0 8px; }
   .sched-rows { padding: 4px 4px 88px; }

@@ -807,6 +807,7 @@ export const ja = {
   "schedule.row_menu": "{title} のその他の操作",
   "schedule.open": "スケジュールを開く",
   "schedule.settings_hint": "スケジュール {count} 件。スケジュール画面で追加・変更・一時停止でき、変更はすぐに反映されます。",
+  "schedule.times_in": "{zone} 時間で表示",
   "schedule.history": "実行履歴",
   "schedule.settings": "設定",
   "schedule.no_runs": "まだ実行履歴はありません。",

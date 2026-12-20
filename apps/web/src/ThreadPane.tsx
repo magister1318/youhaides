@@ -75,7 +75,7 @@ export function ThreadPane({ state, send, project, runner, thread, onSelect, onC
         if(Date.now()-gesture.current<600 && Math.abs(dy)>12)fold(dy>0&&el.scrollTop>40)}}>
       {(info||context)&&<Dialog.Root open onOpenChange={v=>{if(!v){setInfo(false);setContext(false)}}}><Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content className="dialog task-sheet" title={context?tr("컨텍스트","Context","コンテキスト"):thread.title} aria-describedby={undefined}>
       <SheetHandle onClose={()=>{setInfo(false);setContext(false)}}/>
-      {context?<div className="context-actions">{["settings","memory","library"].map((k,i)=><button key={k} className="btn" onClick={()=>{setContext(false);onContext(k)}}>{[tr("프로젝트 설정","Project settings","設定"),tr("기억","Memory","メモリ"),tr("자료","Library","資料")][i]}</button>)}</div>:<div className="sheet-body">{age}<p style={{whiteSpace:"pre-wrap"}}>{thread.checklist||STATE_LABEL[thread.state]}</p></div>}
+      {context?<div className="context-actions">{["settings","memory","library"].map((k,i)=><button key={k} className="btn" onClick={()=>{setContext(false);onContext(k)}}>{[tr("프로젝트 설정","Project settings","設定"),tr("기억","Memory","メモリ"),tr("자료","Library","資料")][i]}</button>)}</div>:<div className="sheet-body"><RoutineRunInfo thread={thread} project={project} />{age}<p style={{whiteSpace:"pre-wrap"}}>{thread.checklist||STATE_LABEL[thread.state]}</p></div>}
       </Dialog.Content></Dialog.Portal></Dialog.Root>}
       <header className="pane-head">{narrow&&<button className="link-btn" onClick={onClose}>‹ {tr("목록","List","一覧")}</button>}
         <div className="pane-title">

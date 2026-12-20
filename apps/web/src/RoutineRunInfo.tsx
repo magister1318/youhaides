@@ -16,7 +16,7 @@ export function RoutineRunInfo({ thread, project }: { thread: Thread; project: P
   return (
     <span className="muted small sched-thread-run">
       <CalendarClock size={12} aria-hidden /> {text}
-      {routine && <button className="link-btn" onClick={() => openSchedules({ projectId: project.id, routineId: routine.id })}>{t("schedule.view")}</button>}
+      {routine && <button className="link small" onClick={() => openSchedules({ projectId: project.id, routineId: routine.id })}>{t("schedule.view")}</button>}
     </span>
   );
 }
