@@ -32,7 +32,7 @@ export function checklistNudge(w: ChecklistWatch, toolName: string, now: number)
   if (elapsed < checklistLimits.ms || w.tools < checklistLimits.tools) return null;
   const mins = Math.floor(elapsed / 60_000), tools = w.tools;
   w.since = now; w.tools = 0;
-  return `Youhaness: 진행 목차가 ${mins}분째(다른 도구 ${tools}회) 그대로입니다. ` +
-    "그사이 단계가 끝났거나 바뀌었다면 지금 update_checklist로 목차를 갱신하세요. " +
-    "같은 단계를 계속 진행 중이라면 이 안내는 무시하고 하던 일을 이어가세요.";
+  return `Youhaness: your checklist has not changed for ${mins} min (${tools} other tool calls). ` +
+    "If a step finished or changed since then, update it now with update_checklist. " +
+    "If you are still on the same step, ignore this note and carry on.";
 }
