@@ -10,6 +10,9 @@ import type { ViewFile } from "./Outputs.tsx";
 
 const chips=(): Array<[FileGroup | "all", string]> => [["all", translate("filePicker.all")], ["video", translate("filePicker.video")], ["image", translate("filePicker.images")], ["doc", translate("filePicker.documents")],["other",translate("filePicker.other")]];
 
+/** Matches the open picker. Viewer keys (arrows, Esc, player keys) belong to it while it is open. */
+export const OPEN_PICKER = ".file-picker";
+
 /** Files that match the chip and the words typed, in list order. */
 export function pickFiles(files: readonly ViewFile[], chip: FileGroup | "all", query: string): Array<{ file: ViewFile; index: number }> {
   const q = query.trim().toLowerCase();

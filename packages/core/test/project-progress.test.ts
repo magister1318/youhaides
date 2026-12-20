@@ -42,3 +42,22 @@ test("bad progress updates leave the previous checklist intact", async () => {
   await update({text:"진행\n✓ 시작\n✱ 확인"});
   assert.equal(thread.checklist, "진행\n✓ 시작\n✱ 확인");
 });
+
+test("a report or message without text fails instead of posting \"undefined\"", async () => {
+  const worker = { id: "thr_w", kind: "worker", projectId: "p", title: "Worker" };
+  const coord = { id: "thr_c", kind: "coordinator", projectId: "p" };
+  const posted: string[] = [];
+  const ctx = {
+    store: { threadByCodexId: () => worker, project: () => ({ coordinatorThreadId: "thr_c" }), thread: (id: string) => id === "thr_c" ? coord : undefined },
+    mustThread: () => coord,
+    addMessage: (_: string, __: string, text: string) => posted.push(text),
+  } as unknown as Parameters<typeof callTool>[0];
+  const call = (tool: string, args: object) => callTool(ctx, { tool, arguments: args } as Parameters<typeof callTool>[1]);
+  for (const text of [undefined, null, "", "  ", 3]) {
+    const report = await call("report_to_coordinator", { text, files: ["a.png"] });
+    assert.equal(report.success, false);
+    assert.match(report.contentItems[0]!.text, /text is required/);
+    assert.equal((await call("message_thread", { threadId: "thr_c", text })).success, false);
+  }
+  assert.deepEqual(posted, []);
+});

@@ -1,7 +1,8 @@
 import {unseenCompletion} from "./workspaceLogic.ts";
 import {ActivityLine} from "./Activity.tsx";
 import { messageImageUrl } from "./gallery.ts";
-import { formatDate, t as translate } from "./i18n/index.ts";
+import { formatDate, t as translate, useLocale } from "./i18n/index.ts";
+import { buildItems, type Item } from "./conversationItems.ts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, Brain, Check, ChevronRight, Copy, GitFork, Pencil, FilePen, Globe, Hammer, ListChecks, Terminal } from "lucide-react";
@@ -19,51 +20,22 @@ import { heicNote, isHeic } from "./uploadImage.ts";
 
 type Send = (cmd: PageCommand) => void;
 
-type Item =
-  | { kind: "msg"; ts: number; m: Message }
-  | { kind: "tools"; ts: number; ms: Message[] }
-  | { kind: "cards"; ts: number; ms: Message[] }
-  | { kind: "decision"; ts: number; d: Decision };
-
-/** Messages, decision cards and grouped tool activity of one thread, in time order. */
-function buildItems(messages: Message[], decisions: Decision[], quiet: boolean): Item[] {
-  const items: Item[] = [];
-  const notices=new Map<string,{count:number;item:Message}>();
-  for (let m of messages) {
-    if(m.author==="system" && /blocked|차단|ブロック/i.test(m.text) && !m.activity){
-      const key=m.text, prev=notices.get(key);
-      if(prev){prev.item.text=key+" ×"+(++prev.count)+" · "+new Date(m.ts).toLocaleTimeString();continue}
-      m={...m};notices.set(key,{count:1,item:m});
-    }else notices.clear();
-    const last = items.at(-1);
-    if (m.activity) {
-      // The project chat shows what the coordinator said and started, not how it looked things up.
-      if (quiet) continue;
-      if (last?.kind === "tools") last.ms.push(m);
-      else items.push({ kind: "tools", ts: m.ts, ms: [m] });
-    } else if (m.threadRef) {
-      // Threads started together sit together, like one list.
-      if (last?.kind === "cards") last.ms.push(m);
-      else items.push({ kind: "cards", ts: m.ts, ms: [m] });
-    } else items.push({ kind: "msg", ts: m.ts, m });
-  }
-  for (const d of decisions) items.push({ kind: "decision", ts: d.createdAt, d });
-  return items.sort((a, b) => a.ts - b.ts);
-}
-
-export function MessageList({ state, send, thread, onSelect, openId }: {
+export function MessageList({ state, send, thread, onSelect, openId, confirmAt }: {
   state: YouhanessState;
   send: Send;
   thread: Thread;
   onSelect: (id: string) => void;
   openId: string | null;
+  /** Completion time of this thread's result the person opened on purpose. */
+  confirmAt?: number;
 }) {
   const messages = useMemo(() => state.messages.filter((m) => m.threadId === thread.id), [state.messages, thread.id]);
   const decisions = useMemo(() => state.decisions.filter((d) => d.threadId === thread.id), [state.decisions, thread.id]);
   const approvals = state.approvals.filter((a) => a.threadId === thread.id);
   const outgoing = state.outbox.filter((o) => o.threadId === thread.id);
   const isCoord = thread.kind === "coordinator";
-  const items = useMemo(() => buildItems(messages, decisions, isCoord), [messages, decisions, isCoord]);
+  const locale = useLocale();
+  const items = useMemo(() => buildItems(messages, decisions, isCoord), [messages, decisions, isCoord, locale]);
   const threadsById = useMemo(() => new Map(state.threads.map((t) => [t.id, t])), [state.threads]);
   const hasOlder = !!state.olderMessages?.includes(thread.id);
   const busy = thread.activeTurnId !== null;
@@ -78,20 +50,14 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
     overscan: 6,
     getItemKey: (i) => itemKey(items[i]!),
   });
-  // Browser scroll position is authoritative while reading. History insertion is compensated below.
+  // The reading anchor below keeps the view in place; the virtualizer must not move it too.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange=()=>false;
   const total = virtualizer.getTotalSize();
 
   // Follow new output only while the person is at the bottom; scrolling up stops it.
   const follow=useRef(true);
   const [far,setFar]=useState(false);
-  const [requested,request]=useState<number>();
   const initialReceipt=useRef(thread.completion?.at);
-  useLayoutEffect(()=>{
-    const explicit=(e:Event)=>{const {id,at}=(e as CustomEvent).detail;if(id===thread.id)request(at)};
-    window.addEventListener("youhaness:result",explicit);
-    return ()=>window.removeEventListener("youhaness:result",explicit)
-  },[thread.id]);
   const [stuck, setStuck] = useState(true);
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -99,40 +65,57 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
   }, [stuck, total, items.length, last?.text, approvals.length, outgoing.length]);
   useEffect(() => {follow.current=true;setStuck(true)}, [thread.id]);
 
-  // Scrolling near the top loads the previous page and keeps the view where it was.
+  // A finished thread's result counts as seen only when it is really shown: the last row
+  // is on screen at the bottom, in an active window with nothing open over it. A result
+  // that was already waiting when this view opened also needs the person to have opened
+  // it on purpose (`confirmAt`).
+  const lastVisible = useLastRowVisible(scroller, items.length, virtualizer.getVirtualItems().at(-1)?.index);
+  const active = useActiveWindow();
+  const covered = useCovered(lastVisible && active && unseenCompletion(thread));
   useEffect(()=>{
     const at=thread.completion?.at, el=scroller.current;
-    if(!el||!state.connected||!unseenCompletion(thread)||!at||last?.partial||!last||!stuck||(at===initialReceipt.current&&requested!==at))return;
-    const check=()=>{
-      if(document.hidden||!document.hasFocus()||document.querySelector('[role=dialog],[role=menu],[role=alertdialog]')||el.scrollHeight-el.clientHeight-el.scrollTop>=60)return;
-      const row=el.querySelector('.virtual-row[data-index="'+(items.length-1)+'"]')?.getBoundingClientRect(),box=el.getBoundingClientRect();
-      if(row?.height&&row.top<box.bottom&&row.bottom>box.top){
-        clearInterval(timer);initialReceipt.current=at;request(undefined);
-        send({type:"seeCompletions",items:[{threadId:thread.id,at}],seen:true});
-      }
-    };
-    const timer=setInterval(check,350);return ()=>clearInterval(timer)
-  },[state.connected,thread.completion?.at,thread.completion?.seen,thread.activeTurnId,thread.state,last?.partial,last?.id,items.length,requested,stuck]);
-  const anchor = useRef<{ height: number; top: number } | null>(null);
-  const loading = useRef(false);
-  const firstKey = items[0] ? itemKey(items[0]) : null;
+    if(!el||!state.connected||!unseenCompletion(thread)||!at||!last||last.partial||!stuck||(at===initialReceipt.current&&confirmAt!==at))return;
+    if(!active||!lastVisible||covered||el.scrollHeight-el.clientHeight-el.scrollTop>=60)return;
+    initialReceipt.current=at;
+    send({type:"seeCompletions",items:[{threadId:thread.id,at}],seen:true});
+  },[state.connected,thread.completion?.at,thread.completion?.seen,thread.activeTurnId,thread.state,last?.partial,last?.id,confirmAt,stuck,active,lastVisible,covered]);
+
+  // The message being read stays where it is on screen while rows above it change
+  // height (an image or code block finishing layout) or older messages load above it.
+  // Browser scroll anchoring cannot follow the virtual rows (`overflow-anchor: none` on
+  // `.messages`), so the first row in view is remembered by its key with its offset from
+  // the top, and put back after every layout change. When scrollTop changed since the
+  // anchor was taken, the person scrolled: the anchor is taken again instead.
+  const list = useRef<HTMLDivElement>(null);
+  const reading = useRef<{ key: string; offset: number; scrollTop: number } | null>(null);
+  const indexOfKey = useMemo(() => new Map(items.map((it, i) => [itemKey(it), i])), [items]);
+  const listTop = (el: HTMLDivElement) =>
+    list.current ? list.current.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop : 0;
+  const takeAnchor = (el: HTMLDivElement) => {
+    const base = listTop(el), top = el.scrollTop;
+    const first = virtualizer.measurementsCache.find((m) => base + m.end > top);
+    reading.current = first ? { key: String(first.key), offset: base + first.start - top, scrollTop: top } : null;
+  };
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && anchor.current) {
-      if(Math.abs(el.scrollTop-anchor.current.top)<2)el.scrollTop = el.scrollHeight - anchor.current.height + anchor.current.top;
-      anchor.current = null;
-    }
-    loading.current = false;
-  }, [firstKey, hasOlder, state.historyReceived?.[thread.id]]);
-  useEffect(() => {
-    loading.current = false;
-    anchor.current = null;
-  }, [thread.id]);
+    if (!el) return;
+    if (follow.current) { reading.current = null; return; }
+    const a = reading.current;
+    const i = a && Math.abs(el.scrollTop - a.scrollTop) < 1 ? indexOfKey.get(a.key) : undefined;
+    const m = i === undefined ? undefined : virtualizer.measurementsCache[i];
+    if (!a || !m) return takeAnchor(el);
+    const want = listTop(el) + m.start - a.offset;
+    if (Math.abs(want - el.scrollTop) > 0.5) el.scrollTop = want;
+    a.scrollTop = el.scrollTop;
+  });
+
+  // Scrolling near the top loads the previous page; the anchor keeps the view where it was.
+  // A view still following the bottom (a short thread filling up) keeps following it.
+  const loading = useRef(false);
+  useEffect(() => { loading.current = false; }, [thread.id, hasOlder, state.historyReceived?.[thread.id]]);
   const maybeLoadOlder = (el: HTMLDivElement) => {
     if (!hasOlder || loading.current || el.scrollTop > 300) return;
     loading.current = true;
-    anchor.current = { height: el.scrollHeight, top: el.scrollTop };
-    setStuck(false);
     send({ type: "loadHistory", threadId: thread.id, before: messages[0]?.id, limit: 150 });
   };
   // A thread opened for the first time has only its last reply: load more until the view is full.
@@ -151,6 +134,7 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
           setFar(el.scrollHeight-el.scrollTop>=2*el.clientHeight);
           follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<60;
           setStuck(follow.current);
+          if (!follow.current) takeAnchor(el);
           maybeLoadOlder(el);
         }}
       >
@@ -174,7 +158,7 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
             </p>
           </div>
         )}
-        <div className="virtual" style={{ height: total }}>
+        <div className="virtual" ref={list} style={{ height: total }}>
           {virtualizer.getVirtualItems().map((row) => {
             const it = items[row.index]!;
             return (
@@ -209,6 +193,54 @@ export function MessageList({ state, send, thread, onSelect, openId }: {
       )}
     </div>{busy&&!approvals.length&&thread.state!=="blocked"&&<ActivityLine thread={thread} last={last}/>}</>
   );
+}
+
+const COVER = "[role=dialog],[role=menu],[role=alertdialog]";
+
+/** Whether the last row of the list intersects the scroller. */
+function useLastRowVisible(scroller: React.RefObject<HTMLDivElement | null>, count: number, lastRendered: number | undefined) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = scroller.current;
+    const row = el?.querySelector(`.virtual-row[data-index="${count - 1}"]`);
+    if (!el || !row || lastRendered !== count - 1) { setVisible(false); return; }
+    const io = new IntersectionObserver(([e]) => setVisible(!!e?.isIntersecting && e.intersectionRect.height > 0), { root: el });
+    io.observe(row);
+    return () => io.disconnect();
+  }, [scroller, count, lastRendered]);
+  return visible;
+}
+
+/** The page is shown and its window has focus. */
+function useActiveWindow() {
+  const read = () => !document.hidden && document.hasFocus();
+  const [active, setActive] = useState(read);
+  useEffect(() => {
+    const on = () => setActive(read());
+    window.addEventListener("focus", on);
+    window.addEventListener("blur", on);
+    document.addEventListener("visibilitychange", on);
+    return () => {
+      window.removeEventListener("focus", on);
+      window.removeEventListener("blur", on);
+      document.removeEventListener("visibilitychange", on);
+    };
+  }, []);
+  return active;
+}
+
+/** A dialog or menu covers the page. Watched only while `watch` is set. */
+function useCovered(watch: boolean) {
+  const [covered, setCovered] = useState(false);
+  useEffect(() => {
+    if (!watch) return;
+    const read = () => setCovered(!!document.querySelector(COVER));
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["role"] });
+    return () => mo.disconnect();
+  }, [watch]);
+  return covered;
 }
 
 const itemKey = (it: Item) => (it.kind === "msg" ? it.m.id : it.kind === "decision" ? it.d.id : it.ms[0]!.id);
@@ -382,7 +414,8 @@ function ThreadCard({ t, active, onSelect }: { t: Thread; active: boolean; onSel
 /** A thread's report in the project chat: one quiet line; the coordinator's reply below it carries the gist. */
 function ReportRow({ m, from, onSelect, openLink }: { m: Message; from: Thread | null; onSelect: (id: string) => void; openLink: (href: string) => boolean }) {
   const [open, setOpen] = useState(false);
-  if(!m.text?.trim()||m.text==="undefined")m={...m,text:translate("conversation.empty_report")};
+  // Reports saved before 1.5.0 may hold the literal "undefined"; new ones are refused in core.
+  if (!m.text?.trim() || m.text === "undefined") m = { ...m, text: translate("conversation.empty_report") };
   return (
     <div className={`report ${open ? "open" : ""}`}>
       <div className="report-head">

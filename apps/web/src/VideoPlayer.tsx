@@ -4,6 +4,7 @@ import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ChevronDown, Maximize, Minimize, Minus, Pause, Play, Plus, Volume2, VolumeX } from "lucide-react";
 import { clampPan, containScale, createImageGeometry, imageGeometry, pinchPair, pinchPosition, type FitMode, type ImagePosition, type Point } from "./imageGeometry.ts";
 import { swipeStep } from "./gallery.ts";
+import { OPEN_PICKER } from "./FilePicker.tsx";
 import { IconButton } from "./ui.tsx";
 
 export function fitLabels():Record<FitMode,string>{return { contain: translate("videoPlayer.fit"), width: translate("videoPlayer.width"), height: translate("videoPlayer.height"), original: translate("videoPlayer.original") }}
@@ -29,6 +30,17 @@ export function playerKey(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" |
   if (k === "m") return "mute";
   if (k === "f") return "fullscreen";
   return null;
+}
+
+/**
+ * Player keys apply only while focus is in the viewer that holds the player, outside its
+ * side conversation; a key typed there, or anywhere else on the page, is not for the video.
+ */
+export function keyForPlayer(target: EventTarget | null, player: Element | null): boolean {
+  if (!player || !target || !(target as Node).nodeType) return false;
+  const el = target as Element;
+  const viewer = player.closest(".viewer") ?? player;
+  return viewer.contains(el) && !el.closest?.(".viewer-side");
 }
 
 /**
@@ -121,7 +133,8 @@ export function VideoPlayer({ src, autoPlay, onError, onStep, onMeta }: {
   zoomRef.current = zoom;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || document.querySelector(".file-picker, [role=menu]")) return;
+      if (e.defaultPrevented || document.querySelector(`${OPEN_PICKER}, [role=menu]`)) return;
+      if (!keyForPlayer(e.target, player.current)) return;
       const action = playerKey(e, e.target);
       if (!action) return;
       e.preventDefault();
@@ -133,6 +146,8 @@ export function VideoPlayer({ src, autoPlay, onError, onStep, onMeta }: {
       else toggleFull();
     };
     window.addEventListener("keydown", onKey);
+    // Keys work right after opening; a click in the side conversation takes them away.
+    if (!player.current?.closest(".viewer")?.contains(document.activeElement)) player.current?.focus({ preventScroll: true });
     return () => { window.removeEventListener("keydown", onKey); if (pending.current) clearTimeout(pending.current); };
   }, []);
 
@@ -165,7 +180,7 @@ export function VideoPlayer({ src, autoPlay, onError, onStep, onMeta }: {
   const tiny = width < 430;
   const fitButtons = (["contain", "width", "original"] as const);
   return (
-    <div ref={player} className={`video-player ${full ? "full" : ""}`}>
+    <div ref={player} className={`video-player ${full ? "full" : ""}`} tabIndex={-1}>
       <div
         ref={stage}
         className={`video-stage ${zoomed ? "zoomed" : ""}`}
@@ -173,6 +188,7 @@ export function VideoPlayer({ src, autoPlay, onError, onStep, onMeta }: {
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.preventDefault();
+          player.current?.focus({ preventScroll: true });
           const point = centre(e);
           pointers.current.set(e.pointerId, point);
           press.current = pointers.current.size === 1 ? { point, at: performance.now(), moved: false, touch: e.pointerType !== "mouse" } : null;

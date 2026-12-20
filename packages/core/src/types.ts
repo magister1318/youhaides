@@ -148,6 +148,9 @@ export interface Thread {
 /** Who wrote a message. `thread` messages carry `fromThreadId`. */
 export type Author = "user" | "agent" | "coordinator" | "thread" | "system";
 
+/** System notices that can repeat many times in a row. */
+export type NoticeKind = "blocked";
+
 export interface Message {
   /** The queued instruction was cancelled before delivery. */
   cancelled?: boolean;
@@ -158,6 +161,11 @@ export interface Message {
   text: string;
   /** Still streaming deltas from Codex. */
   partial?: boolean;
+  /**
+   * System notices only: what kind of notice this is, for notices that can repeat
+   * (the page shows repeats of the same kind and text as one line with a count).
+   */
+  notice?: NoticeKind;
   /** Tool/command activity rendered compactly in the UI. */
   activity?: { kind: string; summary: string; status: string; detail?: string };
   /** Files the person attached. */

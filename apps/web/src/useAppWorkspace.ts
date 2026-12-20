@@ -32,6 +32,8 @@ export function useAppWorkspace() {
   const [incoming, setIncoming] = useState<{ projectId: string; draft: SharedDraft } | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const [inboxRequest, setInboxRequest] = useState(0);
+  /** A finished thread the person opened on purpose: its result counts as seen once shown. */
+  const [confirmed, setConfirmed] = useState<{ id: string; at: number } | null>(null);
   const intentDone = useRef(false);
   useEffect(() => {
     history.replaceState(history.state, "", intent.cleanUrl);
@@ -97,7 +99,7 @@ export function useAppWorkspace() {
     } else {
       const p = state.projects.find((x) => x.id === t.projectId);
       if (p) setChatId(p.coordinatorThreadId);
-      if(t.completion&&!t.completion.seen) requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("youhaness:result",{detail:{id,at:t.completion?.at}})));
+      if (t.completion && !t.completion.seen) setConfirmed({ id, at: t.completion.at });
       setOpenId(id);
       if(narrow)setPhone("list");
       openFile(null);
@@ -168,6 +170,7 @@ export function useAppWorkspace() {
   
   return {
     state,
+    confirmed,
     send,
     clearError,
     setChatId,

@@ -35,6 +35,13 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
   if (!thread) return fail("unknown thread");
   const project = ctx.store.project(thread.projectId)!;
   const args = (call.arguments ?? {}) as Record<string, any>;
+  // A missing argument must fail the call. `String(undefined)` once turned a report
+  // without text into the visible message "undefined".
+  const required = (name: string): string => {
+    const value = args[name];
+    if (typeof value !== "string" || !value.trim()) throw new Error(`${name} is required: a non-empty string`);
+    return value;
+  };
   const target = () => {
     const t = ctx.store.thread(String(args.threadId));
     if (!t || t.projectId !== project.id) throw new Error(`no thread ${args.threadId} in this project`);
@@ -44,7 +51,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
     switch (call.tool) {
       case "spawn_thread": {
         ctx.spawningTurns.add(call.turnId);
-        const t = await ctx.spawnWorker(project, String(args.title), ctx.withPersonsWords(thread, String(args.task)), thread, {
+        const t = await ctx.spawnWorker(project, required("title"), ctx.withPersonsWords(thread, required("task")), thread, {
           from: "coordinator",
           code: args.kind !== "research",
           model: typeof args.model === "string" ? args.model : null,
@@ -55,7 +62,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
       }
       case "message_thread": {
         const t = target();
-        const text = thread.kind === "coordinator" ? ctx.withPersonsWords(thread, String(args.text)) : String(args.text);
+        const text = thread.kind === "coordinator" ? ctx.withPersonsWords(thread, required("text")) : required("text");
         const author: Author = thread.kind === "coordinator" ? "coordinator" : "thread";
         ctx.addMessage(t.id, author, text, { fromThreadId: thread.id });
         const wrapped = thread.kind === "coordinator" ? wrapMessage("coordinator", text) : wrapMessage("thread", text, thread);
@@ -98,11 +105,11 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
         const request = ctx.store.page(thread.id, 1, undefined, "user").messages[0];
         const code = args.kind ? args.kind !== "research" : isCloud(project) ? !!thread.code : !!thread.worktree;
         const task = [
-          String(args.task),
+          required("task"),
           translate("tools.continuing_work_from_thread_use_read_thread", { title: thread.title, id: thread.id }),
           request ? translate("tools.request_from_that_thread", { value: request.text.split("\n").join("\n> ") }) : "",
         ].filter(Boolean).join("\n\n");
-        const t = await ctx.spawnWorker(project, String(args.title), task, coord, {
+        const t = await ctx.spawnWorker(project, required("title"), task, coord, {
           from: "coordinator",
           via: thread,
           code,
@@ -127,8 +134,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
       }
       case "report_to_coordinator": {
         const coord = ctx.mustThread(project.coordinatorThreadId);
-        if(typeof args.text !== "string" || !args.text.trim() || args.text.trim() === "undefined") return fail("A non-empty report is required.");
-        const text = args.text;
+        const text = required("text");
         const { outputs, outside } = await ctx.outputsOf(thread, text, Array.isArray(args.files) ? args.files.map(String) : []);
         const current = ctx.turnOutputs.get(thread.id);
         if(current && outputs.length) {
@@ -160,7 +166,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
         const d: Decision = {
           id: id("dec"),
           threadId: thread.id,
-          question: String(args.question),
+          question: required("question"),
           options,
           ...(consequences.some(Boolean) ? { consequences } : {}),
           ...(args.context ? { context: String(args.context) } : {}),
@@ -186,7 +192,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
       case "rename_thread": {
         const t = args.threadId ? target() : thread;
         if (t.kind !== "worker") return fail("only threads can be renamed");
-        ctx.renameThread(t.id, String(args.title));
+        ctx.renameThread(t.id, required("title"));
         return ok(`Renamed to "${t.title}".`);
       }
       case "wake_me_later": {
@@ -224,7 +230,7 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
         return ok(mem.read(String(args.name)) ?? `No memory named ${args.name}.`);
       }
       case "memory_write":
-        ctx.memoryOf(project.id).write(String(args.name), String(args.content));
+        ctx.memoryOf(project.id).write(required("name"), required("content"));
         return ok(`Saved ${args.name}.`);
       case "memory_delete":
         ctx.memoryOf(project.id).delete(String(args.name));
