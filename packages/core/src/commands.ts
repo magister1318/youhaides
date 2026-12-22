@@ -25,20 +25,6 @@ export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (
       return orch.setNotifications(cmd.kind, cmd.enabled);
     case "checkCodex":
       return orch.checkCodex?.();
-    case "refreshAccount":
-      await orch.refreshAccount(cmd.runnerId);
-      return;
-    case "loadMoveInfo":
-      return reply({ type: "moveInfo", info: await orch.threadMoveInfo(cmd.threadId) });
-    case "moveThread":
-      await orch.requestThreadMove(cmd.threadId, cmd.runnerId, cmd.afterTurn, cmd.acceptLocalChanges);
-      return;
-    case "cancelThreadMove":
-      orch.cancelThreadMove(cmd.threadId);
-      return;
-    case "mapProjectFolder":
-      await orch.mapProjectFolder(cmd.projectId, cmd.runnerId, cmd.path);
-      return;
     case "loadFileHistory":
       return reply({ type: "fileHistory", threadId: cmd.threadId, beforeId: cmd.beforeId, ...orch.fileHistory(cmd.threadId, cmd.beforeId, cmd.limit) });
     case "updatePendingInput":
@@ -85,9 +71,6 @@ export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (
       return reply({ type: "folderPicked", runnerId: cmd.runnerId, path: await orch.pickFolder(cmd.runnerId) });
     case "refreshCodex":
       return reply({ type: "notice", message: await orch.refreshCodex(cmd.runnerId) });
-    case "updateApp":
-      await orch.updateApp(cmd.runnerId);
-      return reply({ type: "notice", message: translate("commands.downloading_an_update_youhaness_will_restart_and") });
     case "reorderProjects":
       orch.reorderProjects(cmd.ids);
       return;

@@ -398,7 +398,6 @@ export const ja = {
   "newProject.work_in_an_existing_folder_or_git": "既存のフォルダーやGitリポジトリで作業します。",
   "newProject.git_repository": "Gitリポジトリ",
   "newProject.for_coding_work_youhaness_clones_the_repository": "コード作業に使います。リポジトリをこのPCに取得し、スレッド別のブランチで作業します。マージ後はリモートに反映します。",
-  "newProject.offline": "（オフライン）",
   "newProject.folder": "フォルダー",
   "newProject.example_c_users_me_projects_blog": "例：C:\\Users\\me\\projects\\blog",
   "newProject.open_the_folder_picker_on": "{name}でフォルダー選択を開く",

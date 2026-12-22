@@ -1,9 +1,11 @@
 import { backupRoute } from "./backup/http.ts";
 import type { Backups } from "./backup/service.ts";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { createReadStream, existsSync, statSync } from "node:fs";
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import { existsSync, statSync } from "node:fs";
+import { open, type FileHandle } from "node:fs/promises";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { WebSocketServer, type WebSocket } from "ws";
 import { handleCommand } from "./commands.ts";
 import type { LocalHost } from "./host-local.ts";
@@ -24,6 +26,41 @@ const localOrigin = (origin: string | undefined, host: string | undefined) => {
 const cookieName = "youhaness_session";
 const protectedPath = /^\/(?:api|files|thread-files|shared-files)(?:\/|$)/i;
 const digest = (value: string) => createHash("sha256").update(value).digest();
+
+/**
+ * Answers with a file, or the part `range` asks for. The file is opened before the headers go out:
+ * one that is gone, or that another program holds locked, is an answer and never ends the process.
+ */
+async function sendFile(res: ServerResponse, file: string, base: Record<string, string>, range?: string): Promise<void> {
+  let handle: FileHandle | undefined;
+  try {
+    handle = await open(file, "r");
+    const { size, mtimeMs } = await handle.stat();
+    const headers = range === undefined ? base : {
+      ...base,
+      "accept-ranges": "bytes",
+      // The app keeps copies of large files and checks this to know they are still current.
+      etag: `"${size}-${Math.round(mtimeMs)}"`,
+    };
+    const part = /^bytes=(\d+)-(\d*)$/.exec(range ?? "");
+    const start = part ? Number(part[1]) : 0;
+    const end = part?.[2] ? Math.min(Number(part[2]), size - 1) : size - 1;
+    if (part && (start >= size || end < start)) {
+      res.writeHead(416, { ...headers, "content-range": `bytes */${size}` }).end();
+      return;
+    }
+    res.writeHead(part ? 206 : 200, { ...headers, "content-length": String(end - start + 1), ...(part ? { "content-range": `bytes ${start}-${end}/${size}` } : {}) });
+    if (size === 0) res.end();
+    // Also stops reading when the page goes away.
+    else await pipeline(handle.createReadStream({ start, end, autoClose: false }), res);
+  } catch (error) {
+    if (res.headersSent) { res.destroy(); return; }
+    const missing = ["ENOENT", "ENOTDIR", "EISDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
+    res.writeHead(missing ? 404 : 423, { "cache-control": "no-store" }).end();
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+}
 
 /**
  * Local UI server: serves the built web app (if any) and a WebSocket at /ws.
@@ -121,26 +158,12 @@ export function startUiServer(orch: Orchestrator, opts: { port: number; host: Lo
         return;
       }
       // Ranges let audio and video seek; ?download saves the file under its own name.
-      const { size, mtimeMs } = statSync(file);
-      const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? "");
-      const start = range ? Number(range[1]) : 0;
-      const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
-      const headers = {
+      void sendFile(res, file, {
         "content-type": mimeOf(file, files ? undefined : "text/plain; charset=utf-8"),
-        "accept-ranges": "bytes",
-        // The app keeps copies of large files and checks this to know they are still current.
-        etag: `"${size}-${Math.round(mtimeMs)}"`,
         ...(files ? { "cache-control": "private, max-age=31536000" } : {}),
         ...(/[?&]download\b/.test(req.url ?? "") ? { "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(basename(file))}` } : {}),
         ...UNTRUSTED,
-      };
-      if (range && (start >= size || end < start)) {
-        res.writeHead(416, { ...headers, "content-range": `bytes */${size}` }).end();
-        return;
-      }
-      res.writeHead(range ? 206 : 200, { ...headers, "content-length": String(end - start + 1), ...(range ? { "content-range": `bytes ${start}-${end}/${size}` } : {}) });
-      if (size === 0) res.end();
-      else createReadStream(file, { start, end }).pipe(res);
+      }, req.headers.range ?? "");
       return;
     }
     if (protectedPath.test(path!)) {
@@ -163,8 +186,7 @@ export function startUiServer(orch: Orchestrator, opts: { port: number; host: Lo
     let file = resolve(join(dir, urlPath));
     const rel = relative(dir, file);
     if (isAbsolute(rel) || /^\.\.(?:[\\/]|$)/.test(rel) || !existsSync(file) || statSync(file).isDirectory()) file = join(dir, "index.html");
-    res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
-    createReadStream(file).pipe(res);
+    void sendFile(res, file, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
   });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 200 * 1024 * 1024 });
@@ -197,6 +219,9 @@ export function startUiServer(orch: Orchestrator, opts: { port: number; host: Lo
       orch.emit("noticeFocus", ws, null);
     });
     send(ws, { type: "snapshot", snapshot: orch.snapshot() });
+    // Problems found while starting, before any page was there to hear about them.
+    const notices = orch.startupNotices?.splice(0) ?? [];
+    if (notices.length) send(ws, { type: "error", message: notices.join("\n") });
     ws.on("message", async (raw) => {
       try {
         const cmd = JSON.parse(String(raw)) as UiCommand;

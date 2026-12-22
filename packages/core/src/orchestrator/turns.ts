@@ -6,7 +6,6 @@ import { textInput } from "../codex/protocol.ts";
 import { RpcRequestError } from "../codex/rpc.ts";
 import { COORDINATOR_CONFIG, COORDINATOR_OUTPUT_SCHEMA } from "../policy.ts";
 import { COORDINATOR_PROMPT_VERSION, coordinatorInstructions, workerInstructions, wrapMessage } from "../prompts.ts";
-import { projectFolder } from "../threadMove.ts";
 import { toolsFor } from "../tools.ts";
 import type { Message, PendingInput, Project, Thread, Upload } from "../types.ts";
 import { sharedPath } from "./files.ts";
@@ -32,7 +31,6 @@ type Context = Pick<OrchestratorContext,
   | 'hostOf'
   | 'mcpServers'
   | 'memoryOf'
-  | 'movable'
   | 'mustThread'
   | 'opts'
   | 'prepareThread'
@@ -159,7 +157,7 @@ export function deliver(ctx: Context, thread: Thread, text: string, images: stri
   ctx.store.flush();
   if (!ctx.runnerFor(thread)) {
     const r = ctx.runners.get(ctx.runnerIdOfThread(thread));
-    ctx.addMessage(thread.id, "system", r && !ctx.movable(thread) ? translate("turns.is_disconnected_the_instruction_will_be_sent", { name: r.info.name }) : translate("turns.no_pc_is_online_work_will_resume"));
+    ctx.addMessage(thread.id, "system", r ? translate("turns.is_disconnected_the_instruction_will_be_sent", { name: r.info.name }) : translate("turns.no_pc_is_online_work_will_resume"));
     return Promise.resolve();
   }
   return ctx.drain(thread);
@@ -167,7 +165,6 @@ export function deliver(ctx: Context, thread: Thread, text: string, images: stri
 
 /** Runs only while a PC is available. Inputs stay queued until start/steer answers. */
 export function drain(ctx: Context, thread: Thread): Promise<void> {
-  if (thread.pendingMove) return Promise.resolve();
   const active = ctx.queues.get(thread.id);
   if (active) return active as Promise<void>;
   if (!ctx.runnerFor(thread)) return Promise.resolve();
@@ -175,7 +172,6 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
   let waitingForTurn = false;
   const next = ctx.track(Promise.resolve().then(async () => {
     while (ctx.store.thread(thread.id) === thread && thread.pendingInputs?.length) {
-      if (thread.pendingMove && !thread.activeTurnId) break;
       // A routine's first message with an unknown outcome waits for the person (resolveRoutineRun).
       if (thread.routineRun?.attention) break;
       const runner = ctx.runnerFor(thread);
@@ -267,14 +263,13 @@ export async function deliverNow(ctx: Context, thread: Thread, runner: Runner, i
     if (!thread.cwd) await ctx.prepareThread(thread, project, runner);
     const memory = ctx.memoryOf(project.id).index();
     const language = languageNames[getLocale()];
-    const restored = thread.handover ?? (!thread.codexThreadId ? await ctx.chatSoFar(thread) : "");
+    const restored = !thread.codexThreadId ? await ctx.chatSoFar(thread) : "";
     const instructions = thread.kind === "coordinator"
       ? coordinatorInstructions(project, memory, thread.cwd, restored, shared, language)
         + "\nOnly use youhaness_coordinator tools. Never run shell commands or edit files. Final JSON format: " + JSON.stringify(COORDINATOR_OUTPUT_SCHEMA)
       : workerInstructions(project, thread, memory, shared, restored, language);
     await agy.ensure(ctx, thread, runner.info.id, instructions);
     if (thread.pendingInputs?.[0] !== input) return;
-    delete thread.handover;
     if (thread.activeTurnId && input.waitForTurn) return false;
     input.delivery = { kind: thread.activeTurnId ? "steer" : "start", afterTurnId: thread.activeTurnId, userMessageIds: [] };
     ctx.store.touch();
@@ -359,7 +354,7 @@ export async function ensureCodexThread(ctx: Context, thread: Thread, runner: Ru
   if (!thread.cwd) await ctx.prepareThread(thread, project, runner);
   const memory = ctx.memoryOf(project.id).index();
   const context = coordinator || thread.forkOf ? ctx.chatSoFar(thread) : "";
-  let restored = thread.handover ?? (typeof context === "string" ? context : await context);
+  let restored = typeof context === "string" ? context : await context;
   const developerInstructions = coordinator
     ? coordinatorInstructions(project, memory, thread.cwd, restored, shared, languageNames[getLocale()])
     : workerInstructions(project, thread, memory, shared, restored, languageNames[getLocale()]);
@@ -377,7 +372,6 @@ export async function ensureCodexThread(ctx: Context, thread: Thread, runner: Ru
     dynamicTools: toolsFor(thread.kind),
   });
   thread.codexThreadId = threadId;
-  delete thread.handover;
   if (coordinator) thread.promptVersion = COORDINATOR_PROMPT_VERSION;
   thread.instructionsSeen = hashText(project.instructions);
   runner.loaded.add(threadId);
@@ -392,7 +386,7 @@ export async function ensureCodexThread(ctx: Context, thread: Thread, runner: Ru
 export async function prepareThread(ctx: Context, thread: Thread, project: Project, runner: Runner): Promise<void> {
   const host = ctx.hostOf(runner);
   thread.runnerId = runner.info.id;
-  const folder = projectFolder(project, runner.info.id);
+  const folder = project.repoPath;
   let repo: string | null = thread.code !== false ? folder ?? null : null;
   if (project.repoUrl && (thread.kind === "coordinator" || thread.code !== false)) {
     try {

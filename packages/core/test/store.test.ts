@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Store } from "../src/store.ts";
-import { openBackend } from "../src/store-node.ts";
+import { createLocalOrchestrator } from "../src/local.ts";
+import { FileSettings } from "../src/settings-node.ts";
+import { JsonBackend, openBackend, StoreOpenError } from "../src/store-node.ts";
 import type { Message, Thread } from "../src/types.ts";
 
 const thread = (id: string, projectId = "p1"): Thread => ({
@@ -58,16 +60,60 @@ test("an old state.json moves into SQLite once", () => {
 
 test("the JSON fallback applies row deltas, message edits and thread cascades", () => {
   const dir = mkdtempSync(join(tmpdir(), "youhaness-json-"));
-  writeFileSync(join(dir, "youhaness.db"), "not a database: exercise the file fallback");
-  const a = new Store(openBackend(dir));
+  const open = () => new Store(new JsonBackend(join(dir, "state.json")));
+  const a = open();
   a.addProject({ id: "p1", name: "JSON", repoPath: "/", instructions: "", coordinatorThreadId: "t1", createdAt: 0 });
   a.addThread(thread("t1")); a.addMessage(msg(1)); a.flush();
   const edited = a.message("m1")!;
   edited.text = "edited JSON"; a.touchMessage(edited); a.flush();
-  const b = new Store(openBackend(dir));
+  const b = open();
   assert.equal(b.messagesOf("t1").length, 1);
   assert.equal(b.message("m1")!.text, "edited JSON");
   b.removeProject("p1"); b.flush();
-  const c = new Store(openBackend(dir));
+  const c = open();
   assert.equal(c.projects.length, 0); assert.equal(c.threads.length, 0); assert.equal(c.messagesOf("t1").length, 0);
+});
+
+test("a damaged database is reported and kept, never replaced by an empty app", () => {
+  const dir = mkdtempSync(join(tmpdir(), "youhaness-store-"));
+  const file = join(dir, "youhaness.db");
+  const bytes = "damaged ".repeat(1000);
+  writeFileSync(file, bytes);
+  assert.throws(() => openBackend(dir), (error) => error instanceof StoreOpenError && error.message.includes(file));
+  assert.equal(readFileSync(file, "utf8"), bytes);
+  assert.ok(!existsSync(join(dir, "state.json")));
+  rmSync(file); // fails on Windows while a handle is still open
+});
+
+test("work left in state.json by the old fallback joins the database without replacing anything", () => {
+  const dir = mkdtempSync(join(tmpdir(), "youhaness-store-"));
+  const project = (id: string, name: string) => ({ id, name, repoPath: "/", instructions: "", coordinatorThreadId: `c-${id}`, createdAt: 0 });
+  const a = new Store(openBackend(dir));
+  a.addProject(project("p1", "Kept")); a.addThread(thread("t1")); a.addMessage(msg(1)); a.flush();
+  writeFileSync(join(dir, "state.json.migrated"), "the first move");
+  writeFileSync(join(dir, "state.json"), JSON.stringify({
+    version: 1, projects: [project("p1", "Older"), project("p2", "Meanwhile")],
+    threads: [thread("t1"), thread("t2", "p2")], messages: [{ ...msg(1), text: "older" }, msg(2, "t2")], decisions: [],
+  }));
+  const b = new Store(openBackend(dir));
+  assert.deepEqual(b.projects.map((p) => p.name).sort(), ["Kept", "Meanwhile"]);
+  assert.equal(b.message("m1")!.text, "#1");
+  assert.equal(b.messagesOf("t2").length, 1);
+  assert.equal(readFileSync(join(dir, "state.json.migrated"), "utf8"), "the first move");
+  assert.equal(readdirSync(dir).filter((name) => name.startsWith("state.json.migrated-")).length, 1);
+});
+
+test("damaged settings are moved aside, the app starts with defaults and says so", async () => {
+  for (const damaged of ["", "{\"language\":", "[]", "null"]) {
+    const dir = mkdtempSync(join(tmpdir(), "youhaness-settings-"));
+    writeFileSync(join(dir, "settings.json"), damaged);
+    const { orch } = await createLocalOrchestrator(null, { dataDir: dir, timers: false });
+    const kept = readdirSync(dir).find((name) => name.startsWith("settings.json.corrupt-"))!;
+    assert.equal(readFileSync(join(dir, kept), "utf8"), damaged);
+    assert.equal(orch.startupNotices.length, 1);
+    assert.ok(orch.startupNotices[0]!.includes(kept));
+    orch.setLanguage("ja", "ko");
+    assert.equal(new FileSettings(join(dir, "settings.json"), () => assert.fail("the new file is sound")).get("language"), "ja");
+    orch.setLanguage("ko", "ko");
+  }
 });

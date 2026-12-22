@@ -27,6 +27,9 @@ struct Core {
     child: Mutex<Option<Child>>,
     port: AtomicU16,
     generation: AtomicU64,
+    /// Exits in a row without the core ever answering, and the reason it gave, for the start page.
+    failures: AtomicU32,
+    problem: Mutex<Option<String>>,
 }
 
 #[derive(Clone, Copy)]
@@ -121,6 +124,24 @@ fn local_url(port: u16) -> Url {
 fn start_page() -> Url {
     let url = if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
     Url::parse(url).expect("startup page URL")
+}
+
+/// The start page, with what is wrong when the core said so or keeps ending before it answers.
+/// It goes in the fragment: the page stays in place while the core is tried again.
+fn start_page_after_exit(app: &AppHandle, core: &Core) -> Url {
+    let failures = core.failures.fetch_add(1, Ordering::SeqCst) + 1;
+    let mut url = start_page();
+    if let Some(problem) = core.problem.lock().unwrap().take() {
+        url.set_fragment(Some(&format!("problem={}", encode(&problem))));
+    } else if failures >= 3 {
+        url.set_fragment(Some(&format!("log={}", encode(&data_dir(app).join("desktop.log").to_string_lossy()))));
+    }
+    url
+}
+
+fn encode(text: &str) -> String {
+    tauri::Url::parse_with_params("http://localhost/", [("v", text)])
+        .ok().and_then(|url| url.query().map(|q| q[2..].to_string())).unwrap_or_default()
 }
 
 fn navigate(app: &AppHandle, url: Url) {
@@ -257,7 +278,7 @@ fn start_core(app: &AppHandle, previous: Option<u64>) {
             }
         };
         if let Some(status) = exited {
-            navigate(&app, start_page());
+            navigate(&app, start_page_after_exit(&app, &core));
             if let Some(f) = log.lock().unwrap().as_mut() { let _ = writeln!(f, "Core exited: {status}"); }
             std::thread::sleep(Duration::from_secs(if status.success() { 1 } else { 5 }));
             start_core(&app, Some(generation));
@@ -281,12 +302,17 @@ fn handle_core_line(app: &AppHandle, core: &Core, line: &str, generation: u64, a
             let slot = core.child.lock().unwrap();
             if slot.is_some() && core.generation.load(Ordering::SeqCst) == generation {
                 core.port.store(port, Ordering::SeqCst);
+                core.failures.store(0, Ordering::SeqCst);
                 drop(slot);
                 let mut url = local_url(port);
                 url.query_pairs_mut().append_pair("token", access);
                 navigate(app, url);
             }
         }
+        return true;
+    }
+    if let Some(data) = line.strip_prefix("@@youhaness-fatal ") {
+        *core.problem.lock().unwrap() = serde_json::from_str::<String>(data).ok();
         return true;
     }
     if let Some(data) = line.strip_prefix("@@youhaness-notification ") {

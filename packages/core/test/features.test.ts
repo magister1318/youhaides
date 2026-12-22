@@ -9,7 +9,7 @@ import type { Thread, UiEvent } from "../src/types.ts";
 
 function setup() {
   const store = new Store(null);
-  store.addProject({ id: "p", name: "프로젝트", instructions: "", coordinatorThreadId: "c", repoPath: "/repo", runnerId: "pc", createdAt: 1 });
+  store.addProject({ id: "p", name: "프로젝트", instructions: "", coordinatorThreadId: "c", repoPath: "/repo", runnerId: "local", createdAt: 1 });
   const thread: Thread = { id: "t", projectId: "p", kind: "worker", title: "작업", state: "idle", cwd: "/repo", codexThreadId: null, activeTurnId: null, worktree: null, checklist: "", createdAt: 1, updatedAt: 1 };
   store.addThread(thread);
   const orch = new Orchestrator({ store, timers: false, memory: () => ({ index: () => "" }) as Memory });
@@ -40,14 +40,14 @@ test("reordered offline inputs deliver in the edited order and deleted input nev
   orch.updatePendingInput(thread.id, gone!.id!, "delete");
   assert.equal(orch.store.message(gone!.messageId!)!.cancelled, true);
   assert.deepEqual(thread.pendingInputs!.map((p) => p.id), [three!.id, one!.id, two!.id]);
-  const runner = pc(); await orch.connectRunner("pc", runner.link); await settle(orch);
+  const runner = pc(); await orch.connectRunner("local", runner.link); await settle(orch);
   assert.deepEqual(runner.delivered.map((t) => t.match(/\n([^\n]*)\n/)![1]), ["셋째", "첫째", "고친 둘째"]);
   assert.equal(thread.pendingInputs, undefined);
 });
 
 test("queued instructions start one per completed turn after reordering", async () => {
   const { orch, thread } = setup();
-  const runner = pc(false); await orch.connectRunner("pc", runner.link);
+  const runner = pc(false); await orch.connectRunner("local", runner.link);
   await orch.sendUserMessage(thread.id, "진행 중");
   await orch.sendUserMessage(thread.id, "나중"); await orch.sendUserMessage(thread.id, "먼저");
   orch.updatePendingInput(thread.id, thread.pendingInputs![1]!.id!, "up");

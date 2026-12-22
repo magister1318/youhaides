@@ -7,14 +7,10 @@ import { id, OfflineError, Runner, toBase64, UploadGoneError } from './shared.ts
 
 type Context = Pick<OrchestratorContext,
   | 'completedUpload'
-  | 'coordinatorRunnerId'
   | 'hostOf'
   | 'keepThumbnail'
-  | 'movable'
-  | 'moveThread'
   | 'mustThread'
   | 'opts'
-  | 'pickRunner'
   | 'runner'
   | 'runnerIdOfThread'
   | 'runners'
@@ -58,13 +54,9 @@ export async function keepThumbnail(ctx: Context, projectId: string, file: strin
   } catch { /* A thumbnail storage failure must not prevent sending the original. */ }
 }
 
-/** The PC a thread's uploads go to: its own, or for cloud work any PC that is on. */
+/** The PC a thread's uploads go to: the one it runs on. */
 export function uploadRunner(ctx: Context, thread: Thread): Runner {
-  let runner = ctx.runners.get(ctx.runnerIdOfThread(thread));
-  if (!runner?.host && ctx.movable(thread)) {
-    const alt = ctx.pickRunner(ctx.coordinatorRunnerId(thread));
-    if (alt) ctx.moveThread(thread, (runner = alt));
-  }
+  const runner = ctx.runners.get(ctx.runnerIdOfThread(thread));
   if (!runner?.host) throw new OfflineError(translate("uploads.no_pc_is_online_to_receive_the"));
   return runner;
 }

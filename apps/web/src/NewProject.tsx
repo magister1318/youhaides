@@ -52,10 +52,9 @@ export function NewProjectDialog({ open, onOpenChange, state, defaultRunner, sen
   const [name, setName] = useState("");
   const [repoUrl, setRepoUrl] = useState("");
   const [path, setPath] = useState("");
-  const [runnerId, setRunnerId] = useState<string | undefined>(undefined);
   const [browsing, setBrowsing] = useState(false);
   const [picking, setPicking] = useState(false);
-  const pc = runners.find((r) => r.id === (runnerId ?? defaultRunner)) ?? runners.find((r) => r.online) ?? runners[0];
+  const pc = runners.find((r) => r.id === defaultRunner) ?? runners.find((r) => r.online) ?? runners[0];
 
   // The PC's own folder dialog answered (or the request failed).
   useEffect(() => {
@@ -126,14 +125,6 @@ export function NewProjectDialog({ open, onOpenChange, state, defaultRunner, sen
 
             {where === "folder" && (
               <>
-                {runners.length > 0 && (
-                  <label>
-                    PC
-                    <select value={pc?.id} onChange={(e) => (setRunnerId(e.target.value), setPath(""), setBrowsing(false))}>
-                      {runners.map((r) => <option key={r.id} value={r.id}>{r.name}{r.online ? "" : translate("newProject.offline")}</option>)}
-                    </select>
-                  </label>
-                )}
                 <div className="field">
                   <div className="field-label">{translate("newProject.folder")}</div>
                   <div className="path-row">

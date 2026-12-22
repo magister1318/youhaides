@@ -1,7 +1,7 @@
 import { request, type ClientRequest, type IncomingMessage } from "node:http";
 import { once } from "node:events";
 import type { DataChannel, PeerConnection } from "node-datachannel";
-import type { Orchestrator } from "../orchestrator.ts";
+import { LOCAL_RUNNER, type Orchestrator } from "../orchestrator.ts";
 import { handleCommand } from "../commands.ts";
 import { t } from "../i18n.ts";
 import type { UiCommand, UiEvent } from "../types.ts";
@@ -61,7 +61,7 @@ export class TunnelBridge {
     }
     if (!this.hello) return;
     if (frame.t === "update") {
-      void handleCommand(this.options.orch, { type: "updateApp", runnerId: "local" }, () => {}).catch(() => {});
+      void this.options.orch.updateApp(LOCAL_RUNNER).catch(() => {});
       return;
     }
     if (!this.upToDate) return;

@@ -11,7 +11,6 @@ type Context = Pick<OrchestratorContext,
   | 'activityOf'
   | 'addMessage'
   | 'agentAuthor'
-  | 'applyThreadMove'
   | 'applyUsage'
   | 'attachTurnOutputs'
   | 'closingThreads'
@@ -131,7 +130,6 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
       }
       if (finishedWithResult && thread.state !== "blocked") ctx.emit("workerTurnFinished", thread);
       if (thread.pendingInputs?.length) void ctx.drain(thread);
-      if (thread.pendingMove) ctx.applyThreadMove(thread);
       break;
     }
     case "item/agentMessage/delta": {

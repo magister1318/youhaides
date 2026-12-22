@@ -287,3 +287,27 @@ test("format 2 carries calendar routines and run history; format 1 backups resto
   assert.equal(refused.projects.length, 0);
   assert.throws(() => readManifest(rewritten(tree, {}, 3).get(manifestPath)));
 });
+
+test("an attachment edited after it was sent restores, also from backups that kept its old size", async () => {
+  const source = await fixture();
+  const file = join(source.dataDir, "note.txt");
+  writeFileSync(file, "edited and now longer");
+  source.store.addMessage({ ...message, id: "m2", attachments: [{ name: "note.txt", mime: "text/plain", size: 3, path: file, url: "/files/p1/note.txt" }] });
+  const tree = await buildBackup(source.store, source.settings, source.dataDir, { ...backupDefaults, includeAttachments: true }, "1.5.1", () => file, source.at);
+  const path = "projects/p1/threads/t1.jsonl";
+  assert.match(tree.get(path)!.toString(), /"size":21/);
+
+  const old = new Map(tree);
+  const rows = Buffer.from(tree.get(path)!.toString().replace('"size":21', '"size":3'));
+  const manifest = JSON.parse(tree.get(manifestPath)!.toString());
+  manifest.files[path] = { size: rows.length, sha: gitBlobSha(rows) };
+  old.set(path, rows).set(manifestPath, Buffer.from(JSON.stringify(manifest)));
+  for (const backup of [tree, old]) {
+    const destination = dir();
+    const store = new Store(openBackend(destination));
+    assert.deepEqual(restoreBackup(backup, store, new MemorySettings(), destination).imported, ["Sample project"]);
+    const [attachment] = store.message("m2")!.attachments!;
+    assert.equal(attachment!.size, 21);
+    assert.equal(readFileSync(attachment!.path, "utf8"), "edited and now longer");
+  }
+});

@@ -11,24 +11,19 @@ type Context = Pick<OrchestratorContext,
   | 'acceptInput'
   | 'addMessage'
   | 'addRunner'
-  | 'applyThreadMove'
   | 'applyUsage'
   | 'approvals'
   | 'background'
   | 'codexOf'
   | 'connectNow'
-  | 'coordinatorRunnerId'
   | 'disconnectRunner'
   | 'drain'
   | 'emit'
   | 'emitUi'
   | 'hostCall'
   | 'markInterrupted'
-  | 'movable'
-  | 'moveThread'
   | 'onNotification'
   | 'onServerRequest'
-  | 'pickRunner'
   | 'reconcileTurns'
   | 'refreshAccount'
   | 'refreshCodexDefaults'
@@ -136,7 +131,6 @@ export async function connectNow(ctx: Context, runnerId: string, link: { codex: 
   Object.assign(r.info, { online: true, seenAt: Date.now(), appVersion: link.appVersion ?? null });
   r.info.codexDefaults.version = link.codex.version;
   ctx.emitUi({ type: "runner", runner: r.info });
-  for (const t of ctx.store.threads) if (t.pendingMove) ctx.applyThreadMove(t);
   for (const t of ctx.store.threads) if (t.pendingInputs?.length) void ctx.drain(t);
   await Promise.allSettled([ctx.refreshAccount(runnerId), ctx.refreshModels(runnerId), ctx.refreshCodexDefaults(runnerId), ctx.refreshUsage(runnerId), ctx.syncMcp(r)]);
 }
@@ -160,7 +154,6 @@ export function track<T>(ctx: Context, promise: Promise<T>, threadId?: string): 
   ctx.emit("busy");
   return promise.finally(() => {
     ctx.background.delete(key);
-    if (threadId) { const t = ctx.store.thread(threadId); if (t?.pendingMove) ctx.applyThreadMove(t); }
     // Recovery measures idle time after the last background task, too.
     const thread = threadId && ctx.store.thread(threadId);
     if (thread) ctx.touchThread(thread);
@@ -283,52 +276,13 @@ export function hostOf(ctx: Context, r: Runner): Host {
   return r.host;
 }
 
-/**
-   * Cloud threads that can still change PCs: a coordinator any time (its context is the
-   * project chat), a worker until it started (its files are on the PC it ran on).
-   */
-export function movable(ctx: Context, t: Thread): boolean {
-  return !t.runnerPinned && isCloud(ctx.store.project(t.projectId)) && (t.kind === "coordinator" || (!t.codexThreadId && !t.cwd));
-}
-
-/** A connected PC for cloud work: `prefer` if it is on, else the least busy one. */
-export function pickRunner(ctx: Context, prefer?: string): Runner | null {
-  const online = [...ctx.runners.values()].filter((r) => r.codex && r.host && r.info.online);
-  const busy = (r: Runner) => ctx.store.threads.filter((t) => t.activeTurnId && ctx.runnerIdOfThread(t) === r.info.id).length;
-  return online.find((r) => r.info.id === prefer) ?? online.sort((a, b) => busy(a) - busy(b))[0] ?? null;
-}
-
-/** Hands a cloud thread to another PC. A coordinator starts a fresh Codex thread there with the chat so far. */
-export function moveThread(ctx: Context, t: Thread, to: Runner): void {
-  if (t.runnerId === to.info.id) return;
-  const from = t.runnerId && ctx.runners.get(t.runnerId);
-  if (from && t.codexThreadId) from.loaded.delete(t.codexThreadId);
-  Object.assign(t, { runnerId: to.info.id, codexThreadId: null, activeTurnId: null, cwd: "" });
-  if (from && t.kind === "coordinator") ctx.addMessage(t.id, "system", translate("runners.is_offline_continuing_on", { name: from.info.name, name2: to.info.name }));
-  ctx.touchThread(t);
-}
-
 /** Null leaves the delivery in storage, with no promise or timer waiting for a PC. */
 export function runnerFor(ctx: Context, t: Thread): Runner | null {
   const r = ctx.runners.get(ctx.runnerIdOfThread(t));
   const engine = ctx.store.project(t.projectId)?.engine;
   if (engine === "agy" || engine === "claude") return r?.host && r.info.online ? r : null;
   if (r?.codex && r.info.online) return r;
-  if (ctx.movable(t)) {
-    const alt = ctx.pickRunner(ctx.coordinatorRunnerId(t));
-    if (alt?.info.online) {
-      ctx.moveThread(t, alt);
-      return alt;
-    }
-  }
   return null;
-}
-
-/** Workers of a cloud project start on the coordinator's PC when it is on, where attachments are. */
-export function coordinatorRunnerId(ctx: Context, t: Thread): string | undefined {
-  if (t.kind === "coordinator") return t.runnerId;
-  const project = ctx.store.project(t.projectId);
-  return project && ctx.store.thread(project.coordinatorThreadId)?.runnerId;
 }
 
 /** Plan usage and limits of every connected PC (or one); also kept fresh by account/rateLimits/updated. */

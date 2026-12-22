@@ -10,6 +10,23 @@ export async function git(cwd: string, ...args: string[]): Promise<string> {
   return stdout.trim();
 }
 
+/**
+ * Entries of a git command run with `-z`: names exactly as they are. Without it git quotes and
+ * escapes names that are not plain ASCII, and such a name matches no file.
+ */
+export async function gitList(cwd: string, ...args: string[]): Promise<string[]> {
+  const { stdout } = await exec("git", ["-C", cwd, ...args], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  return stdout.split("\0").slice(0, -1);
+}
+
+/** `git add` for any number of files, named literally. */
+export async function gitAdd(cwd: string, paths: string[], ...flags: string[]): Promise<void> {
+  const running = exec("git", ["-C", cwd, "--literal-pathspecs", "add", ...flags, "--pathspec-from-file=-", "--pathspec-file-nul"], { windowsHide: true });
+  // git may stop reading early; its exit status says why.
+  running.child.stdin!.on("error", () => {}).end(paths.join("\0"));
+  await running;
+}
+
 export async function isGitRepo(path: string): Promise<boolean> {
   try {
     return (await git(path, "rev-parse", "--is-inside-work-tree")) === "true";

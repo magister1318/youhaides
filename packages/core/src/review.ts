@@ -5,7 +5,7 @@ import { join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 import type { PrStatus } from "./host.ts";
 import type { Thread, ThreadReview } from "./types.ts";
-import { git } from "./worktree.ts";
+import { git, gitAdd, gitList } from "./worktree.ts";
 
 const exec = promisify(execFile);
 const PATCH_LIMIT = 400_000;
@@ -32,20 +32,13 @@ async function diffOf(thread: Thread): Promise<NonNullable<ThreadReview["diff"]>
   }
   base ??= "HEAD";
   // Untracked files count as changes too; --intent-to-add makes them show in the diff without staging content.
-  const untracked = (await git(wt.path, "ls-files", "--others", "--exclude-standard")).split("\n").filter(Boolean);
-  if (untracked.length) await git(wt.path, "add", "--intent-to-add", "--", ...untracked);
-  const numstat = await git(wt.path, "diff", "--numstat", base);
-  const names = await git(wt.path, "diff", "--name-status", base);
-  const status = new Map(names.split("\n").filter(Boolean).map((l) => {
-    const [s, ...rest] = l.split("\t");
-    return [rest.at(-1)!, s!] as const;
-  }));
-  const files = numstat.split("\n").filter(Boolean).map((l) => {
-    const [a, r, ...p] = l.split("\t");
-    const path = p.join("\t");
-    return { path, added: Number(a) || 0, removed: Number(r) || 0, status: status.get(path) ?? "M" };
-  });
-  const { stdout: patch } = await exec("git", ["-C", wt.path, "diff", base], { maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  const untracked = await gitList(wt.path, "ls-files", "-z", "--others", "--exclude-standard");
+  if (untracked.length) await gitAdd(wt.path, untracked, "--intent-to-add");
+  const files = changedFiles(
+    await gitList(wt.path, "diff", "--numstat", "-z", base),
+    await gitList(wt.path, "diff", "--name-status", "-z", base),
+  );
+  const { stdout: patch } = await exec("git", ["-C", wt.path, "-c", "core.quotePath=false", "diff", base], { maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   const commits = (await git(wt.path, "log", "--format=%h %s", `${base}..HEAD`)).split("\n").filter(Boolean);
   const uncommitted = (await git(wt.path, "status", "--porcelain")).length > 0;
   const unpushed = await git(wt.path, "rev-list", "--count", "HEAD", "--not", "--remotes").then((n) => Number(n) > 0, () => undefined);
@@ -59,6 +52,25 @@ async function diffOf(thread: Thread): Promise<NonNullable<ThreadReview["diff"]>
     uncommitted,
     unpushed,
   };
+}
+
+/** The files of `git diff --numstat -z` with their `--name-status -z` letters; a renamed file goes by its new name. */
+export function changedFiles(numstat: string[], names: string[]): NonNullable<ThreadReview["diff"]>["files"] {
+  const status = new Map<string, string>();
+  for (let i = 0; i < names.length;) {
+    const letter = names[i++]!;
+    if (/^[RC]/.test(letter)) i++; // the old name
+    status.set(names[i++]!, letter);
+  }
+  const files: NonNullable<ThreadReview["diff"]>["files"] = [];
+  for (let i = 0; i < numstat.length;) {
+    const [added, removed, ...rest] = numstat[i++]!.split("\t");
+    let path = rest.join("\t");
+    // A rename leaves the name empty here; the old and new names follow.
+    if (!path) { path = numstat[i + 1]!; i += 2; }
+    files.push({ path, added: Number(added) || 0, removed: Number(removed) || 0, status: status.get(path) ?? "M" });
+  }
+  return files;
 }
 
 /**

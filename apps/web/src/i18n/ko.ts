@@ -398,7 +398,6 @@ export const ko = {
   "newProject.work_in_an_existing_folder_or_git": "이미 있는 폴더나 Git 저장소에서 작업합니다.",
   "newProject.git_repository": "Git 저장소",
   "newProject.for_coding_work_youhaness_clones_the_repository": "코드 작업이면 넣으세요. 이 PC에 저장소를 받아 스레드마다 브랜치로 작업하고, 병합하면 원격에 올립니다.",
-  "newProject.offline": " (꺼짐)",
   "newProject.folder": "폴더",
   "newProject.example_c_users_me_projects_blog": "예: C:\\Users\\me\\projects\\blog",
   "newProject.open_the_folder_picker_on": "{name} 화면에 폴더 선택 창을 띄웁니다",
