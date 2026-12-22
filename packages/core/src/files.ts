@@ -36,13 +36,3 @@ export function thumbnailOf(value: unknown): UploadThumbnail | undefined {
     if (size > 0 && size < 60_000) return { mime: t.mime, data: t.data };
   } catch { /* The original file remains usable. */ }
 }
-
-/**
- * Base64 to bytes without the 20-plus bytes per input byte that `Uint8Array.from(atob(s), fn)`
- */
-export function base64ToBytes(data: string): Uint8Array {
-  const bin = atob(data);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}

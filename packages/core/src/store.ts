@@ -55,20 +55,12 @@ export interface StoreChanges extends StoreData {
 /** Backends apply one atomic delta. File backends may still rewrite their complete file. */
 export interface Backend {
   uploads?: UploadStore;
-  /** A paged backend loads only its recovery window. */
   load(): StoreData;
   save(changes: StoreChanges): number | void;
   insert?(data: StoreChanges): void;
-  page?(threadId: string, limit: number, beforeId?: string, kind?: MessageKind): MessagePage;
-  message?(id: string): Message | undefined;
-  fileMessages?(threadId: string): Iterable<Message>;
-  references?(threadId: string, text: string): boolean;
-  hasClientId?(threadId: string, clientId: string): boolean;
-  search?(q: string, limit: number): Message[];
-  messageCount?(): number;
 }
 
-/** Small tables stay resident. Messages use a bounded window plus recovery pins. */
+/** Everything saved on this PC, kept in memory; changed rows are written to the backend. */
 export class Store {
   readonly uploads: UploadStore;
   private data: Omit<StoreData, "messages" | "prompts"> & { prompts: SavedPrompt[] };
@@ -79,9 +71,6 @@ export class Store {
   private removed = { prompts: new Set<string>(), projects: new Set<string>(), threads: new Set<string>(), decisions: new Set<string>(), messages: new Set<string>() };
   private saved = { prompts: new Map<string, string>(), projects: new Map<string, string>(), threads: new Map<string, string>(), decisions: new Map<string, string>() };
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Store row writes, for the host's usage accumulator. */
-  onWrites?: (rows: number) => void;
-  onFlushed?: () => void;
   get hasPendingWrites(): boolean { return this.saveTimer !== null; }
 
   constructor(private readonly backend: Backend | null) {
@@ -103,27 +92,20 @@ export class Store {
   get projects(): readonly Project[] { return this.data.projects; }
   get threads(): readonly Thread[] { return this.data.threads; }
   get decisions(): readonly Decision[] { return this.data.decisions; }
-  get paged(): boolean { return !!this.backend?.page; }
-  get residentMessages(): number { return this.byId.size; }
-  get persistedMessageCount(): number { return this.backend?.messageCount?.() ?? this.byId.size; }
-  get messageCount(): number { this.flush(); return this.persistedMessageCount; }
   project(id: string): Project | undefined { return this.data.projects.find((p) => p.id === id); }
   thread(id: string): Thread | undefined { return this.data.threads.find((t) => t.id === id); }
   threadByCodexId(id: string): Thread | undefined { return this.data.threads.find((t) => t.codexThreadId === id); }
   threadsOf(id: string): Thread[] { return this.data.threads.filter((t) => t.projectId === id); }
-  /** Resident recent/recovery messages only. Use historyPages for older conversation context. */
   messagesOf(id: string): readonly Message[] { return this.byThread.get(id) ?? []; }
   page(threadId: string, limit: number, beforeId?: string, kind: MessageKind = "all"): MessagePage {
     limit = Math.max(1, Math.min(200, Math.trunc(limit) || RECENT_MESSAGES));
-    if (this.backend?.page) { this.flush(); const page = this.backend.page(threadId, limit, beforeId, kind); return { ...page, messages: page.messages.map((m) => this.byId.get(m.id) ?? m) }; }
     const all = this.messagesOf(threadId);
     const end = beforeId ? all.findIndex((m) => m.id === beforeId) : all.length;
     if (end < 0) return { messages: [], hasMore: false };
     const filtered = all.slice(0, end).filter((m) => matchesKind(m, kind));
     return { messages: filtered.slice(-limit), hasMore: filtered.length > limit };
   }
-  /** Scoped history, newest page first. Only one page is retained; breaking/throwing
-   * releases it. Old rows never enter the resident indexes. */
+  /** A thread's messages, newest page first, so a reader can stop early. */
   async *historyPages(threadId: string, before?: string): AsyncGenerator<readonly Message[]> {
     for (;;) {
       const page = this.page(threadId, 200, before);
@@ -132,27 +114,20 @@ export class Store {
       before = page.messages[0]!.id;
     }
   }
-  /** File metadata can span old history; queries return only messages carrying files. */
+  /** Only the messages carrying files. */
   *fileMessages(threadId: string): IterableIterator<Message> {
-    if (this.backend?.fileMessages) {
-      this.flush();
-      for (const m of this.backend.fileMessages(threadId)) yield this.byId.get(m.id) ?? m;
-    } else for (const m of this.messagesOf(threadId)) if (matchesKind(m, "files")) yield m;
+    for (const m of this.messagesOf(threadId)) if (matchesKind(m, "files")) yield m;
   }
   references(threadId: string, text: string): boolean {
-    if (this.backend?.references) { this.flush(); return this.backend.references(threadId, text); }
     return this.messagesOf(threadId).some((m) => m.text.includes(text));
   }
   hasClientId(threadId: string, clientId: string): boolean {
-    if (this.messagesOf(threadId).some((m) => m.clientId === clientId)) return true;
-    if (this.backend?.hasClientId) { this.flush(); return this.backend.hasClientId(threadId, clientId); }
-    return false;
+    return this.messagesOf(threadId).some((m) => m.clientId === clientId);
   }
   search(q: string, limit: number): Message[] {
-    if (this.backend?.search) { this.flush(); return this.backend.search(q, limit); }
     return [...this.byId.values()].filter((m) => !m.activity && m.text.toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.ts - a.ts).slice(0, limit);
   }
-  message(id: string): Message | undefined { return this.pendingMessages.get(id) ?? this.byId.get(id) ?? this.backend?.message?.(id); }
+  message(id: string): Message | undefined { return this.pendingMessages.get(id) ?? this.byId.get(id); }
   decision(id: string): Decision | undefined { return this.data.decisions.find((d) => d.id === id); }
   addProject(p: Project): void { this.data.projects.push(p); this.dirty.projects.add(p.id); this.save(); }
   addThread(t: Thread): void { this.data.threads.push(t); this.dirty.threads.add(t.id); this.save(); }
@@ -173,7 +148,6 @@ export class Store {
       }
     }
     for (const message of data.messages) this.index(message);
-    if (this.backend?.page) this.trim();
   }
   removeProject(id: string): void {
     this.data.projects = this.data.projects.filter((p) => p.id !== id);
@@ -208,7 +182,6 @@ export class Store {
     this.saveTimer = setTimeout(() => this.flush(), 200);
   }
   flush(): void {
-    const wasPending = this.saveTimer !== null;
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
     if (!this.backend) return;
@@ -219,8 +192,8 @@ export class Store {
       (changes[table] as Array<Project | Thread | Decision | SavedPrompt>).push(...this.data[table].filter((r) => this.dirty[table].has(r.id)));
     }
     changes.messages = [...this.dirty.messages].flatMap((id) => this.pendingMessages.get(id) ?? []);
-    if (!Object.values(this.dirty).some((s) => s.size) && !Object.values(this.removed).some((s) => s.size)) { if (wasPending) this.onFlushed?.(); return; }
-    const written = this.backend.save(changes); // Failed transactions retain the entire delta.
+    if (!Object.values(this.dirty).some((s) => s.size) && !Object.values(this.removed).some((s) => s.size)) return;
+    this.backend.save(changes); // Failed transactions retain the entire delta.
     for (const table of ["projects", "threads", "decisions", "prompts"] as const) {
       for (const row of changes[table] ?? []) this.saved[table].set(row.id, JSON.stringify(row));
       for (const id of changes.removed[table] ?? []) this.saved[table].delete(id);
@@ -228,20 +201,6 @@ export class Store {
     this.pendingMessages.clear();
     for (const s of Object.values(this.dirty)) s.clear();
     for (const s of Object.values(this.removed)) s.clear();
-    if (this.backend.page) this.trim();
-    if (written) this.onWrites?.(written);
-    this.onFlushed?.();
-  }
-  private trim(): void {
-    for (const [tid, list] of this.byThread) {
-      const keep = new Set(list.slice(-RECENT_MESSAGES));
-      const user = [...list].reverse().find((m) => m.author === "user");
-      const reply = [...list].reverse().find((m) => !m.partial && !m.activity && m.author !== "user" && !!m.text);
-      if (user) keep.add(user); if (reply) keep.add(reply);
-      for (const m of list) if (m.partial || ["running", "inProgress"].includes(m.activity?.status ?? "")) keep.add(m);
-      for (const m of list) if (!keep.has(m)) this.byId.delete(m.id);
-      this.byThread.set(tid, list.filter((m) => keep.has(m)));
-    }
   }
 }
 

@@ -159,4 +159,4 @@ npm run dev        # your installed CLI (stop the mock first)
 
 The core prints a local URL with a per-launch access token. Open it once: it sets a session cookie and redirects to the clean URL. Scripts can send the token as an `Authorization: Bearer` header.
 
-**상태 / Status**: 1.0 (Windows) · macOS coming · [Apache-2.0](LICENSE) · © 2026 Youha Labs (유하랩스)
+**상태 / Status**: Windows · macOS coming · [Apache-2.0](LICENSE) · © 2026 Youha Labs (유하랩스)

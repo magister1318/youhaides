@@ -1,3 +1,4 @@
+import { APP_VERSION } from "../version.ts";
 import type { BackupOptions, BackupStatus, BackupSummary, RestoreResult } from "../backup-types.ts";
 import { backupDefaults } from "../backup-types.ts";
 import { t } from "../i18n.ts";
@@ -30,7 +31,7 @@ export class Backups {
 
   constructor(private readonly orch: Orchestrator, private readonly host: LocalHost, private readonly allowGitHub: boolean) {
     this.auth = new GitHubAuth(host.dataDir, githubClientId);
-    this.appVersion = process.env.YOUHANESS_APP_VERSION ?? "1.6.0";
+    this.appVersion = APP_VERSION;
   }
 
   private get stored(): StoredStatus {

@@ -342,11 +342,6 @@ export class AcpEventMapper {
     return out;
   }
 
-  /** A new mapper picking up a turn another one started: keep its item ids apart from those. */
-  rebase(): void {
-    this.seq = Math.max(this.seq, Date.now());
-  }
-
   resetTurn(): void {
     this.message = null;
     this.tools.clear();

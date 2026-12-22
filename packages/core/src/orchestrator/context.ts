@@ -149,7 +149,7 @@ export interface OrchestratorContext {
   deliverNow: (thread: Thread, runner: Runner, input: PendingInput) => Promise<void | false>;
   ensureCodexThread: (thread: Thread, runner: Runner, shared?: string | null) => Promise<string>;
   prepareThread: (thread: Thread, project: Project, runner: Runner) => Promise<void>;
-  chatSoFar: (coord: Thread) => string | Promise<string>;
+  chatSoFar: (coord: Thread) => string;
   forkThread: (threadId: string, upto?: { messageId: string; before?: boolean; }) => Promise<Thread>;
   runSchedules: (now?: number) => Promise<void>;
   runRoutine: (projectId: string, routineId: string, now?: number) => Promise<Thread>;

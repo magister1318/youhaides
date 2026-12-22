@@ -430,24 +430,9 @@ export async function prepareThread(ctx: Context, thread: Thread, project: Proje
 }
 
 /** The project chat so far, for a coordinator that starts over on another PC or with new rules. */
-export function chatSoFar(ctx: Context, coord: Thread): string | Promise<string> {
-  const read = (history: readonly Message[]) => {
-    const msgs = history.filter((m) => m.text && !m.partial && !m.activity && !m.cancelled);
-    // The currently delivered input and notes arrive as the turn itself.
-    while (msgs.length && (msgs.at(-1)!.author === "user" || msgs.at(-1)!.author === "system")) msgs.pop();
-    return msgs.slice(-40).map((m) => `[${m.author}] ${m.text.length > 600 ? `${m.text.slice(0, 600)}…` : m.text}`).join("\n\n");
-  };
-  if (!ctx.store.paged) return read(ctx.store.messagesOf(coord.id));
-  return (async () => {
-    const context: Message[] = [];
-    history: for await (const page of ctx.store.historyPages(coord.id)) {
-      for (const m of [...page].reverse()) {
-        if (!m.text || m.partial || m.activity || m.cancelled) continue;
-        if (!context.length && (m.author === "user" || m.author === "system")) continue;
-        context.push(m);
-        if (context.length >= 40) break history;
-      }
-    }
-    return read(context.reverse());
-  })();
+export function chatSoFar(ctx: Context, coord: Thread): string {
+  const msgs = ctx.store.messagesOf(coord.id).filter((m) => m.text && !m.partial && !m.activity && !m.cancelled);
+  // The currently delivered input and notes arrive as the turn itself.
+  while (msgs.length && (msgs.at(-1)!.author === "user" || msgs.at(-1)!.author === "system")) msgs.pop();
+  return msgs.slice(-40).map((m) => `[${m.author}] ${m.text.length > 600 ? `${m.text.slice(0, 600)}…` : m.text}`).join("\n\n");
 }

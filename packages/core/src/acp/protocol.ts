@@ -4,15 +4,6 @@
  * (measured against Antigravity CLI 1.5.27).
  */
 
-export interface AcpInitializeParams {
-  protocolVersion: number;
-  clientCapabilities: {
-    fs?: { readTextFile?: boolean; writeTextFile?: boolean };
-    terminal?: boolean;
-  };
-  clientInfo: { name: string; version: string };
-}
-
 export interface AcpAgentCapabilities {
   loadSession?: boolean;
   promptCapabilities?: { image?: boolean; audio?: boolean; embeddedContext?: boolean };
@@ -33,13 +24,6 @@ export interface AcpAgentCapabilities {
     };
     [k: string]: unknown;
   };
-}
-
-export interface AcpInitializeResult {
-  protocolVersion: number;
-  agentCapabilities?: AcpAgentCapabilities;
-  agentInfo?: { name?: string; version?: string };
-  authMethods?: Array<{ id: string; name?: string; description?: string }>;
 }
 
 export interface AcpMcpServerConfig {
@@ -79,19 +63,6 @@ export interface AcpSessionMeta {
     autoReview?: boolean;
   };
   [k: string]: unknown;
-}
-
-export interface AcpSessionNewParams {
-  cwd: string;
-  mcpServers: AcpMcpServerConfig[];
-  _meta?: AcpSessionMeta;
-}
-
-export interface AcpSessionResumeParams {
-  sessionId: string;
-  cwd: string;
-  mcpServers: AcpMcpServerConfig[];
-  _meta?: AcpSessionMeta;
 }
 
 export interface AcpSessionNewResult {
@@ -160,11 +131,6 @@ export type AcpSessionUpdate =
   | { sessionUpdate: "usage_update"; used?: number; size?: number; usage?: AcpUsage; [k: string]: unknown }
   | { sessionUpdate: "session_info_update"; title?: string; [k: string]: unknown }
   | { sessionUpdate: string; [k: string]: unknown };
-
-export interface AcpSessionUpdateNotification {
-  sessionId: string;
-  update: AcpSessionUpdate;
-}
 
 export interface AcpPermissionOption {
   optionId: string;
