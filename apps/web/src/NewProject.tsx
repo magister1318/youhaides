@@ -1,3 +1,4 @@
+import { ENGINE_IDS, ENGINES } from "../../../packages/core/src/engines.ts";
 import { t as translate } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
@@ -12,9 +13,7 @@ export function EnginePicker({ value, onChange }: { value: Engine; onChange: (va
     <div className="field">
       <label>{translate("engine.label")}
         <select value={value} onChange={e => onChange(e.target.value as Engine)}>
-          <option value="codex">Codex</option>
-          <option value="agy">Antigravity CLI</option>
-          <option value="claude">Claude Code</option>
+          {ENGINE_IDS.map((id) => <option key={id} value={id}>{ENGINES[id].name}</option>)}
         </select>
       </label>
       {value === "claude" && <span className="muted small">{translate("engine.claude")}</span>}

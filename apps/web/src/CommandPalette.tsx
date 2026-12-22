@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
 import { activatePaletteEntry, paletteIndex, paletteKeyDown, settingsPaletteEntries } from "./palette.ts";
 import type { SettingsSection } from "./settingsNavigation.ts";
-import { STATE_LABEL } from "./ui.tsx";
+import { useThreadStatus } from "./ui.tsx";
 import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
 
 export function CommandPalette({ open, onOpenChange, state, send, onSelect, onNew, onBoard, onSettings, onOnboarding }: {
@@ -18,6 +18,7 @@ export function CommandPalette({ open, onOpenChange, state, send, onSelect, onNe
   onSettings: (section: SettingsSection) => void;
   onOnboarding: () => void;
 }) {
+  const statusOf = useThreadStatus();
   const [q, setQ] = useState("");
   const [i, setI] = useState(0);
   const projectName = new Map(state.projects.map((p) => [p.id, p.name]));
@@ -30,7 +31,7 @@ export function CommandPalette({ open, onOpenChange, state, send, onSelect, onNe
     ...state.threads
       .filter((t) => t.kind === "worker")
       .sort((a, b) => b.updatedAt - a.updatedAt)
-      .map((t) => ({ id: t.id, label: t.title, sub: `${projectName.get(t.projectId) ?? ""} · ${STATE_LABEL[t.state]}`, run: () => onSelect(t.id) })),
+      .map((t) => ({ id: t.id, label: t.title, sub: `${projectName.get(t.projectId) ?? ""} · ${statusOf(t).label}`, run: () => onSelect(t.id) })),
   ].filter((e) => !q || `${e.label} ${e.sub}`.toLowerCase().includes(q.toLowerCase()));
   // Messages are searched on the server, a moment after typing stops.
   const term = q.trim();

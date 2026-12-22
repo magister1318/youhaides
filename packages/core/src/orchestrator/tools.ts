@@ -1,3 +1,4 @@
+import { claudeModel, ENGINES } from "../engines.ts";
 import { t as translate } from "../i18n.ts";
 import { type DynamicToolCallParams, type DynamicToolCallResponse } from "../codex/protocol.ts";
 import { wrapMessage } from "../prompts.ts";
@@ -51,11 +52,14 @@ export async function callTool(ctx: Context, call: DynamicToolCallParams): Promi
   try {
     switch (call.tool) {
       case "spawn_thread": {
+        // Claude Code takes its own names; a wrong one is worth telling the person about, not a silent default.
+        const model = typeof args.model !== "string" || !args.model.trim() ? null : project.engine === "claude" ? claudeModel(args.model) : args.model;
+        if (model === undefined) throw new Error(`unknown model "${args.model}". Use one of: ${ENGINES.claude.models.map((m) => m.id).join(", ")}`);
         ctx.spawningTurns.add(call.turnId);
         const t = await ctx.spawnWorker(project, required("title"), ctx.withPersonsWords(thread, required("task")), thread, {
           from: "coordinator",
           code: args.kind !== "research",
-          model: typeof args.model === "string" ? args.model : null,
+          model,
           effort: typeof args.effort === "string" ? args.effort : null,
           images: ctx.imagesForRequest(thread),
         });

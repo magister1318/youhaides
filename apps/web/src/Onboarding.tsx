@@ -1,3 +1,5 @@
+import { ENGINES } from "../../../packages/core/src/engines.ts";
+import type { Engine } from "../../../packages/core/src/types.ts";
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, ChevronLeft, FolderOpen, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import type { CodexStatus, UiCommand } from "../../../packages/core/src/types.ts";
@@ -52,7 +54,7 @@ export function Onboarding({ state, send, finish, openProject, restore }: {
     finish();
   }, [state.createdProject, creating]);
 
-  const [engine, setEngine] = useState<"agy" | "codex" | "claude">("codex");
+  const [engine, setEngine] = useState<Engine>("codex");
   const headingText = step === 1 ? t("onboarding.welcome") : step === 2 ? t("engine.label") : t("onboarding.first_project");
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) finish(); }}>
@@ -88,7 +90,7 @@ export function Onboarding({ state, send, finish, openProject, restore }: {
               </>}
             </>}
             {step === 3 && <>
-              <p>{t("onboarding.project_description")} · {engine === "claude" ? "Claude Code" : engine === "agy" ? "Antigravity CLI" : "Codex"}</p>
+              <p>{t("onboarding.project_description")} · {ENGINES[engine].name}</p>
               <form id="onboarding-project" onSubmit={(event) => {
                 event.preventDefault();
                 if (!name.trim() || creating) return;

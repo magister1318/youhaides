@@ -1,6 +1,6 @@
 import { t as translate } from "./i18n/index.ts";
 import { rearmTags } from "../../../packages/core/src/messageTags.ts";
-import type { LibraryItem, PendingInput, SavedPrompt, Snapshot, Thread } from "../../../packages/core/src/types.ts";
+import type { Decision, LibraryItem, PendingInput, SavedPrompt, Snapshot, Thread, ThreadState } from "../../../packages/core/src/types.ts";
 
 export function filterPrompts(prompts: readonly SavedPrompt[], projectId: string, query: string): SavedPrompt[] {
   const q = query.trim().toLocaleLowerCase();
@@ -24,10 +24,40 @@ export function sortThreads(a: Thread, b: Thread): number {
   return pinOrder || b.createdAt - a.createdAt || a.id.localeCompare(b.id);
 }
 
-export const boardGroups = () => [translate("workspaceLogic.awaiting_approval"), translate("conversation.working"), translate("threadList.in_review"), translate("ui.waiting"), translate("workspaceLogic.recently_completed")] as const;
-export type BoardGroup = ReturnType<typeof boardGroups>[number];
+/** What a thread is doing or needs, as every screen names it. `decision` and `approval` wait for the person. */
+export type ThreadStatus = ThreadState | "decision" | "approval";
+type Asks = Pick<Snapshot, "approvals" | "decisions">;
+
+export const isOpenDecision = (d: Decision): boolean => d.chosen === null && !d.answer && !d.withdrawn;
+
+/** The threads that wait for the person's answer. */
+export function waitingThreads(s: Asks): Map<string, "decision" | "approval"> {
+  const out = new Map<string, "decision" | "approval">();
+  for (const d of s.decisions) if (isOpenDecision(d)) out.set(d.threadId, "decision");
+  // An approval stops the turn right now, so it is named first.
+  for (const a of s.approvals) out.set(a.threadId, "approval");
+  return out;
+}
+
+export function statusLabel(status: ThreadStatus): string {
+  switch (status) {
+    case "decision": return translate("status.decision");
+    case "approval": return translate("status.approval");
+    case "blocked": return translate("ui.needs_attention");
+    case "failed": return translate("conversation.failed");
+    case "working": return translate("conversation.working");
+    case "review": return translate("threadList.in_review");
+    case "done": return translate("conversation.done");
+    case "idle": return translate("ui.waiting");
+  }
+}
+
+/** Board sections, top to bottom: first what stays stopped until the person acts. */
+export const BOARD_GROUPS = ["failed", "decision", "approval", "blocked", "working", "review", "idle", "done"] as const satisfies readonly ThreadStatus[];
+export type BoardGroup = (typeof BOARD_GROUPS)[number];
+export const boardGroupLabel = (group: BoardGroup): string => (group === "done" ? translate("workspaceLogic.recently_completed") : statusLabel(group));
 export function boardRows(state: Snapshot, now: number, projectId = "") {
-  const rows = boardGroups().map(group => ({ group, threads: [] as Thread[] }));
+  const rows = BOARD_GROUPS.map(group => ({ group, threads: [] as Thread[] }));
   for (const thread of state.threads) {
     if (projectId && thread.projectId !== projectId) continue;
     const status = boardGroup(state, thread, now);
@@ -41,16 +71,17 @@ export function boardRows(state: Snapshot, now: number, projectId = "") {
 
 export function boardGroup(s: Snapshot, t: Thread, now: number): BoardGroup | null {
   if (t.archived || t.kind === "coordinator" || s.projects.some((p) => p.coordinatorThreadId === t.id)) return null;
-  if (s.approvals.some((a) => a.threadId === t.id) || s.decisions.some((d) => d.threadId === t.id && d.chosen === null && !d.answer && !d.withdrawn)) return translate("workspaceLogic.awaiting_approval");
+  const asks = waitingThreads(s).get(t.id);
+  if (asks) return asks;
   const project = s.projects.find((p) => p.id === t.projectId);
   const runnerId = t.runnerId ?? project?.runnerId;
   const online = runnerId ? s.runners.some((r) => r.id === runnerId && r.online) : s.runners.some((r) => r.online);
-  if (t.pendingInputs?.length && (!online || !t.activeTurnId)) return translate("ui.waiting");
-  if (t.state === "working" || t.activeTurnId) return translate("conversation.working");
-  if (t.state === "review" || t.state === "failed") return translate("threadList.in_review");
+  if (t.pendingInputs?.length && (!online || !t.activeTurnId)) return "idle";
+  if (t.state === "working" || t.activeTurnId) return "working";
+  if (t.state === "review" || t.state === "failed" || t.state === "blocked") return t.state;
   // Codex also returns a completed conversation to idle without an explicit done tool call.
-  if ((t.state === "done" || (t.state === "idle" && latestReply(s, t.id))) && now - (t.stateSince ?? t.updatedAt) <= 86400_000) return translate("workspaceLogic.recently_completed");
-  if (t.pendingInputs?.length) return translate("ui.waiting");
+  if ((t.state === "done" || (t.state === "idle" && latestReply(s, t.id))) && now - (t.stateSince ?? t.updatedAt) <= 86400_000) return "done";
+  if (t.pendingInputs?.length) return "idle";
   return null;
 }
 

@@ -1,4 +1,6 @@
 export const ja = {
+  "claude.model_fallback": "選んだモデル（{model}）は今使えないため、{used} が回答します。次の指示で選んだモデルをもう一度試します。",
+  "turns.trying_again": "もう一度試します。",
   "claude.failed": "Claude Code のインストール、claude auth login と使用上限を確認してください。",
   "agy.missing": "Antigravity CLI をインストールし、agy を PATH に追加してユハネスを再起動してください。",
   "agy.login": "ターミナルで agy login を実行してから再送してください。",

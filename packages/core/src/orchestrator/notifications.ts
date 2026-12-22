@@ -1,3 +1,4 @@
+import { failThread } from "./state.ts";
 import { sessionEngine, localEngine } from "./shared.ts";
 import { t as translate } from "../i18n.ts";
 import { type ThreadItem } from "../codex/protocol.ts";
@@ -103,6 +104,7 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
       if (ctx.turnActivity.get(thread.id)?.turnId === turn.id) ctx.turnActivity.delete(thread.id);
       if (thread.kind === "coordinator" && !ctx.guardedTurns.has(turn.id)) ctx.undelegated.delete(thread.id);
       ctx.finishedTurns.add(turn.id);
+      const input = currentTurn ? thread.pendingInput : undefined;
       if (thread.activeTurnId === turn.id) {
         thread.activeTurnId = null;
         delete thread.pendingInput;
@@ -119,8 +121,7 @@ export function onNotification(ctx: Context, runnerId: string, { method, params 
         dropTurnOutputs(ctx, thread);
       }
       if (turn.status === "failed") {
-        ctx.addMessage(thread.id, "system", translate("notifications.the_task_failed", { value: sessionEngine(thread.codexThreadId) ? turn.error?.message : codexTrouble(turn.error?.message ?? translate("notifications.unknown_error")) }));
-        ctx.setState(thread, "failed");
+        failThread(ctx, thread, translate("notifications.the_task_failed", { value: sessionEngine(thread.codexThreadId) ? turn.error?.message : codexTrouble(turn.error?.message ?? translate("notifications.unknown_error")) }), input);
       } else if (turn.status === "interrupted") {
         if (!ctx.guardedTurns.has(turn.id)) ctx.addMessage(thread.id, "system", translate("notifications.stopped_send_a_message_to_continue"));
         ctx.setState(thread, "idle");

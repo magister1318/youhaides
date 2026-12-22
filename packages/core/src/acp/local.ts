@@ -1,7 +1,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { CLAUDE_TURN, ClaudeCli } from "./claude.ts";
+import { CLAUDE_MODEL, CLAUDE_TURN, ClaudeCli } from "./claude.ts";
 import { type JsonRpcPeer, JsonRpcConnection, RpcRequestError, type IncomingNotification, type IncomingRequest } from "../codex/rpc.ts";
+import { modelName } from "../engines.ts";
 import { t } from "../i18n.ts";
 import type { OrchestratorContext } from "../orchestrator/context.ts";
 import { id, type PendingApproval } from "../orchestrator/shared.ts";
@@ -12,7 +13,7 @@ import { expandAcpPromptImages } from "./images-node.ts";
 import type { AcpPromptResult, AcpSessionNewResult } from "./protocol.ts";
 import { ToolRelay } from "./relay.ts";
 
-type Context = Pick<OrchestratorContext, "runners" | "onNotification" | "callTool" | "store" | "emitUi" | "setState" | "approvals">;
+type Context = Pick<OrchestratorContext, "runners" | "onNotification" | "callTool" | "store" | "emitUi" | "setState" | "approvals" | "addMessage">;
 interface Session {
   thread: Thread;
   runnerId: string;
@@ -23,6 +24,8 @@ interface Session {
   stopping?: boolean;
   /** Generation of a turn Claude Code started by itself (see `CLAUDE_TURN`). */
   ownRun?: number;
+  /** The picked model the person was told could not be used, so each turn does not repeat it. */
+  toldModel?: string;
 }
 
 export function agyError(error: unknown) {
@@ -74,6 +77,13 @@ export class LocalAcpEngine {
         return;
       }
       if (method === CLAUDE_TURN && this.claude) return this.claudeRun(params);
+      if (method === CLAUDE_MODEL && this.claude) {
+        const s = this.sessions.get(params.sessionId);
+        if (!s || s.toldModel === params.picked) return;
+        s.toldModel = params.picked;
+        s.ctx.addMessage(s.thread.id, "system", t("claude.model_fallback", { model: modelName(params.picked), used: modelName(params.used) }));
+        return;
+      }
       if (method !== "session/update") return;
       const s = this.sessions.get(params?.sessionId);
       const turnId = s?.thread.activeTurnId;
@@ -85,7 +95,7 @@ export class LocalAcpEngine {
     rpc.on("request", (req: IncomingRequest) => this.permission(rpc, req));
     try {
       const hello = await rpc.request("initialize", {
-        protocolVersion: 1, clientInfo: { name: "youhaness", version: process.env.YOUHANESS_APP_VERSION ?? "1.5.2" },
+        protocolVersion: 1, clientInfo: { name: "youhaness", version: process.env.YOUHANESS_APP_VERSION ?? "1.6.0" },
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       }, { timeoutMs: 30000 });
       if (hello?.protocolVersion !== 1) throw new Error("Unsupported ACP version");
@@ -133,7 +143,7 @@ export class LocalAcpEngine {
     ctx.store.touch();
   }
 
-  prompt(thread: Thread, text: string, images?: string[]) {
+  prompt(thread: Thread, text: string, images?: string[], choice?: { model: string; effort: string }) {
     const rpc = this.rpc;
     const sessionId = thread.codexThreadId!.slice(this.prefix.length);
     const s = this.sessions.get(sessionId);
@@ -149,6 +159,7 @@ export class LocalAcpEngine {
     }
     const params = expandAcpPromptImages({ sessionId, prompt: [{ type: "text", text: (s.prefix ?? "") + text }],
       _meta: { youhaness: { images } } });
+    if (this.claude && choice) Object.assign(params, { choice });
     s.prefix = undefined;
     // Steering supersedes the old prompt. Only the latest response finishes the turn.
     void rpc.request<AcpPromptResult>("session/prompt", params).then(result => {

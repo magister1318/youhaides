@@ -2,7 +2,7 @@ import { t as translate } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import * as Dialog from "./Dialog.tsx";
 import type { Snapshot, UiCommand } from "../../../packages/core/src/types.ts";
-import { boardRows, latestReply } from "./workspaceLogic.ts";
+import { boardGroupLabel, boardRows, isOpenDecision, latestReply } from "./workspaceLogic.ts";
 import { Ago } from "./ui.tsx";
 
 export function StatusBoard({ open, onOpenChange, state, send, onSelect }: { open: boolean; onOpenChange: (v: boolean) => void; state: Snapshot; send: (cmd: UiCommand) => void; onSelect: (id: string) => void }) {
@@ -23,20 +23,21 @@ export function StatusBoard({ open, onOpenChange, state, send, onSelect }: { ope
       </select>
       <select aria-label={translate("statusBoard.status")} value={filter} onChange={e => setStatus(e.target.value)}>
         <option value="">{translate("library.all")} ({groups.reduce((n, row) => n + row.threads.length, 0)})</option>
-        {groups.map(row => <option key={row.group} value={row.group}>{row.group} ({row.threads.length})</option>)}
+        {groups.map(row => <option key={row.group} value={row.group}>{boardGroupLabel(row.group)} ({row.threads.length})</option>)}
       </select>
       {(selected || filter) && <button className="btn sm" onClick={() => { setProject(""); setStatus(""); }}>{translate("statusBoard.reset")}</button>}
     </div>
     {!visible.length && <p role="status">{translate("statusBoard.none")}</p>}
     {visible.map(({ group, threads }) => {
-      return <section key={group}><h3>{group} <span className="muted small">{threads.length}</span></h3>
+      return <section key={group}><h3>{boardGroupLabel(group)} <span className="muted small">{threads.length}</span></h3>
         {threads.map((t) => {
           const project = state.projects.find((p) => p.id === t.projectId);
           const pc = state.runners.find((r) => r.id === (t.runnerId ?? project?.runnerId)) ?? (!t.runnerId && !project?.runnerId ? state.runners.find((r) => r.online) : undefined);
           const approvals = state.approvals.filter((a) => a.threadId === t.id);
           return <article className="board-row" key={t.id}>
-            <button className="board-open" onClick={() => { onSelect(t.id); onOpenChange(false); }}><b>{t.title}</b><span className="muted small">{project?.name} · {pc?.name ?? translate("statusBoard.waiting_for_pc")} · <Ago ts={t.stateSince ?? t.updatedAt} /></span><span className="board-reply">{latestReply(state, t.id) || translate("statusBoard.no_reply_yet")}</span></button>
-            {approvals.length === 1 && <div className="row-actions"><span className="muted small">{approvals[0]!.summary}</span><button className="btn sm" onClick={() => send({ type: "resolveApproval", id: approvals[0]!.id, decision: "accept" })}>{translate("statusBoard.approval")}</button><button className="btn sm" onClick={() => send({ type: "resolveApproval", id: approvals[0]!.id, decision: "decline" })}>{translate("conversation.deny")}</button></div>}
+            <button className="board-open" onClick={() => { onSelect(t.id); onOpenChange(false); }}><b>{t.title}</b><span className="muted small">{project?.name} · {pc?.name ?? translate("statusBoard.waiting_for_pc")} · <Ago ts={t.stateSince ?? t.updatedAt} /></span><span className="board-reply">{(group === "failed" && t.failure?.reason) || (group === "decision" && state.decisions.find((d) => d.threadId === t.id && isOpenDecision(d))?.question) || latestReply(state, t.id) || translate("statusBoard.no_reply_yet")}</span></button>
+            {approvals.length === 1 && <div className="row-actions"><span className="muted small">{approvals[0]!.summary}</span><button className="btn sm" onClick={() => send({ type: "resolveApproval", id: approvals[0]!.id, decision: "accept" })}>{translate("conversation.allow")}</button><button className="btn sm" onClick={() => send({ type: "resolveApproval", id: approvals[0]!.id, decision: "decline" })}>{translate("conversation.deny")}</button></div>}
+            {group === "failed" && t.failure?.input && <div className="row-actions"><button className="btn sm" onClick={() => send({ type: "retryThread", threadId: t.id })}>{translate("conversation.try_again")}</button></div>}
           </article>;
         })}
       </section>;

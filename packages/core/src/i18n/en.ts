@@ -1,4 +1,6 @@
 export const en = {
+  "claude.model_fallback": "{model} is not available right now, so {used} is answering. Your next instruction tries your choice again.",
+  "turns.trying_again": "Trying again.",
   "claude.failed": "Claude Code failed. Check installation, claude auth login and usage limits.",
   "agy.missing": "Install Antigravity CLI, add agy to PATH and restart Youhaness.",
   "agy.login": "Run agy login in a terminal, then resend your message.",

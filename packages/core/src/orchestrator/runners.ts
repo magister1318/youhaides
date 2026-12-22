@@ -1,3 +1,4 @@
+import { ENGINES, engineOf, isLocalEngine } from "../engines.ts";
 import { sessionEngine } from "./shared.ts";
 import { t as translate } from "../i18n.ts";
 import type { CodexClient } from "../codex/client.ts";
@@ -56,6 +57,7 @@ export function addRunner(ctx: Context, runnerId: string, name: string): RunnerI
     account: { ...NO_ACCOUNT },
     models: [],
     codexDefaults: { model: null, effort: null, version: null },
+    claude: { models: ENGINES.claude.models, defaults: ENGINES.claude.defaults },
   };
   ctx.runners.set(runnerId, { info, codex: null, host: null, loaded: new Set(), connection: 0 });
   ctx.emitUi({ type: "runner", runner: info });
@@ -279,8 +281,7 @@ export function hostOf(ctx: Context, r: Runner): Host {
 /** Null leaves the delivery in storage, with no promise or timer waiting for a PC. */
 export function runnerFor(ctx: Context, t: Thread): Runner | null {
   const r = ctx.runners.get(ctx.runnerIdOfThread(t));
-  const engine = ctx.store.project(t.projectId)?.engine;
-  if (engine === "agy" || engine === "claude") return r?.host && r.info.online ? r : null;
+  if (isLocalEngine(engineOf(ctx.store.project(t.projectId)))) return r?.host && r.info.online ? r : null;
   if (r?.codex && r.info.online) return r;
   return null;
 }

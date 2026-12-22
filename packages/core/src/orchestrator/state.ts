@@ -1,7 +1,8 @@
 import { t as translate } from "../i18n.ts";
 import type { RateLimitSnapshot, RateLimitWindow } from "../codex/protocol.ts";
 import { type DynamicToolCallResponse } from "../codex/protocol.ts";
-import type { Author, Message, ModelChoice, SearchHit, Snapshot, Thread, ThreadState, UiEvent, UsageWindow } from "../types.ts";
+import { claudeChoice, engineOf } from "../engines.ts";
+import type { Author, Message, ModelChoice, PendingInput, SearchHit, Snapshot, Thread, ThreadState, UiEvent, UsageWindow } from "../types.ts";
 import type { OrchestratorContext } from './context.ts';
 import { CHAT_PAGE, HISTORY_PAGE, id, LOCAL_RUNNER, PROBLEM, Runner, sessionEngine } from './shared.ts';
 import { stampRun } from './schedules.ts';
@@ -192,7 +193,19 @@ export function setState(ctx: Context, thread: Thread, state: ThreadState): void
   if (thread.kind === "worker" && state === "done" && thread.state !== state)
     thread.completion = { at: Math.max(Date.now(), (thread.completion?.at ?? 0) + 1) };
   thread.state = state;
+  if (state !== "failed") delete thread.failure;
   ctx.touchThread(thread);
+}
+
+/** Tells the person why the thread failed, and keeps the instruction for "Try again". */
+export function failThread(ctx: Pick<OrchestratorContext, "addMessage" | "setState">, thread: Thread, reason: string, input?: PendingInput): void {
+  ctx.addMessage(thread.id, "system", reason);
+  thread.failure = { reason };
+  if (input) {
+    const { delivery: _delivery, recovered: _recovered, ...rest } = input;
+    thread.failure.input = rest;
+  }
+  ctx.setState(thread, "failed");
 }
 
 /** Codex summarized the start of the conversation to make room; the thread may forget details. */
@@ -212,8 +225,8 @@ export function touchThread(ctx: Context, thread: Thread): void {
     const runner = ctx.runners.get(thread.runnerId ?? project?.runnerId ?? LOCAL_RUNNER);
     stampRun(thread, {
       runnerId: thread.runnerId ?? project?.runnerId ?? LOCAL_RUNNER,
-      engine: sessionEngine(thread.codexThreadId) ?? project?.engine ?? "codex",
-      model: thread.model ?? projectDefault(ctx, thread).model ?? ctx.opts.model ?? runner?.info.codexDefaults.model,
+      engine: sessionEngine(thread.codexThreadId) ?? engineOf(project),
+      model: project?.engine === "claude" ? claudeChoice(thread.kind, thread, projectDefault(ctx, thread)).model : project?.engine === "agy" ? null : thread.model ?? projectDefault(ctx, thread).model ?? ctx.opts.model ?? runner?.info.codexDefaults.model,
     });
   }
   ctx.store.touch();

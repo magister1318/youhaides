@@ -1,3 +1,4 @@
+import { engineDefaults, modelsFor } from "./engine.ts";
 import {MoreMenu} from "./MoreMenu.tsx";
 import { t as translate } from "./i18n/index.ts";
 import { useEffect, useRef, useState } from "react";
@@ -160,7 +161,7 @@ export function AppDialogs({ workspace }: { workspace: Props }) {
                   : []),
               ]} />}
                 {fileThread.kind === "worker" ? (
-                <button className="link ellipsis" onClick={() => select(fileThread.id)} title={translate("appDialogs.open_thread")}><StateDot state={fileThread.state} /> {fileThread.title}</button>
+                <button className="link ellipsis" onClick={() => select(fileThread.id)} title={translate("appDialogs.open_thread")}><StateDot thread={fileThread} /> {fileThread.title}</button>
               ) : <b>{translate("appDialogs.coordinator")}</b>}
             </div>
             <MessageList state={state} send={send} thread={fileThread} onSelect={select} openId={null} />
@@ -169,8 +170,8 @@ export function AppDialogs({ workspace }: { workspace: Props }) {
               online={!!runnerOf(state, project, fileThread)?.online}
               thread={fileThread}
               project={project}
-              models={runnerOf(state, project, fileThread)?.models ?? []}
-              codexDefaults={runnerOf(state, project, fileThread)?.codexDefaults}
+              models={modelsFor(project, runnerOf(state, project, fileThread))}
+              codexDefaults={engineDefaults(project, runnerOf(state, project, fileThread), fileThread.kind)}
               send={send}
               placeholder={translate("appDialogs.ask_about_this_file")}
               context={translate("appDialogs.viewing_file", { value: file.path ?? file.name })}

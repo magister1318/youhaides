@@ -97,6 +97,7 @@ export interface OrchestratorContext {
   archiveThread: (threadId: string, archived: boolean) => void;
   pinThread: (threadId: string, pinned: boolean) => void;
   resumeThread: (threadId: string) => Promise<void>;
+  retryThread: (threadId: string) => Promise<void>;
   updateProject: (projectId: string, patch: { filePin?: { key: string; pinned: boolean }; name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Array<Partial<Routine>>; }) => void;
   reorderProjects: (ids: string[]) => void;
   moveProject: (projectId: string, to: { repoPath?: string; repoUrl?: string; }) => Promise<void>;

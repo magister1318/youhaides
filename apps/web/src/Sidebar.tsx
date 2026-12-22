@@ -1,3 +1,4 @@
+import { ENGINES, engineOf } from "../../../packages/core/src/engines.ts";
 import { CompletionDialog } from "./Completions.tsx";
 import { finishedWorker, unseenCompletion } from "./workspaceLogic.ts";
 import { t as translate } from "./i18n/index.ts";
@@ -28,7 +29,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
   onSearch: () => void;
   onCollapse: () => void;
 }) {
-  const engine = state.projects.find(p => p.id === activeProject)?.engine ?? "codex";
+  const engine = engineOf(state.projects.find(p => p.id === activeProject));
   const usage = engine === "claude" && runner?.online ? runner.claudeUsage : null;
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -134,7 +135,7 @@ export function Sidebar({ state, send, runner, onMcp, onSettings, onBoard, activ
       )}
       {engine === "codex" ? <RunnerAccount runner={runner} send={send} /> : (
         <div className="usage-box" aria-live="polite">
-          <strong>{engine === "claude" ? "Claude Code" : "Antigravity CLI"}</strong>
+          <strong>{ENGINES[engine].name}</strong>
           {windows.length ? windows.map(w => w && <UsageBar key={w.windowMins} label={windowLabel(w.windowMins, translate("runners.short_term"))} w={w} />)
             : <span className="muted small">{translate("engine.unavailable")}</span>}
         </div>

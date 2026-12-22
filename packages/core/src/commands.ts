@@ -187,6 +187,9 @@ export async function handleCommand(orch: Orchestrator, cmd: UiCommand, reply: (
     case "archiveThread":
       orch.archiveThread(cmd.threadId, cmd.archived);
       return;
+    case "retryThread":
+      await orch.retryThread(cmd.threadId);
+      return;
     case "resumeThread":
       await orch.resumeThread(cmd.threadId);
       return;

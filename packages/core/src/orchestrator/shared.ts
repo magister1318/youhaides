@@ -133,8 +133,6 @@ export class OfflineError extends Error {}
 /** An upload id the core does not know (finished, given up, or lost in a restart): start the file over. */
 export class UploadGoneError extends Error {}
 
-/** Reasoning effort for coordinators unless the person or the project picks one. */
-export const COORDINATOR_EFFORT = "low";
 
 /** Items that may run for minutes without a word (a build, a slow tool), so a quiet turn running one is not stalled. */
 export const LONG_ITEMS = new Set(["commandExecution", "mcpToolCall", "dynamicToolCall"]);

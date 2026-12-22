@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { engineDefaults } from "./engine.ts";
+import { useEffect, useMemo } from "react";
 import { selectLanguage, useLocale, t as translate } from "./i18n/index.ts";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { FolderPlus, X } from "lucide-react";
@@ -12,7 +13,8 @@ import { loadShare, removeShare } from "./share.ts";
 import { Sidebar } from './Sidebar.tsx';
 import { ThreadList } from './ThreadList.tsx';
 import { ThreadPane } from './ThreadPane.tsx';
-import { ErrorBoundary } from "./ui.tsx";
+import { ErrorBoundary, WaitingThreads } from "./ui.tsx";
+import { waitingThreads } from "./workspaceLogic.ts";
 import { runnerOf } from "./useYouhaness.ts";
 import { useAppWorkspace } from './useAppWorkspace.ts';
 export function App() {
@@ -57,8 +59,9 @@ export function App() {
     showCenter,
     cols,
   } = workspace;
+  const waiting = useMemo(() => waitingThreads(state), [state.approvals, state.decisions]);
   return (
-    <Tooltip.Provider delayDuration={400}>
+    <WaitingThreads.Provider value={waiting}><Tooltip.Provider delayDuration={400}>
       <div className={`app ${narrow ? "narrow" : ""}`} style={{ gridTemplateColumns: cols }}>
         {/* Outside the panes, so a notice shows on a phone's menu screen and over dialogs too. */}
         {state.notice && (
@@ -83,7 +86,7 @@ export function App() {
             <ErrorBoundary key={chat.id} label={translate("app.project_chat")}>
               <Inbox state={state} send={send} project={project} onSelect={select} openRequest={inboxRequest} />
               <MessageList state={state} send={send} thread={chat} onSelect={select} openId={open?.id ?? null} />
-              <Composer savedPrompts={state.savedPrompts} online={!!runner?.online} key={chat.id} thread={chat} project={project} models={models} codexDefaults={runner?.codexDefaults} send={send} shared={incoming?.projectId === project.id ? incoming.draft : undefined} onShared={(id) => {
+              <Composer savedPrompts={state.savedPrompts} online={!!runner?.online} key={chat.id} thread={chat} project={project} models={models} codexDefaults={engineDefaults(project, runner, "coordinator")} send={send} shared={incoming?.projectId === project.id ? incoming.draft : undefined} onShared={(id) => {
                 setIncoming(null);
                 setShare(null);
                 void removeShare(id).then(() => loadShare()).then((next) => { if (next) { setShare(next); setShareOpen(true); } }).catch(() => setShareError(translate("app.could_not_clear_the_shared_content_inbox")));
@@ -124,6 +127,6 @@ export function App() {
       {state.error && <div className="feature-error" role="alert"><span>{state.error}</span><button className="icon-btn" aria-label={translate("app.dismiss_notification")} onClick={clearError}><X size={18} /></button></div>}
       <AppDialogs workspace={workspace} />
       <ScheduleManager state={state} send={send} onSelect={select} />
-    </Tooltip.Provider>
+    </Tooltip.Provider></WaitingThreads.Provider>
   );
 }

@@ -1,3 +1,4 @@
+import { ENGINE_IDS } from "../engines.ts";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
@@ -96,7 +97,7 @@ function portableProject(project: OldProject): Project {
 
 function portableThread(thread: OldThread): Thread {
   const {
-    pendingFiles: _files, pendingInput: _input, pendingInputs: _queue, pendingMove: _move, runnerId: _runner, runnerPinned: _pinned,
+    pendingFiles: _files, failure: _failure, pendingInput: _input, pendingInputs: _queue, pendingMove: _move, runnerId: _runner, runnerPinned: _pinned,
     handover: _handover, instructionsSeen: _instructions, promptVersion: _prompt, ...stored
   } = thread;
   return {
@@ -302,7 +303,7 @@ export function restoreBackup(tree: BackupTree, store: Store, settings: Settings
     if (ids.has(entry.id.toLowerCase())) { result.skipped.push(entry.name); continue; }
     const base = projectPath(entry.id);
     const project = record<Project>(parseJson(tree.get(`${base}/project.json`)));
-    if ((project.engine !== undefined && project.engine !== "agy" && project.engine !== "claude" && project.engine !== "codex")
+    if ((project.engine !== undefined && !ENGINE_IDS.includes(project.engine))
       || project.id !== entry.id || typeof project.name !== "string" || typeof project.instructions !== "string"
       || !validId(project.coordinatorThreadId) || !Number.isFinite(project.createdAt)) throw invalid();
     const incoming = portableProject(project);

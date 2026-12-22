@@ -1,4 +1,4 @@
-import {STATE_LABEL} from "./ui.tsx";
+import { engineDefaults, modelsFor } from "./engine.ts";
 import * as Dialog from "./Dialog.tsx";
 import {SheetHandle} from "./SheetHandle.tsx";
 import {useRef} from "react";
@@ -15,7 +15,7 @@ import { MoreMenu } from './MoreMenu.tsx';
 import { useNarrow } from "./panes.ts";
 import { ReviewPanel } from "./Review.tsx";
 import { RoutineRunInfo } from "./RoutineRunInfo.tsx";
-import { Ago, IconButton, Progress, StatePill, parseChecklist } from "./ui.tsx";
+import { Ago, IconButton, Progress, StatePill, parseChecklist, useThreadStatus } from "./ui.tsx";
 import { type YouhanessState, type PageCommand } from "./useYouhaness.ts";
 type Send = (cmd: PageCommand) => void;
 
@@ -32,6 +32,7 @@ export function ThreadPane({ state, send, project, runner, thread, confirmAt, on
   onClose: () => void;
 }) {
   const narrow = useNarrow();
+  const statusOf = useThreadStatus();
   const [expanded,expand]=useState(false), [info,setInfo]=useState(false),[context,setContext]=useState(false),[folded,fold]=useState(false);
   const gesture=useRef(0),scroll=useRef(0);
   // The thread's latest tool activity, found from the end without copying the whole message list.
@@ -83,7 +84,7 @@ export function ThreadPane({ state, send, project, runner, thread, confirmAt, on
         if(Date.now()-gesture.current<600 && Math.abs(dy)>12)fold(dy>0&&el.scrollTop>40)}}>
       {(info||context)&&<Dialog.Root open onOpenChange={v=>{if(!v){setInfo(false);setContext(false)}}}><Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content className="dialog task-sheet" title={context?translate("threadPane.context"):thread.title} aria-describedby={undefined}>
       <SheetHandle onClose={()=>{setInfo(false);setContext(false)}}/>
-      {context?<div className="context-actions">{["settings","memory","library"].map((k,i)=><button key={k} className="btn" onClick={()=>{setContext(false);onContext(k)}}>{[translate("threadPane.project_settings"),translate("threadPane.memory"),translate("threadPane.library")][i]}</button>)}</div>:<div className="sheet-body"><RoutineRunInfo thread={thread} project={project} />{age}<p style={{whiteSpace:"pre-wrap"}}>{thread.checklist||STATE_LABEL[thread.state]}</p></div>}
+      {context?<div className="context-actions">{["settings","memory","library"].map((k,i)=><button key={k} className="btn" onClick={()=>{setContext(false);onContext(k)}}>{[translate("threadPane.project_settings"),translate("threadPane.memory"),translate("threadPane.library")][i]}</button>)}</div>:<div className="sheet-body"><RoutineRunInfo thread={thread} project={project} />{age}<p style={{whiteSpace:"pre-wrap"}}>{thread.checklist||statusOf(thread).label}</p></div>}
       </Dialog.Content></Dialog.Portal></Dialog.Root>}
       <header className="pane-head">{narrow&&<button className="link-btn" onClick={onClose}>‹ {translate("threadPane.list")}</button>}
         <div className="pane-title">
@@ -103,7 +104,7 @@ export function ThreadPane({ state, send, project, runner, thread, confirmAt, on
             <h2 onClick={()=>narrow&&setInfo(true)} onDoubleClick={narrow ? undefined : () => setRenaming(true)} title={narrow ? undefined : translate("threadPane.double_click_to_rename")}>{thread.title}</h2>
           )}
           <div className="pane-meta">
-            <StatePill state={thread.state} />
+            <StatePill thread={thread} />
             {thread.alwaysAllow && (
               <button className="muted small link-btn" title={translate("threadPane.this_thread_can_run_commands_and_change")} onClick={() => send({ type: "setAlwaysAllow", threadId: thread.id, on: false })}>
                 <ShieldCheck size={12} />{translate("threadPane.always_allowed_turn_off")}{" "}</button>
@@ -184,7 +185,7 @@ export function ThreadPane({ state, send, project, runner, thread, confirmAt, on
         </div>
       )}
       {tab === "chat" && <MessageList state={state} send={send} thread={thread} onSelect={onSelect} openId={null} confirmAt={confirmAt} />}
-      <Composer savedPrompts={state.savedPrompts} online={!!runner?.online} thread={thread} project={project} models={runner?.models ?? []} codexDefaults={runner?.codexDefaults} send={send} />
+      <Composer savedPrompts={state.savedPrompts} online={!!runner?.online} thread={thread} project={project} models={modelsFor(project, runner)} codexDefaults={engineDefaults(project, runner, thread.kind)} send={send} />
     </aside>
   );
 }

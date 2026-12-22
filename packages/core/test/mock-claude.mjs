@@ -12,13 +12,14 @@ const done = text => {
   out({ type: "result", subtype: "success" });
 };
 const stream = (event, extra = {}) => out({ type: "stream_event", event, ...extra });
-let init = null;
+let init = null, model = option("--model");
 const hooks = new Map();
 out({ type: "system", subtype: "init", session_id });
 createInterface({ input:process.stdin }).on("line", line => {
   const msg = JSON.parse(line);
   if (msg.type === "control_request") {
     if (msg.request.subtype === "initialize") init = msg;
+    if (msg.request.subtype === "set_model") model = msg.request.model;
     return;
   }
   if (msg.type === "control_response") {
@@ -101,6 +102,17 @@ createInterface({ input:process.stdin }).on("line", line => {
     }, after);
     else setInterval(() => {}, 1000);
     return;
+  }
+  if (text.includes("which model")) {
+    const fallback = process.argv.includes("--fallback-model") ? option("--fallback-model") : "none";
+    // As Claude Code 2.1 reports a model it cannot use.
+    if (text.includes("unavailable")) out({ type: "system", subtype: "model_fallback", session_id, original_model: model, fallback_model: "claude-sonnet-5-6" });
+    return done(`model ${model} ${option("--effort")} fallback ${fallback}`);
+  }
+  if (text.includes("break")) {
+    const again = text.includes("<retry>");
+    if (again) return done("finished after retry");
+    return out({ type: "result", subtype: "error_during_execution", is_error: true, result: "mock limit" });
   }
   if (text.includes("hold")) {
     out({type:"stream_event",event:{delta:{type:"text_delta",text:"waiting"}}});

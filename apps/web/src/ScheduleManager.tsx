@@ -1,3 +1,4 @@
+import { ENGINE_IDS, ENGINES } from "../../../packages/core/src/engines.ts";
 /**
  * The schedules page: every project's routines with search, filters and tabs; a routine's run
  * history and settings; and the editor. Opened from the sidebar, a project's settings, a thread
@@ -25,8 +26,6 @@ import type { PageCommand, YouhanessState } from "./useYouhaness.ts";
 type Send = (cmd: PageCommand) => void;
 /** Lists refresh this often, so "overdue" and "waiting for a PC" stay current. */
 const REFRESH_MS = 15_000;
-const ENGINES: Engine[] = ["codex", "agy", "claude"];
-const ENGINE_NAME: Record<Engine, string> = { codex: "Codex", agy: "Antigravity", claude: "Claude Code" };
 
 const requestId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -201,7 +200,7 @@ function Manager({ state, send, onSelect }: { state: YouhanessState; send: Send;
                   </select>
                   <select aria-label={t("schedule.field.engine")} value={engine} onChange={(e) => setEngine(e.target.value as Engine | "")}>
                     <option value="">{t("schedule.all_engines")}</option>
-                    {ENGINES.map((x) => <option key={x} value={x}>{ENGINE_NAME[x]}</option>)}
+                    {ENGINE_IDS.map((x) => <option key={x} value={x}>{ENGINES[x].name}</option>)}
                   </select>
                   <select aria-label={t("schedule.sort_label")} value={sort} onChange={(e) => setSort(e.target.value as ScheduleSort)}>
                     <option value="next">{t("schedule.sort.next")}</option>
@@ -361,7 +360,7 @@ function RunRow({ run, zone, state, thread, send, onThread }: {
   const resolved = run.threadId ? state.routineReplies[run.threadId] : undefined;
   const meta = [
     pc,
-    run.engine && ENGINE_NAME[run.engine],
+    run.engine && ENGINES[run.engine].name,
     run.model,
     run.startedAt && run.endedAt ? durationText(run.endedAt - run.startedAt) : undefined,
     run.failure && t(`schedule.failure.${run.failure}` as MessageKey),
@@ -413,7 +412,7 @@ function Settings({ row, now }: { row: RoutineRow; now: number }) {
       <dt>{t("schedule.field.task")}</dt>
       <dd className="sched-task">{r.task}</dd>
       <dt>{t("schedule.field.project")}</dt>
-      <dd>{project.name} · {ENGINE_NAME[row.engine]}</dd>
+      <dd>{project.name} · {ENGINES[row.engine].name}</dd>
       <dt>{t("schedule.field.code")}</dt>
       <dd>{r.code ? t("schedule.yes") : t("schedule.no")}</dd>
       <dt>{t("schedule.field.permission")}</dt>

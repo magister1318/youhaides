@@ -41,7 +41,7 @@ export function formatRelative(value: number, unit: Intl.RelativeTimeFormatUnit)
   return new Intl.RelativeTimeFormat(locale).format(value, unit);
 }
 
-const EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh"]);
+const EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 /** Codex reasoning effort ("high") in the reader's language; an unknown value shows as it is. */
 export function effortLabel(value: string): string {
   return EFFORTS.has(value) ? t(`effort.${value}` as MessageKey) : value;

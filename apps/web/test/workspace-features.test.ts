@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Message, SavedPrompt, Snapshot, Thread } from "../../../packages/core/src/types.ts";
 import { galleryImages, swipeStep } from "../src/gallery.ts";
-import { matchesQuery, libraryRows, boardRows, boardGroup, filterPrompts, insertPrompt, latestReply, opensPromptPicker, queuedInputPreview, replyPreview, sortThreads } from "../src/workspaceLogic.ts";
+import { BOARD_GROUPS, statusLabel, waitingThreads, matchesQuery, libraryRows, boardRows, boardGroup, filterPrompts, insertPrompt, latestReply, opensPromptPicker, queuedInputPreview, replyPreview, sortThreads } from "../src/workspaceLogic.ts";
 import { reduceState, type YouhanessState } from "../src/useYouhaness.ts";
 import { startupIntent } from "../src/share.ts";
 
@@ -79,10 +79,10 @@ test("thread pins stay in pin order despite new activity and other threads stay 
 
 test("board approvals and unanswered decisions take priority and archived rows are excluded", () => {
   const s = snapshot(); s.approvals = [{ id: "a", threadId: "t" } as any];
-  assert.equal(boardGroup(s, thread("t", { state: "working" }), 100), "승인 대기");
+  assert.equal(boardGroup(s, thread("t", { state: "working" }), 100), "approval");
   assert.equal(boardGroup(s, thread("t", { archived: true }), 100), null);
   s.approvals = []; s.decisions = [{ id: "d", threadId: "t", chosen: null, options: [] } as any];
-  assert.equal(boardGroup(s, thread("t"), 100), "승인 대기");
+  assert.equal(boardGroup(s, thread("t"), 100), "decision");
   s.decisions[0]!.withdrawn = true; assert.equal(boardGroup(s, thread("t"), 100), null);
 });
 
@@ -110,21 +110,21 @@ test("a metadata-only reply falls back to the latest readable agent reply", () =
 
 test("board separates running work from queued input on an offline or unassigned PC", () => {
   const s = snapshot(); const pending = [{ text: "지시", images: [] }];
-  assert.equal(boardGroup(s, thread("t", { state: "working", activeTurnId: "run", pendingInputs: pending }), 100), "작업 중");
+  assert.equal(boardGroup(s, thread("t", { state: "working", activeTurnId: "run", pendingInputs: pending }), 100), "working");
   s.runners[0]!.online = false;
-  assert.equal(boardGroup(s, thread("t", { state: "working", pendingInputs: pending }), 100), "대기");
-  assert.equal(boardGroup(s, thread("t", { state: "review" }), 100), "검토 대기");
-  s.projects[0]!.runnerId = undefined; assert.equal(boardGroup(s, thread("t", { pendingInputs: pending }), 100), "대기");
+  assert.equal(boardGroup(s, thread("t", { state: "working", pendingInputs: pending }), 100), "idle");
+  assert.equal(boardGroup(s, thread("t", { state: "review" }), 100), "review");
+  s.projects[0]!.runnerId = undefined; assert.equal(boardGroup(s, thread("t", { pendingInputs: pending }), 100), "idle");
 });
 
 test("board recent completion uses state age and excludes anything older than 24 hours", () => {
   const s = snapshot(); const now = 100_000_000;
-  assert.equal(boardGroup(s, thread("t", { state: "done", stateSince: now - 86400_000 }), now), "최근 완료");
+  assert.equal(boardGroup(s, thread("t", { state: "done", stateSince: now - 86400_000 }), now), "done");
   assert.equal(boardGroup(s, thread("t", { state: "done", updatedAt: now, stateSince: now - 86400_001 }), now), null);
-  assert.equal(boardGroup(s, thread("t", { state: "done", updatedAt: now - 10 }), now), "최근 완료");
+  assert.equal(boardGroup(s, thread("t", { state: "done", updatedAt: now - 10 }), now), "done");
   s.messages.push(message("reply", { text: "끝났습니다.", ts: now - 10 }));
-  assert.equal(boardGroup(s, thread("t", { state: "idle", updatedAt: now - 10 }), now), "최근 완료");
-  assert.equal(boardGroup(s, thread("t", { state: "failed", updatedAt: now - 10 }), now), "검토 대기");
+  assert.equal(boardGroup(s, thread("t", { state: "idle", updatedAt: now - 10 }), now), "done");
+  assert.equal(boardGroup(s, thread("t", { state: "failed", updatedAt: now - 10 }), now), "failed");
 });
 
 test("board last line comes from the latest reply, ignoring tool activity and user input", () => {
@@ -164,4 +164,16 @@ test("thread and library search and pin ordering are independent of activity", (
   assert.deepEqual(libraryRows(files, ["c","missing","a"], false).map(i=>i.url), ["c","a","b"]);
   assert.deepEqual(libraryRows(files, ["c","missing"], true).map(i=>i.url), ["c"]);
   assert.deepEqual(files.map(i=>i.url), ["a","b","c"]);
+});
+
+test("a thread has one status: approval, then decision, then its own state", () => {
+  const s = snapshot();
+  s.decisions = [{ id: "d", threadId: "t", chosen: null, options: [] } as any, { id: "e", threadId: "u", chosen: 0, options: [] } as any];
+  assert.deepEqual([...waitingThreads(s)], [["t", "decision"]]);
+  s.approvals = [{ id: "a", threadId: "t" } as any];
+  assert.equal(waitingThreads(s).get("t"), "approval");
+  assert.equal(statusLabel("decision"), "결정 필요");
+  assert.equal(statusLabel("approval"), "승인 필요");
+  assert.equal(statusLabel("failed"), "실패");
+  assert.equal(BOARD_GROUPS[0], "failed");
 });

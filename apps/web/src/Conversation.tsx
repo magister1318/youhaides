@@ -13,7 +13,7 @@ import { FileCard, OutputCards, linkedFile, openFile } from "./Outputs.tsx";
 import { attachmentFileView } from "./fileViews.ts";
 import { formatBytes } from "./fileCache.ts";
 import { Diff } from "./Review.tsx";
-import { STATE_LABEL, StateDot, parseChecklist } from "./ui.tsx";
+import { StateDot, parseChecklist, useThreadStatus } from "./ui.tsx";
 import { editAgain } from "./drafts.ts";
 import { RetryImage } from "./RetryImage.tsx";
 import { heicNote, isHeic } from "./uploadImage.ts";
@@ -183,7 +183,12 @@ export function MessageList({ state, send, thread, onSelect, openId, confirmAt }
         <div className="messages-inner tail">
           {outgoing.map((o) => <OutgoingRow key={o.clientId} o={o} connected={state.connected} send={send} />)}
           {approvals.map((a) => <ApprovalCard key={a.id} a={a} send={send} />)}
-
+          {thread.state === "failed" && thread.failure?.input && !busy && (
+            <div className="card interrupted">
+              <div>{translate("conversation.failed_retry_hint")}</div>
+              <button className="btn primary sm" onClick={() => send({ type: "retryThread", threadId: thread.id })}>{translate("conversation.try_again")}</button>
+            </div>
+          )}
         </div>
       </div>
       {!stuck && far && (
@@ -292,7 +297,7 @@ function MessageRow({ m, thread, threadsById, onSelect, openId, send }: {
         <div className="relay-head">
           {from ? (
             <button className="link" onClick={() => onSelect(from.id)}>
-              <StateDot state={from.state} /> {from.title}
+              <StateDot thread={from} /> {from.title}
             </button>
           ) : (
             <b>{translate("appDialogs.coordinator")}</b>
@@ -398,12 +403,13 @@ function AttachmentImage({ attachment: a, galleryThreadId, galleryKey }: { attac
 
 function ThreadCard({ t, active, onSelect }: { t: Thread; active: boolean; onSelect: (id: string) => void }) {
   const cl = parseChecklist(t.checklist);
+  const { status, label } = useThreadStatus()(t);
   return (
     <button className={`thread-card-inline ${active ? "active" : ""}`} onClick={() => onSelect(t.id)}>
-      <StateDot state={t.state} />
+      <StateDot thread={t} />
       <span className="tc-title">{t.title}</span>
       <span className="tc-sub">
-        {cl.current && t.state === "working" ? cl.current : STATE_LABEL[t.state]}
+        {cl.current && status === "working" ? cl.current : label}
         {cl.steps.length > 0 && t.state !== "done" && ` · ${cl.done}/${cl.steps.length}`}
       </span>
       <ChevronRight size={15} className="tc-chev" />

@@ -1,3 +1,4 @@
+import { ENGINES, engineOf, isLocalEngine } from "../../../packages/core/src/engines.ts";
 import { effortLabel, t as translate } from "./i18n/index.ts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { acceptComposerFiles, stagedComposerFiles } from "./composerFiles.ts";
@@ -284,7 +285,7 @@ export function Composer({ thread, project, models, codexDefaults, send, placeho
             <Paperclip size={16} />
           </button>
           <button className="icon-btn" aria-label={translate("composer.saved_prompts")} title={translate("composer.saved_prompts")} onClick={() => showPrompts()}><FileText size={16} /></button>
-          {project.engine === "claude" ? <span className="muted small" title={translate("engine.claude")}>Claude Code</span> : project.engine === "agy" ? <span className="muted small" title={translate("engine.hint")}>Antigravity CLI</span> :
+          {!models.length && isLocalEngine(engineOf(project)) ? <span className="muted small" title={translate(project.engine === "claude" ? "engine.claude" : "engine.hint")}>{ENGINES[engineOf(project)].name}</span> :
             <ModelMenu models={models} thread={thread} fallback={fallbackFor(thread, project, codexDefaults)} send={send} />}
           <div className="spacer" />
           {isCoord && (
@@ -319,14 +320,17 @@ export function fallbackFor(thread: Thread, project: Project, codex: ModelChoice
   return {
     model: pd?.model ?? codex?.model ?? null,
     effort: pd?.effort ?? codex?.effort ?? null,
-    source: pd?.model || pd?.effort ? translate("composer.project_default") : translate("composer.codex_settings"),
+    source: pd?.model || pd?.effort ? translate("composer.project_default") : translate(project.engine === "claude" ? "composer.app_default" : "composer.codex_settings"),
   };
 }
 
 function ModelMenu({ models, thread, fallback, send }: { models: ModelOption[]; thread: Thread; fallback: ModelFallback; send: Send }) {
   if (!models.length) return null;
-  const current = models.find((m) => m.id === thread.model) ?? null;
-  const base = models.find((m) => m.id === fallback.model) ?? models.find((m) => m.isDefault) ?? models[0]!;
+  const standard = models.find((m) => m.isDefault) ?? models[0]!;
+  // A name typed in chat can be a model this list does not have; show what really runs.
+  const named = (id: string | null | undefined) => (id ? models.find((m) => m.id === id) ?? { ...standard, id, displayName: id, description: "" } : null);
+  const current = named(thread.model);
+  const base = named(fallback.model) ?? standard;
   const shown = current ?? base;
   const effort = thread.effort ?? null;
   const set = (model: string | null, effort: string | null) => send({ type: "setThreadModel", threadId: thread.id, model, effort });
