@@ -18,6 +18,7 @@ export async function createLocalOrchestrator(
 ): Promise<{ orch: Orchestrator; host: LocalHost }> {
   const store = new Store(opts.ephemeral ? null : openBackend(opts.dataDir));
   if (!opts.ephemeral) keepRoutinesBackup(store, opts.dataDir);
+  let damaged: string | undefined;
   const orch = new Orchestrator({
     store,
     thumbnailFiles: new DiskFiles(join(opts.dataDir, "thumbnails")),
@@ -27,10 +28,12 @@ export async function createLocalOrchestrator(
     claude: opts.claude,
     stallMs: opts.stallMs,
     timers: opts.timers,
-    settings: opts.ephemeral ? undefined : new FileSettings(join(opts.dataDir, "settings.json")),
+    settings: opts.ephemeral ? undefined : new FileSettings(join(opts.dataDir, "settings.json"), (kept) => { damaged = kept; }),
   });
   const host = new LocalHost(opts.dataDir);
   orch.setSystemLanguage(systemLocale(process.env.YOUHANESS_SYSTEM_LOCALE ?? Intl.DateTimeFormat().resolvedOptions().locale));
+  // After the language is known: the notice is text the person reads.
+  if (damaged) orch.startupNotices.push(translate("core.settings_damaged", { file: damaged }));
   if (codex) await orch.connectRunner(LOCAL_RUNNER, { codex, host, fresh: true, name: translate("local.this_pc"), appVersion: process.env.YOUHANESS_APP_VERSION });
   return { orch, host };
 }

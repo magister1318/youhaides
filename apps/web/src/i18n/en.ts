@@ -398,7 +398,6 @@ export const en = {
   "newProject.work_in_an_existing_folder_or_git": "Work in an existing folder or Git repository.",
   "newProject.git_repository": "Git repository",
   "newProject.for_coding_work_youhaness_clones_the_repository": "For coding work, Youhaness clones the repository to this PC, creates a branch per thread, and pushes merged changes to the remote.",
-  "newProject.offline": " (offline)",
   "newProject.folder": "Folder",
   "newProject.example_c_users_me_projects_blog": "Example: C:\\Users\\me\\projects\\blog",
   "newProject.open_the_folder_picker_on": "Open the folder picker on {name}",

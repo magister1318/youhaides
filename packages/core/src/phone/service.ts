@@ -1,5 +1,5 @@
 import { homedir, hostname } from "node:os";
-import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DataChannel, PeerConnection } from "node-datachannel";
 import qrcode from "qrcode";
@@ -8,6 +8,7 @@ import { saveSecret } from "../backup/github-auth.ts";
 import { phoneGithubClientId, phoneGithubSlug, phonePwaUrl } from "../githubConfig.ts";
 import { t } from "../i18n.ts";
 import type { Orchestrator } from "../orchestrator.ts";
+import { readJsonObject } from "../settings-node.ts";
 import type { DesktopNotice, UiEvent } from "../types.ts";
 import { PhoneAuth, type Credential, type DeviceCode } from "./auth.ts";
 import { answerRtc, rtcWriter, TunnelBridge } from "./bridge.ts";
@@ -43,9 +44,10 @@ interface State {
   icePort?: number;
 }
 
-function restoreState(json: string): State {
+function restoreState(value: Record<string, unknown>): State {
+  if (typeof value.pcId !== "string" || !["devices", "removed"].every((key) => Array.isArray(value[key]))) throw new Error("Not phone state");
   type SavedAttempt = Omit<Attempt, "result"> & { result: Attempt["result"] | "direct-mapped" };
-  const { autoMap: _legacyAutoMap, attempts = [], ...state } = JSON.parse(json) as
+  const { autoMap: _legacyAutoMap, attempts = [], ...state } = value as unknown as
     Omit<State, "attempts"> & { autoMap?: unknown; attempts: SavedAttempt[] };
   return { ...state, attempts: attempts.map((row) => ({
     ...row,
@@ -101,6 +103,7 @@ export class PhoneService {
   private exclusive = Promise.resolve();
   private checkedAt = 0;
   private refreshAt = 0;
+  private cleanupAt = 0;
   private protected: boolean;
 
   constructor(private readonly options: {
@@ -110,9 +113,11 @@ export class PhoneService {
   }) {
     this.file = join(options.dataDir, "secrets", "phone.json");
     this.protected = existsSync(this.file) && lstatSync(dirname(this.file)).isDirectory() && lstatSync(this.file).isFile();
-    this.state = this.protected
-      ? restoreState(readFileSync(this.file, "utf8"))
-      : { pcId: randomId(), devices: [], removed: [], attempts: [], writes: [] };
+    const saved = this.protected ? readJsonObject(this.file, restoreState, (kept) => {
+      this.protected = false;
+      options.orch.startupNotices.push(t("phone.state_damaged", { file: kept }));
+    }) : undefined;
+    this.state = saved ?? { pcId: randomId(), devices: [], removed: [], attempts: [], writes: [] };
     const clientId = options.clientId ?? phoneGithubClientId;
     this.slug = options.slug ?? phoneGithubSlug;
     this.configured = /^[\w-]{2,100}$/.test(clientId) && /^[a-z0-9-]{1,100}$/.test(this.slug);
@@ -327,7 +332,6 @@ export class PhoneService {
         this.checkedAt = now;
       }
       for (const device of this.state.devices.filter((d) => (d.pendingUntil ?? Infinity) <= now)) await this.remove(device);
-      if (this.state.removed.length) await this.deleteBranch(this.state.removed[0]!);
       const changes = await api.refs("d-", this.etag);
       if (changes) {
         await Promise.all(changes.refs.map(async ({ ref, object }) => {
@@ -361,6 +365,7 @@ export class PhoneService {
         if (live.slow && (live.slow.drainUntil || this.present(live))) this.scheduleFlush(device, live);
       }
       if (!this.state.devices.length) next = 15_000;
+      await this.cleanUp(now);
       if (now - (this.state.collected ?? 0) > 3_600_000 && !this.state.devices.some((d) => d.pendingUntil)) {
         this.state.collected = now;
         this.persist();
@@ -373,6 +378,18 @@ export class PhoneService {
     } finally {
       this.polling = false;
       this.schedule(next);
+    }
+  }
+
+  /** Branches of removed phones, one per round. A failure must never hold up the signal checks. */
+  private async cleanUp(now: number) {
+    const id = this.state.removed[0];
+    if (!id || now < this.cleanupAt) return;
+    try { await this.deleteBranch(id); }
+    catch (error) {
+      this.cleanupAt = Math.max(now + 60_000, error instanceof SignalError ? error.retryAt ?? 0 : 0);
+      this.state.removed = [...this.state.removed.slice(1), id];
+      this.persist();
     }
   }
 

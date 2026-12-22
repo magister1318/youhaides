@@ -182,7 +182,19 @@ export class SignalGitHub {
 
   async removeBranch(branch: string): Promise<void> {
     try { await this.request(`${this.path}/git/refs/heads/${branch}`, "DELETE"); }
-    catch (error) { if (!(error instanceof SignalError) || error.status !== 404) throw error; }
+    catch (error) {
+      if (!(error instanceof SignalError) || ![404, 422].includes(error.status)) throw error;
+      // GitHub answers 422 for a branch that is already gone, and for other refusals: look.
+      if (error.status === 422 && (await this.branchExists(branch))) throw error;
+    }
+  }
+
+  private async branchExists(branch: string): Promise<boolean> {
+    try { await this.json(`${this.path}/git/ref/heads/${branch}`); return true; }
+    catch (error) {
+      if (error instanceof SignalError && error.status === 404) return false;
+      throw error;
+    }
   }
 
   async collect(branch: string, live: (path: string) => boolean): Promise<void> {

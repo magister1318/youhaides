@@ -76,6 +76,9 @@ export class Orchestrator extends EventEmitter {
   /** Failures Youhaness told threads about, for the diagnostics screen (since the last restart). */
   private problems: Array<{ ts: number; threadId: string; text: string }> = [];
 
+  /** What went wrong while starting, for the first page that connects. */
+  readonly startupNotices: string[] = [];
+
   private prCheckedAt = 0;
 
 
@@ -135,7 +138,6 @@ export class Orchestrator extends EventEmitter {
       get quietCheckMs() { return owner.quietCheckMs; },
       get opts() { return owner.opts; },
       tick: (...args) => this.tick(...args),
-      nextDueAt: (...args) => this.nextDueAt(...args),
       addRunner: (...args) => this.addRunner(...args),
       removeRunner: (...args) => this.removeRunner(...args),
       renameRunner: (...args) => this.renameRunner(...args),
@@ -156,17 +158,8 @@ export class Orchestrator extends EventEmitter {
       runnerOfThread: (...args) => this.runnerOfThread(...args),
       codexOf: (...args) => this.codexOf(...args),
       hostOf: (...args) => this.hostOf(...args),
-      movable: (...args) => this.movable(...args),
-      pickRunner: (...args) => this.pickRunner(...args),
-      moveThread: (...args) => this.moveThread(...args),
       runnerFor: (...args) => this.runnerFor(...args),
-      coordinatorRunnerId: (...args) => this.coordinatorRunnerId(...args),
-      mapProjectFolder: (...args) => this.mapProjectFolder(...args),
-      threadMoveInfo: (...args) => this.threadMoveInfo(...args),
-      requestThreadMove: (...args) => this.requestThreadMove(...args),
       backgroundFor: (...args) => this.backgroundFor(...args),
-      cancelThreadMove: (...args) => this.cancelThreadMove(...args),
-      applyThreadMove: (...args) => this.applyThreadMove(...args),
       snapshot: (...args) => this.snapshot(...args),
       history: (...args) => this.history(...args),
       fileHistory: (...args) => this.fileHistory(...args),
@@ -319,7 +312,6 @@ export class Orchestrator extends EventEmitter {
 
   private get quietCheckMs(): number { return recovery.quietCheckMs(this.context); }
   tick(now: number | undefined = undefined): Promise<void> { return recovery.tick(this.context, now); }
-  nextDueAt(now: number | undefined = undefined): number | null { return recovery.nextDueAt(this.context, now); }
   /** Keep Antigravity projects usable even on PCs without Codex. */
   enableLocalHost(host: Host, name: string) {
     const info = this.addRunner(LOCAL_RUNNER, name);
@@ -350,17 +342,8 @@ export class Orchestrator extends EventEmitter {
   private runnerOfThread(t: Thread): Runner { return runners.runnerOfThread(this.context, t); }
   private codexOf(r: Runner): CodexClient { return runners.codexOf(this.context, r); }
   private hostOf(r: Runner): Host { return runners.hostOf(this.context, r); }
-  private movable(t: Thread): boolean { return runners.movable(this.context, t); }
-  private pickRunner(prefer?: string): Runner | null { return runners.pickRunner(this.context, prefer); }
-  private moveThread(t: Thread, to: Runner): void { return runners.moveThread(this.context, t, to); }
   private runnerFor(t: Thread): Runner | null { return runners.runnerFor(this.context, t); }
-  private coordinatorRunnerId(t: Thread): string | undefined { return runners.coordinatorRunnerId(this.context, t); }
-  mapProjectFolder(projectId: string, runnerId: string, path: string): Promise<void> { return threads.mapProjectFolder(this.context, projectId, runnerId, path); }
-  threadMoveInfo(threadId: string): Promise<import("./types.ts").ThreadMoveInfo> { return threads.threadMoveInfo(this.context, threadId); }
-  requestThreadMove(threadId: string, runnerId: string, afterTurn: boolean | undefined = undefined, acceptLocalChanges: boolean | undefined = undefined): Promise<void> { return threads.requestThreadMove(this.context, threadId, runnerId, afterTurn, acceptLocalChanges); }
   private backgroundFor(threadId: string): boolean { return threads.backgroundFor(this.context, threadId); }
-  cancelThreadMove(threadId: string): void { return threads.cancelThreadMove(this.context, threadId); }
-  private applyThreadMove(t: Thread): void { return threads.applyThreadMove(this.context, t); }
   private systemLanguage: Locale = "ko";
 
   get preferences(): AppPreferences {

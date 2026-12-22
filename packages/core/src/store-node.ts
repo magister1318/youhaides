@@ -1,35 +1,87 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { t } from "./i18n.ts";
 import type { Backend, StoreData, StoreChanges } from "./store.ts";
 import type { Message } from "./types.ts";
 
-/** SQLite in `dataDir` when Node has it (22.5+), a JSON file otherwise. */
+/** The saved conversations exist but cannot be read. The file is left as it is. */
+export class StoreOpenError extends Error {
+  constructor(readonly file: string, cause: unknown) {
+    super(t("store.cannot_open", { file, reason: cause instanceof Error ? cause.message : String(cause) }), { cause });
+  }
+}
+
+/**
+ * SQLite in `dataDir` when Node has it (22.5+), a JSON file otherwise. Any other failure to open
+ * the database is an error: starting empty would hide the person's work and lose what they do next.
+ */
 export function openBackend(dataDir: string): Backend {
   mkdirSync(dataDir, { recursive: true });
   const legacy = join(dataDir, "state.json");
-  let backend: Backend;
+  const Database = sqlite();
+  if (!Database) return new JsonBackend(legacy);
+  const file = join(dataDir, "youhaness.db");
+  let backend: SqliteBackend | undefined;
+  let saved: StoreData;
   try {
-    backend = new SqliteBackend(join(dataDir, "youhaness.db"));
-  } catch {
-    // Node without node:sqlite (before 22.5): keep the JSON file.
-    return new JsonBackend(legacy);
+    backend = new SqliteBackend(Database, file);
+    saved = backend.load();
+  } catch (error) {
+    backend?.close();
+    throw new StoreOpenError(file, error);
   }
-  // One-time move from the JSON file used by earlier versions.
-  if (existsSync(legacy)) {
-    const old = new JsonBackend(legacy).load();
-    if (backend.load().projects.length === 0) backend.save({ ...old, removed: { projects: [], threads: [], decisions: [], messages: [] }, removedThreads: [] });
-    renameSync(legacy, `${legacy}.migrated`);
-  }
+  if (existsSync(legacy)) moveJson(legacy, backend, saved);
   return backend;
 }
+
+function sqlite(): SqliteConstructor | undefined {
+  try {
+    return createRequire(import.meta.url)("node:sqlite").DatabaseSync;
+  } catch {
+    return undefined; // Node before 22.5
+  }
+}
+
+/**
+ * Moves the JSON file of early versions into SQLite. Before 1.5.1 a database that could not be
+ * opened also left one behind, with the work done meanwhile: only what the database lacks is added.
+ */
+function moveJson(file: string, backend: Backend, saved: StoreData): void {
+  let old: StoreData;
+  try { old = new JsonBackend(file).load(); }
+  catch (error) { throw new StoreOpenError(file, error); }
+  const known = new Set(saved.projects.map((p) => p.id));
+  const projects = old.projects.filter((p) => !known.has(p.id));
+  const added = new Set(projects.map((p) => p.id));
+  const threads = old.threads.filter((thread) => added.has(thread.projectId));
+  const threadIds = new Set(threads.map((thread) => thread.id));
+  const promptIds = new Set(saved.prompts?.map((p) => p.id));
+  backend.save({
+    projects, threads,
+    messages: old.messages.filter((m) => threadIds.has(m.threadId)),
+    decisions: old.decisions.filter((d) => threadIds.has(d.threadId)),
+    prompts: old.prompts?.filter((p) => !promptIds.has(p.id)),
+    removed: { projects: [], threads: [], decisions: [], messages: [] }, removedThreads: [],
+  });
+  const kept = `${file}.migrated`;
+  renameSync(file, existsSync(kept) ? `${kept}-${Date.now()}` : kept);
+}
+
+type SqliteConstructor = new (file: string) => any;
 
 class SqliteBackend implements Backend {
   private db: any;
 
-  constructor(file: string) {
-    const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
-    this.db = new DatabaseSync(file);
+  constructor(Database: SqliteConstructor, file: string) {
+    this.db = new Database(file);
+    try { this.prepare(); }
+    catch (error) { this.close(); throw error; }
+  }
+
+  close(): void { this.db.close(); }
+
+  private prepare(): void {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -85,7 +137,8 @@ class SqliteBackend implements Backend {
   }
 }
 
-class JsonBackend implements Backend {
+/** For Node without node:sqlite. */
+export class JsonBackend implements Backend {
   private messages: Message[] = [];
 
   constructor(private readonly file: string) {}

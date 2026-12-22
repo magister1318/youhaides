@@ -1,7 +1,6 @@
 import { sessionEngine, localEngine } from "./shared.ts";
 import { t as translate } from "../i18n.ts";
 import { wrapMessage } from "../prompts.ts";
-import { moveRefusal, projectFolder } from "../threadMove.ts";
 import type { AllowRule, Attachment, Message, Project, Routine, RoutineRun, Thread, Upload } from "../types.ts";
 import type { OrchestratorContext } from './context.ts';
 import { errMsg, id, imagesOf, isCloud, LOCAL_RUNNER, OfflineError, withAttachments } from './shared.ts';
@@ -9,13 +8,11 @@ import { keepRemovedRun, legacyRoutineOps } from './schedules.ts';
 
 type Context = Pick<OrchestratorContext,
   | 'addMessage'
-  | 'applyThreadMove'
   | 'approvalTransaction'
   | 'approvals'
   | 'arrived'
   | 'background'
   | 'backgroundFor'
-  | 'cancelThreadMove'
   | 'deleteProjectNow'
   | 'deleteThreadNow'
   | 'deliver'
@@ -44,70 +41,7 @@ type Context = Pick<OrchestratorContext,
 >;
 
 // ───────────────────────── public API (used by the UI server) ─────────────────────────
-export async function mapProjectFolder(ctx: Context, projectId: string, runnerId: string, path: string): Promise<void> {
-  const project = ctx.store.project(projectId);
-  if (!project?.repoPath) throw new Error(translate("threads.only_projects_with_a_pc_folder_can"));
-  if (!path.trim()) throw new Error(translate("threads.enter_a_folder_path_on_this_pc"));
-  const host = ctx.hostOf(ctx.runner(runnerId));
-  const resolved = await host.resolvePath(path.trim());
-  await host.listFolders(resolved).catch(() => { throw new Error(translate("threads.the_folder_doesnt_exist_on_the_destination")); });
-  (project.folderMappings ??= {})[runnerId] = resolved;
-  ctx.store.touch(); ctx.store.flush();
-  ctx.emitUi({ type: "project", project });
-}
-
-export async function threadMoveInfo(ctx: Context, threadId: string): Promise<import("../types.ts").ThreadMoveInfo> {
-  const t = ctx.mustThread(threadId), p = ctx.store.project(t.projectId)!;
-  const from = ctx.runnerIdOfThread(t);
-  let uncommitted: boolean | null = null, unpushed: boolean | null = null;
-  const host = ctx.runners.get(from)?.host;
-  if (host && t.cwd) try {
-    const report = await ctx.reviewOn(t, host);
-    uncommitted = report.diff?.uncommitted ?? null; unpushed = report.diff?.unpushed ?? null;
-  } catch { /* An older/offline PC leaves the report explicitly unknown. */ }
-  return { threadId, from, uncommitted, unpushed, targets: [...ctx.runners.values()].map(({ info }) => ({ runnerId: info.id, name: info.name, reason: moveRefusal(p, t, info, from) })) };
-}
-
-export async function requestThreadMove(ctx: Context, threadId: string, runnerId: string, afterTurn = false, acceptLocalChanges = false): Promise<void> {
-  const t = ctx.mustThread(threadId), p = ctx.store.project(t.projectId)!;
-  const target = ctx.runner(runnerId);
-  const reason = moveRefusal(p, t, target.info, ctx.runnerIdOfThread(t));
-  if (reason) throw new Error(reason);
-  if (!acceptLocalChanges) throw new Error(translate("threads.local_changes_on_the_old_pc_will"));
-  const working = !!t.activeTurnId || ctx.backgroundFor(t.id) || ctx.queues.has(t.id);
-  if (working && !afterTurn) throw new Error(translate("threads.the_thread_cant_move_while_working_wait"));
-  t.pendingMove = { runnerId, requestedAt: Date.now() };
-  ctx.touchThread(t); ctx.store.flush();
-  if (!working) ctx.applyThreadMove(t);
-}
-
 export function backgroundFor(ctx: Context, threadId: string): boolean { return [...ctx.background.values()].includes(threadId); }
-
-export function cancelThreadMove(ctx: Context, threadId: string): void { const t = ctx.mustThread(threadId); delete t.pendingMove; ctx.touchThread(t); ctx.store.flush(); if (t.pendingInputs?.length) void ctx.drain(t); }
-
-export function applyThreadMove(ctx: Context, t: Thread): void {
-  if (!t.pendingMove || t.activeTurnId || ctx.queues.has(t.id) || ctx.backgroundFor(t.id) || t.pendingInputs?.[0]?.delivery) return;
-  const target = ctx.runners.get(t.pendingMove.runnerId);
-  const project = ctx.store.project(t.projectId);
-  // An already accepted move can complete with its target offline. Its next turn waits.
-  if (!target || !project || (project.repoPath && !projectFolder(project, target.info.id))) { ctx.cancelThreadMove(t.id); ctx.addMessage(t.id, "system", translate("threads.the_scheduled_move_was_canceled_because_no")); return; }
-  const from = ctx.runners.get(ctx.runnerIdOfThread(t));
-  const queuedMessages = new Set(t.pendingInputs?.map((input) => input.messageId));
-  const history = ctx.store.page(t.id, 100, undefined, "text").messages.filter((m) => !m.activity && !m.partial && !m.cancelled && !queuedMessages.has(m.id)).slice(-40);
-  let context = history.map((m) => `[${m.author}] ${m.text.slice(0, 600)}`).join("\n\n").slice(-24_000);
-  const attachments = history.flatMap((m) => m.attachments ?? []).slice(-20);
-  let attachmentRoom = 8000;
-  const attachmentLines = attachments.flatMap((a) => { const line = `${a.name}: ${a.path}`; if (line.length > attachmentRoom) return []; attachmentRoom -= line.length + 1; return [line]; });
-  if (attachmentLines.length) context += `\n<attachments>\n${attachmentLines.join("\n")}\n</attachments>`;
-  if (sessionEngine(t.codexThreadId)) localEngine(ctx.opts, t.codexThreadId)?.forget(t);
-  if (t.codexThreadId) from?.loaded.delete(t.codexThreadId);
-  const code = t.kind === "coordinator" || !!t.worktree || t.code === true || !!project.repoPath && [project.repoPath, ...Object.values(project.folderMappings ?? {})].includes(t.cwd);
-  Object.assign(t, { runnerId: target.info.id, runnerPinned: true, codexThreadId: null, activeTurnId: null, cwd: "", worktree: null, code, handover: `<handover>\nContinue this thread on a new PC. Local worktree changes from the previous PC were not transferred.\n${context}\n</handover>` });
-  delete t.pendingMove; delete t.context; delete t.instructionsSeen; delete t.pendingInput;
-  ctx.addMessage(t.id, "system", translate("threads.moved_from_to", { value: from?.info.name ?? translate("notifications.previous_pc"), name: target.info.name }));
-  ctx.touchThread(t); ctx.store.flush();
-  if (t.pendingInputs?.length) void ctx.drain(t);
-}
 
 /**
    * A folder project (`repoPath` on `runnerId`'s PC) or, without a folder, a cloud project
@@ -337,8 +271,6 @@ export async function forkThread(ctx: Context, threadId: string, upto?: { messag
     activeTurnId: null,
     pendingInputs: undefined,
     pendingInput: undefined,
-    pendingMove: undefined,
-    handover: undefined,
     worktree: null,
     checklist: "",
     archived: undefined,
@@ -356,9 +288,7 @@ export async function forkThread(ctx: Context, threadId: string, upto?: { messag
   if (parent.worktree && project.repoPath) {
     try {
       const host = ctx.hostOf(ctx.runner(ctx.runnerIdOfThread(parent)));
-      const folder = projectFolder(project, ctx.runnerIdOfThread(parent));
-      if (!folder) throw new Error(translate("threads.the_project_folder_isnt_connected_on_this"));
-      thread.worktree = await host.createWorktree(folder, project.id, thread.id, thread.title, parent.worktree.branch);
+      thread.worktree = await host.createWorktree(project.repoPath, project.id, thread.id, thread.title, parent.worktree.branch);
       if (thread.worktree) {
         thread.cwd = thread.worktree.path;
         thread.worktree.base = parent.worktree.base;

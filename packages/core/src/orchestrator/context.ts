@@ -39,7 +39,6 @@ export interface OrchestratorContext {
   fileChanges: Map<string, ApprovalChange[]>;
   quietCheckMs: number;
   tick: (now?: number) => Promise<void>;
-  nextDueAt: (now?: number) => number | null;
   addRunner: (runnerId: string, name: string) => RunnerInfo;
   removeRunner: (runnerId: string) => void;
   renameRunner: (runnerId: string, name: string) => void;
@@ -60,17 +59,8 @@ export interface OrchestratorContext {
   runnerOfThread: (t: Thread) => Runner;
   codexOf: (r: Runner) => CodexClient;
   hostOf: (r: Runner) => Host;
-  movable: (t: Thread) => boolean;
-  pickRunner: (prefer?: string) => Runner | null;
-  moveThread: (t: Thread, to: Runner) => void;
   runnerFor: (t: Thread) => Runner | null;
-  coordinatorRunnerId: (t: Thread) => string | undefined;
-  mapProjectFolder: (projectId: string, runnerId: string, path: string) => Promise<void>;
-  threadMoveInfo: (threadId: string) => Promise<import("../types.ts").ThreadMoveInfo>;
-  requestThreadMove: (threadId: string, runnerId: string, afterTurn?: boolean, acceptLocalChanges?: boolean) => Promise<void>;
   backgroundFor: (threadId: string) => boolean;
-  cancelThreadMove: (threadId: string) => void;
-  applyThreadMove: (t: Thread) => void;
   snapshot: () => Snapshot;
   history: (threadId: string, beforeId?: string, limit?: number) => { messages: Message[]; hasMore: boolean; };
   fileHistory: (threadId: string, beforeId?: string, limit?: number) => { messages: { id: string; threadId: string; ts: number; author: Author; text: string; attachments: Attachment[] | undefined; outputs: OutputFile[] | undefined; }[]; hasMore: boolean; };

@@ -1,7 +1,7 @@
 import { systemLocale } from "../../../packages/core/src/preferences.ts";
 import { t as translate } from "./i18n/index.ts";
 import { useEffect, useReducer, useRef, useCallback } from "react";
-import type { FolderListing, McpServerView, McpStatus, Project, RunnerInfo, Snapshot, Thread, LibraryItem, ThreadReview, SearchHit, UiCommand, UiEvent, RoutineRunView, Diagnostics, UploadThumbnail, ThreadMoveInfo } from "../../../packages/core/src/types.ts";
+import type { FolderListing, McpServerView, McpStatus, Project, RunnerInfo, Snapshot, Thread, LibraryItem, ThreadReview, SearchHit, UiCommand, UiEvent, RoutineRunView, Diagnostics, UploadThumbnail } from "../../../packages/core/src/types.ts";
 import { base64Size, checkUploadSizes } from "../../../packages/core/src/files.ts";
 import { appFetch, openAppSocket, tunnelUrl, type AppSocket } from "./phone/transport.ts";
 import { activeLink, isRemote } from "./phone/link.ts";
@@ -50,7 +50,6 @@ export type PageCommand =
 export interface YouhanessState extends Snapshot {
   desktopNotice?: import("../../../packages/core/src/types.ts").DesktopNotice;
   createdProject?: Extract<UiEvent, { type: "projectCreated" }>;
-  moveInfo?: ThreadMoveInfo;
   fileHistory?: Record<string, { messages: import("../../../packages/core/src/types.ts").Message[]; hasMore: boolean; cursor?: string; received: number }>;
   connected: boolean;
   error: string | null;
@@ -196,8 +195,6 @@ export function reduceState(s: YouhanessState, e: Action): YouhanessState {
     case "clearNotice":
       // Only the notice that timed out; a newer one stays its full time.
       return s.notice === e.message ? { ...s, notice: null } : s;
-    case "moveInfo":
-      return { ...s, moveInfo: e.info };
     case "review":
       return { ...s, reviews: { ...s.reviews, [e.review.threadId]: e.review } };
     case "diagnostics":

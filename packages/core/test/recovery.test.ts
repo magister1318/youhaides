@@ -69,14 +69,13 @@ test("offline inputs survive a rebuilt store and start when their PC connects", 
   const backend = new SavedBackend();
   const first = orchestrator(new Store(backend));
   const runner = pc();
-  await first.connectRunner("pc", runner.link());
-  const project = await first.createProject({ name: "Offline", repoPath: "/repo", runnerId: "pc" });
-  first.disconnectRunner("pc");
+  await first.connectRunner("local", runner.link());
+  const project = await first.createProject({ name: "Offline", repoPath: "/repo", runnerId: "local" });
+  first.disconnectRunner("local");
   await first.sendUserMessage(project.coordinatorThreadId, "첫 요청", [], "client-1");
   await first.sendUserMessage(project.coordinatorThreadId, "둘째 요청");
   const worker = (await first.spawnFromUser(project.id, "새 스레드도 기다립니다"))!;
   assert.equal(first.busy(), false, "disconnected delivery is idle");
-  assert.equal(first.nextDueAt(), null, "offline deliveries do not poll");
   first.store.flush();
 
   const second = orchestrator(new Store(backend));
@@ -84,7 +83,7 @@ test("offline inputs survive a rebuilt store and start when their PC connects", 
   assert.equal(second.store.messagesOf(project.coordinatorThreadId).filter((m) => m.clientId === "client-1").length, 1);
   await second.connectRunner("other-pc", pc().link());
   assert.equal(runner.starts.length, 0, "folder projects wait for their own PC");
-  await second.connectRunner("pc", runner.link());
+  await second.connectRunner("local", runner.link());
   await settled(second);
   const coordinator = second.store.thread(project.coordinatorThreadId)!;
   assert.equal(coordinator.pendingInputs?.length, 1, "the second input waits for the first turn");
@@ -107,7 +106,7 @@ test("busy covers slow repository, worktree and Codex thread preparation", async
     const target = step === "startThread" ? runner.codex : runner.host;
     const original = (target as any)[step];
     (target as any)[step] = async (...args: any[]) => { started.resolve(); await finish.promise; return original(...args); };
-    await orch.connectRunner("pc", runner.link());
+    await orch.connectRunner("local", runner.link());
     const project = await orch.createProject({ name: step, repoUrl: "https://example.com/repo.git" });
     const worker = (await orch.spawnFromUser(project.id, "준비 중"))!;
     await started.promise;
@@ -127,17 +126,17 @@ test("a PC lost during preparation leaves a sleeping delivery for reconnection",
   const started = deferred();
   const lost = deferred();
   runner.host.syncRepo = async () => { started.resolve(); await lost.promise; return "/repo"; };
-  await orch.connectRunner("pc", runner.link());
+  await orch.connectRunner("local", runner.link());
   const project = await orch.createProject({ name: "Disconnected", repoUrl: "https://example.com/repo.git" });
   const worker = (await orch.spawnFromUser(project.id, "연결되면 이어서"))!;
   await started.promise;
-  orch.disconnectRunner("pc");
+  orch.disconnectRunner("local");
   lost.reject(new Error("runner disconnected"));
   await settled(orch);
   assert.equal(orch.busy(), false);
   assert.equal(worker.pendingInputs?.length, 1);
   runner.host.syncRepo = async () => "/repo";
-  await orch.connectRunner("pc", runner.link());
+  await orch.connectRunner("local", runner.link());
   await settled(orch);
   assert.match(runner.starts[0].input[0].text, /연결되면 이어서/);
 });
@@ -150,7 +149,6 @@ test("tick fails an orphaned working thread, or redelivers its known input", asy
   orch.on("event", (e) => events.push(structuredClone(e)));
   orch.setThreadState(thread.id, "working");
   const at = thread.updatedAt;
-  assert.equal(orch.nextDueAt(at), at + WORKING_RECOVERY_MS);
   await orch.tick(at + WORKING_RECOVERY_MS - 1);
   assert.equal(thread.state, "working");
   await orch.tick(at + WORKING_RECOVERY_MS);
@@ -163,7 +161,7 @@ test("tick fails an orphaned working thread, or redelivers its known input", asy
   await orch.tick(thread.updatedAt + WORKING_RECOVERY_MS);
   assert.equal(orch.busy(), false, "recovery can wait for a PC, too");
   const runner = pc();
-  await orch.connectRunner("pc", runner.link());
+  await orch.connectRunner("local", runner.link());
   await settled(orch);
   assert.match(runner.starts[0].input[0].text, /복구할 요청/);
 });
@@ -178,7 +176,7 @@ test("malformed or oversized thumbnails are ignored, and a failed thumbnail writ
   };
   const orch = orchestrator(new Store(null), files);
   const runner = pc();
-  await orch.connectRunner("pc", runner.link());
+  await orch.connectRunner("local", runner.link());
   const project = await orch.createProject({ name: "Optional thumbnail" });
   await orch.sendUserMessage(project.coordinatorThreadId, "original still sends", [{ name: "photo.png", mime: "image/png", data: "YQ==", thumb: { mime: "image/webp", data: "Yg==" } }]);
   const attachment = orch.store.messagesOf(project.coordinatorThreadId).find((m) => m.attachments)?.attachments![0];
@@ -204,17 +202,17 @@ test("a restart between PC acceptance and the start answer delivers the input on
       await lostAnswer.promise;
       return turns[0];
     };
-    await first.connectRunner("pc", runner.link());
-    const project = await first.createProject({ name: "Deploy", repoPath: "/repo", runnerId: "pc" });
+    await first.connectRunner("local", runner.link());
+    const project = await first.createProject({ name: "Deploy", repoPath: "/repo", runnerId: "local" });
     void first.sendUserMessage(project.coordinatorThreadId, "Deliver exactly once");
     await accepted.promise;
     const saved = new Store(backend);
     assert.equal(saved.thread(project.coordinatorThreadId)!.activeTurnId, null, "the orchestrator has no turn answer or notification yet");
     assert.equal(saved.thread(project.coordinatorThreadId)!.pendingInputs?.length, 1);
 
-    first.disconnectRunner("pc");
+    first.disconnectRunner("local");
     const second = orchestrator(saved);
-    await second.connectRunner("pc", { ...runner.link(), fresh: false });
+    await second.connectRunner("local", { ...runner.link(), fresh: false });
     await settled(second);
     const thread = second.store.thread(project.coordinatorThreadId)!;
     assert.equal(runner.starts.length, 1, status);
@@ -229,8 +227,8 @@ test("reconciliation consumes an accepted head and still delivers the next queue
   const backend = new SavedBackend();
   const first = orchestrator(new Store(backend));
   const runner = pc();
-  await first.connectRunner("pc", runner.link());
-  const project = await first.createProject({ name: "Queue", repoPath: "/repo", runnerId: "pc" });
+  await first.connectRunner("local", runner.link());
+  const project = await first.createProject({ name: "Queue", repoPath: "/repo", runnerId: "local" });
   const thread = first.store.thread(project.coordinatorThreadId)!;
   Object.assign(thread, {
     codexThreadId: "codex", activeTurnId: "started-turn", state: "working",
@@ -240,12 +238,12 @@ test("reconciliation consumes an accepted head and still delivers the next queue
     ],
   });
   first.store.flush();
-  first.disconnectRunner("pc");
+  first.disconnectRunner("local");
   runner.codex.listLoadedThreads = async () => ["codex"];
   runner.codex.readTurns = async () => [{ id: "older-turn", status: "completed" }, { id: "started-turn", status: "inProgress" }];
   (runner.codex as any).threadStatus = async () => "active";
   const second = orchestrator(new Store(backend));
-  await second.connectRunner("pc", { ...runner.link(), fresh: false });
+  await second.connectRunner("local", { ...runner.link(), fresh: false });
   await settled(second);
   assert.equal(runner.starts.length, 1);
   assert.match(runner.starts[0].input[0].text, /next input/);
@@ -257,8 +255,8 @@ test("an accepted steer with a lost answer is not steered twice on reconnect", a
   const backend = new SavedBackend();
   const first = orchestrator(new Store(backend));
   const runner = pc();
-  await first.connectRunner("pc", runner.link());
-  const project = await first.createProject({ name: "Steer", repoPath: "/repo", runnerId: "pc" });
+  await first.connectRunner("local", runner.link());
+  const project = await first.createProject({ name: "Steer", repoPath: "/repo", runnerId: "local" });
   await first.sendUserMessage(project.coordinatorThreadId, "start");
   const thread = first.store.thread(project.coordinatorThreadId)!;
   const items = [{ id: "first-user", type: "userMessage" }];
@@ -275,9 +273,9 @@ test("an accepted steer with a lost answer is not steered twice on reconnect", a
   // Coordinator/system instructions still steer; user instructions now wait for completion.
   void (first as any).deliver(thread, "steer once");
   await accepted.promise;
-  first.disconnectRunner("pc");
+  first.disconnectRunner("local");
   const second = orchestrator(new Store(backend));
-  await second.connectRunner("pc", { ...runner.link(), fresh: false });
+  await second.connectRunner("local", { ...runner.link(), fresh: false });
   await settled(second);
   assert.equal(runner.starts.length, 2, "one start and one steer");
   assert.equal(second.store.thread(thread.id)!.pendingInputs, undefined);
@@ -298,7 +296,7 @@ test("stopped and archived orphaned inputs are never recovered after a restart",
     const second = orchestrator(new Store(backend));
     await second.tick(thread.updatedAt + WORKING_RECOVERY_MS);
     const runner = pc();
-    await second.connectRunner("pc", runner.link());
+    await second.connectRunner("local", runner.link());
     await settled(second);
     assert.equal(runner.starts.length, 0, action);
     if (action === "stop") assert.equal(second.store.thread(thread.id)!.pendingInput, undefined);
@@ -318,7 +316,7 @@ test("a stored input is recovered at most once, including across another restart
   first.store.flush();
   const second = orchestrator(new Store(backend));
   const runner = pc();
-  await second.connectRunner("pc", runner.link());
+  await second.connectRunner("local", runner.link());
   await settled(second);
   const recovered = second.store.thread(thread.id)!;
   assert.equal(runner.starts.length, 1);
@@ -326,12 +324,12 @@ test("a stored input is recovered at most once, including across another restart
   recovered.activeTurnId = null; // The recovered turn is orphaned a second time.
   second.store.touch();
   second.store.flush();
-  second.disconnectRunner("pc");
+  second.disconnectRunner("local");
   const third = orchestrator(new Store(backend));
   await third.tick(recovered.updatedAt + WORKING_RECOVERY_MS);
   assert.equal(third.store.thread(thread.id)!.state, "failed");
   assert.ok(third.store.messagesOf(thread.id).some((m) => m.text === "작업 준비가 다시 중단되어 작업을 실패로 표시했습니다. 메시지를 다시 보내 주세요."));
-  await third.connectRunner("pc", runner.link());
+  await third.connectRunner("local", runner.link());
   await settled(third);
   assert.equal(runner.starts.length, 1);
   third.store.flush();
@@ -348,10 +346,9 @@ test("offline decision choices and written answers survive sleeps before and aft
     if (choice) await second.chooseDecision("decision", 1);
     else await second.answerDecision("decision", "My answer");
     assert.equal(second.busy(), false);
-    assert.equal(second.nextDueAt(), null);
     const third = orchestrator(new Store(backend));
     const runner = pc();
-    await third.connectRunner("pc", runner.link());
+    await third.connectRunner("local", runner.link());
     await settled(third);
     assert.equal(runner.starts.length, 1);
     assert.match(runner.starts[0].input[0].text, choice ? /chosen="Second"/ : /answer="My answer"/);
@@ -364,14 +361,14 @@ test("a previously unknown active turn consumes a legacy pending head on reconne
   const first = orchestrator(new Store(backend));
   const project = await first.createProject({ name: "Unknown turn" });
   const thread = first.store.thread(project.coordinatorThreadId)!;
-  Object.assign(thread, { runnerId: "pc", codexThreadId: "codex", state: "working", pendingInputs: [{ text: "already delivered", images: [] }] });
+  Object.assign(thread, { runnerId: "local", codexThreadId: "codex", state: "working", pendingInputs: [{ text: "already delivered", images: [] }] });
   first.store.flush();
   const runner = pc();
   runner.codex.listLoadedThreads = async () => ["codex"];
   runner.codex.readTurns = async () => [{ id: "unknown-turn", status: "inProgress" }];
   (runner.codex as any).threadStatus = async () => "active";
   const second = orchestrator(new Store(backend));
-  await second.connectRunner("pc", { ...runner.link(), fresh: false });
+  await second.connectRunner("local", { ...runner.link(), fresh: false });
   await settled(second);
   assert.equal(runner.starts.length, 0);
   assert.equal(second.store.thread(thread.id)!.pendingInputs, undefined);
@@ -384,19 +381,19 @@ test("unavailable turn history preserves an uncertain input until reconnect can 
   const first = orchestrator(new Store(backend));
   const project = await first.createProject({ name: "Read failure" });
   const thread = first.store.thread(project.coordinatorThreadId)!;
-  Object.assign(thread, { runnerId: "pc", codexThreadId: "codex", state: "working", pendingInputs: [{ text: "uncertain", images: [], delivery: { kind: "start", afterTurnId: null, userMessageIds: [] } }] });
+  Object.assign(thread, { runnerId: "local", codexThreadId: "codex", state: "working", pendingInputs: [{ text: "uncertain", images: [], delivery: { kind: "start", afterTurnId: null, userMessageIds: [] } }] });
   first.store.flush();
   const runner = pc();
   runner.codex.listLoadedThreads = async () => ["codex"];
   runner.codex.readTurns = async () => { throw new Error("history unavailable"); };
   const second = orchestrator(new Store(backend));
-  await second.connectRunner("pc", { ...runner.link(), fresh: false });
+  await second.connectRunner("local", { ...runner.link(), fresh: false });
   await settled(second);
   assert.ok(second.store.thread(thread.id)!.pendingInputs?.[0]?.delivery);
   assert.equal(runner.starts.length, 0);
-  second.disconnectRunner("pc");
+  second.disconnectRunner("local");
   runner.codex.readTurns = async () => [{ id: "accepted-turn", status: "completed" }];
-  await second.connectRunner("pc", { ...runner.link(), fresh: false });
+  await second.connectRunner("local", { ...runner.link(), fresh: false });
   await settled(second);
   assert.equal(second.store.thread(thread.id)!.pendingInputs, undefined);
   assert.equal(runner.starts.length, 0);
@@ -409,7 +406,7 @@ test("stopping during preparation prevents delivery when the preparation finishe
   const preparing = deferred();
   const finish = deferred();
   runner.codex.startThread = async () => { preparing.resolve(); await finish.promise; return { threadId: "codex" }; };
-  await orch.connectRunner("pc", runner.link());
+  await orch.connectRunner("local", runner.link());
   const project = await orch.createProject({ name: "Stop preparation" });
   const thread = (await orch.spawnFromUser(project.id, "stop this"))!;
   await preparing.promise;

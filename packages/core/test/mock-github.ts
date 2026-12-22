@@ -25,6 +25,7 @@ export async function startMockGitHub(options: { exists?: boolean; private?: boo
   let notModified = 0;
   let allRepositories = false;
   let rateLimit = 0;
+  let deleteStatus = 0;
   let pending = 0;
   const repo = () => ({ private: isPrivate, owner: { login: mockAccount }, full_name: `${mockAccount}/youhaness-signal`, default_branch: "main", permissions: { push: true } });
   const tree = (entries: BlobEntry[]) => {
@@ -117,7 +118,10 @@ export async function startMockGitHub(options: { exists?: boolean; private?: boo
       branches.set(one, body.sha); out(200, ref(one, body.sha)); return;
     }
     if (one && req.method === "DELETE") {
-      res.writeHead(branches.delete(one) ? 204 : 404).end(); return;
+      // GitHub's answer for a branch that is already gone is 422, not 404.
+      if (deleteStatus) { out(deleteStatus); return; }
+      if (branches.delete(one)) res.writeHead(204).end(); else out(422, { message: "Reference does not exist" });
+      return;
     }
     if (action === "/git/trees" && req.method === "POST") {
       if (!Array.isArray(body.tree) || !body.tree.length) { out(422, { message: "Invalid tree info" }); return; }
@@ -173,6 +177,7 @@ export async function startMockGitHub(options: { exists?: boolean; private?: boo
     setVisibility(value: boolean) { isPrivate = value; },
     setInstallation(repos: string[], all = false) { selection = repos; allRepositories = all; },
     throttle(seconds: number) { rateLimit = seconds; },
+    failDeletes(status: number) { deleteStatus = status; },
     waitForAuthorization(polls: number) { pending = polls; },
     fetcher: ((input, init) => fetch(new URL(new URL(String(input)).pathname + new URL(String(input)).search, origin), init)) as typeof fetch,
     stop: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }),

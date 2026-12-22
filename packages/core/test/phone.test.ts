@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
@@ -337,8 +337,9 @@ test("disconnect removes the key from PC state and deletes the phone branch", as
   const dataDir = mkdtempSync(join(temp, "youhaness-phone-test-"));
   const { orch } = await createLocalOrchestrator(null, { dataDir, ephemeral: true, timers: false });
   const github = await startMockGitHub();
+  let polls = 0;
   const service = new PhoneService({ dataDir, orch, token: key(), version: "0.2.0", clientId: user, slug: "phone-fixture",
-    fetcher: github.fetcher, cli: async () => mockGhToken, testRtc: true });
+    fetcher: (input, init) => { if (String(input).includes("matching-refs")) polls++; return github.fetcher(input, init); }, cli: async () => mockGhToken, testRtc: true });
   test.after(async () => {
     await service.stop();
     await github.stop();
@@ -359,6 +360,16 @@ test("disconnect removes the key from PC state and deletes the phone branch", as
   await service.action("remove", { id: pair.deviceId });
   assert.equal(github.branches.has(branchFor(pair.deviceId)), false);
   assert.equal(service.status().devices.length, 0);
+
+  // A branch GitHub refuses to delete stays on the list, and phones keep being answered meanwhile.
+  const { deviceId } = await service.action("pair", {}) as { deviceId: string };
+  github.failDeletes(500);
+  await service.action("remove", { id: deviceId });
+  await service.action("pair", {}); // looks at once, with the branch still to delete
+  const before = polls;
+  await until(() => polls >= before + 2, AbortSignal.timeout(15_000));
+  const { removed } = JSON.parse(readFileSync(join(dataDir, "secrets", "phone.json"), "utf8")) as { removed: string[] };
+  assert.deepEqual(removed, [deviceId]);
 });
 
 test("push accepts browser-provider endpoints and rejects arbitrary network destinations", () => {
@@ -366,4 +377,34 @@ test("push accepts browser-provider endpoints and rejects arbitrary network dest
   assert.deepEqual(validatedPush(sub), sub);
   assert.equal(validatedPush({ ...sub, endpoint: "https://127.0.0.1:8443/push" }), undefined);
   assert.equal(validatedPush({ ...sub, endpoint: "https://web.push.apple.com.example.test/push" }), undefined);
+});
+
+test("a branch that is already gone counts as deleted; other refusals do not", async (test) => {
+  const github = await startMockGitHub({ exists: true });
+  test.after(() => github.stop());
+  const api = new SignalGitHub(github.token(), repo, new WriteBudget(400, 60), github.fetcher);
+  await api.removeBranch(branchFor(randomId()));
+  const id = randomId();
+  await api.ensureBranch(branchFor(id), await api.emptyBase("main"));
+  github.failDeletes(422);
+  await assert.rejects(api.removeBranch(branchFor(id)));
+  github.failDeletes(0);
+  await api.removeBranch(branchFor(id));
+  assert.equal(github.branches.has(branchFor(id)), false);
+});
+
+test("damaged phone state is moved aside and the service starts unpaired", async (test) => {
+  for (const damaged of ["", "{}", "{\"pcId\":\"x\""]) {
+    const dataDir = mkdtempSync(join(tmpdir(), "youhaness-phone-test-"));
+    test.after(() => rmSync(dataDir, { recursive: true, force: true }));
+    const { orch } = await createLocalOrchestrator(null, { dataDir, ephemeral: true, timers: false });
+    mkdirSync(join(dataDir, "secrets"));
+    writeFileSync(join(dataDir, "secrets", "phone.json"), damaged);
+    const service = new PhoneService({ dataDir, orch, token: key(), version: "1.5.1", clientId: user, slug: "phone-fixture" });
+    assert.deepEqual(service.status().devices, []);
+    assert.equal(service.status().repoReady, false);
+    const [kept] = readdirSync(join(dataDir, "secrets"));
+    assert.match(kept!, /^phone\.json\.corrupt-\d+$/);
+    assert.ok(orch.startupNotices[0]!.includes(kept!));
+  }
 });

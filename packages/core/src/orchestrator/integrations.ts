@@ -2,7 +2,6 @@ import { t as translate } from "../i18n.ts";
 import { loopbackUrl, type CodexUpdateCheck, type Host } from "../host.ts";
 import { checkMcpServer, mcpConfig, mcpStatus, mcpView } from "../mcp.ts";
 import type { Memory } from "../memory.ts";
-import { projectFolder } from "../threadMove.ts";
 import type { Diagnostics, McpServer, McpServerView, McpStatus, PcDiagnostics, Thread, ThreadReview } from "../types.ts";
 import type { OrchestratorContext } from './context.ts';
 import { errMsg, OfflineError, prUrlOf, Runner } from './shared.ts';
@@ -66,7 +65,7 @@ export async function mergeThread(ctx: Context, threadId: string): Promise<strin
   const thread = ctx.mustThread(threadId);
   const project = ctx.store.project(thread.projectId)!;
   const host = ctx.hostOf(ctx.runnerOfThread(thread));
-  const repo = projectFolder(project, ctx.runnerIdOfThread(thread)) ?? (project.repoUrl ? await host.syncRepo(project.id, project.repoUrl) : null);
+  const repo = project.repoPath ?? (project.repoUrl ? await host.syncRepo(project.id, project.repoUrl) : null);
   if (!repo) throw new Error(translate("integrations.this_project_has_no_repository_to_merge"));
   const result = await host.merge(thread, repo, !project.repoPath);
   ctx.addMessage(thread.id, "system", result);

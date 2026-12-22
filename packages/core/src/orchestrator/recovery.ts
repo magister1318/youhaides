@@ -9,7 +9,6 @@ import { errMsg, PR_POLL_MS, prUrlOf, STALL_MS, WORKING_RECOVERY_MS } from './sh
 type Context = Pick<OrchestratorContext,
   | 'activityOf'
   | 'addMessage'
-  | 'applyThreadMove'
   | 'approvals'
   | 'background'
   | 'busy'
@@ -22,7 +21,6 @@ type Context = Pick<OrchestratorContext,
   | 'mustThread'
   | 'opts'
   | 'orphaned'
-  | 'pickRunner'
   | 'prCheckedAt'
   | 'queues'
   | 'quietCheckMs'
@@ -49,20 +47,8 @@ export function quietCheckMs(ctx: Context): number {
 export async function tick(ctx: Context, now = Date.now()): Promise<void> {
   ctx.store.uploads.expire(now);
   ctx.recoverWorking(now);
-  for (const t of ctx.store.threads) if (t.pendingMove) ctx.applyThreadMove(t);
   ctx.checkQuietTurns(now);
   await ctx.runSchedules(now);
-}
-
-/** When tick() next has something to do (for a host that drives it with alarms), or null. */
-export function nextDueAt(ctx: Context, now = Date.now()): number | null {
-  let at = Number.POSITIVE_INFINITY;
-  for (const t of ctx.store.threads) if (t.wake) at = Math.min(at, t.wake.at);
-  for (const p of ctx.store.projects) for (const r of p.routines ?? []) if (!r.paused && !r.ended) at = Math.min(at, r.nextAt);
-  if (ctx.store.threads.some((t) => t.pr?.state === "open")) at = Math.min(at, ctx.prCheckedAt + PR_POLL_MS);
-  if (ctx.busy()) at = Math.min(at, now + ctx.quietCheckMs);
-  for (const t of ctx.store.threads) if (ctx.orphaned(t)) at = Math.min(at, t.updatedAt + WORKING_RECOVERY_MS);
-  return at === Number.POSITIVE_INFINITY ? null : at;
 }
 
 export function activityOf(ctx: Context, thread: Thread, turnId: string) {
@@ -201,8 +187,7 @@ export async function checkPullRequests(ctx: Context): Promise<void> {
   for (const t of ctx.store.threads) {
     const pr = t.pr;
     if (!pr || pr.state !== "open") continue;
-    const own = ctx.runners.get(ctx.runnerIdOfThread(t));
-    const runner = own?.codex && own.host ? own : ctx.pickRunner();
+    const runner = ctx.runners.get(ctx.runnerIdOfThread(t));
     if (!runner?.host) continue;
     let s: PrStatus;
     try {

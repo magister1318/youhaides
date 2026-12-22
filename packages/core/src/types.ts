@@ -28,8 +28,6 @@ export interface Project {
   coordinatorThreadId: string;
   /** Folder projects: the id of the local runner. */
   runnerId?: string;
-  /** Explicit mappings of this PC-folder project on other PCs. */
-  folderMappings?: Record<string, string>;
   /** Requests every thread of the project may do without asking ("always allow in this project"). */
   allow?: AllowRule[];
   /** Kept at the top of the project list. */
@@ -262,10 +260,6 @@ export interface Thread {
   cwd: string;
   /** The PC running this thread. Unset: the project's PC. */
   runnerId?: string;
-  /** An explicit move stays bound even before its first turn, including while offline. */
-  runnerPinned?: boolean;
-  pendingMove?: { runnerId: string; requestedAt: number };
-  handover?: string;
   /** Workers not started yet: whether they get a git checkout (code) or a plain folder. */
   code?: boolean;
   /** Code threads: their own checkout, the commit it started from and the branch to merge back into. */
@@ -524,14 +518,6 @@ export interface RunnerInfo {
   appVersion?: string | null;
 }
 
-export interface ThreadMoveInfo {
-  threadId: string;
-  from: string;
-  targets: Array<{ runnerId: string; name: string; reason?: string }>;
-  uncommitted: boolean | null;
-  unpushed: boolean | null;
-}
-
 /** What a PC reports about itself for the diagnostics screen. */
 export interface PcDiagnostics {
   os: string;
@@ -597,7 +583,6 @@ export type UiEvent =
   | { type: "codexStatus"; status: CodexStatus }
   | { type: "projectCreated"; requestId: string; project: Project }
   | { type: "preferences"; preferences: import("./preferences.ts").AppPreferences }
-  | { type: "moveInfo"; info: ThreadMoveInfo }
   | { type: "savedPrompts"; prompts: SavedPrompt[] }
   | { type: "fileHistory"; threadId: string; messages: Message[]; hasMore: boolean; beforeId?: string }
   | { type: "snapshot"; snapshot: Snapshot }
@@ -643,11 +628,6 @@ export type UiCommand =
   | { type: "systemLanguage"; system: import("./preferences.ts").Locale }
   | { type: "finishOnboarding" }
   | { type: "setNotifications"; kind: import("./preferences.ts").NotificationKind; enabled: boolean }
-  | { type: "refreshAccount"; runnerId: string }
-  | { type: "loadMoveInfo"; threadId: string }
-  | { type: "moveThread"; threadId: string; runnerId: string; afterTurn?: boolean; acceptLocalChanges?: boolean }
-  | { type: "cancelThreadMove"; threadId: string }
-  | { type: "mapProjectFolder"; projectId: string; runnerId: string; path: string }
   | { type: "loadFileHistory"; threadId: string; beforeId?: string; limit?: number }
   | { type: "updatePendingInput"; threadId: string; inputId: string; action: "edit" | "delete" | "up" | "down"; text?: string }
   | { type: "pinThread"; threadId: string; pinned: boolean }
@@ -658,7 +638,6 @@ export type UiCommand =
   | { type: "createProject"; engine?: Engine; name: string; repoPath?: string; repoUrl?: string; instructions?: string; runnerId?: string; requestId?: string }
   | { type: "listFolders"; runnerId: string; path: string | null }
   | { type: "pickFolder"; runnerId: string }
-  | { type: "updateApp"; runnerId: string }
   /** Looks for a newer Codex CLI on that PC and reads its models again. */
   | { type: "refreshCodex"; runnerId: string }
   | { type: "loadMcp" }

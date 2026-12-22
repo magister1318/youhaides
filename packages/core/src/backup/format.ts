@@ -85,12 +85,16 @@ function safeRepoUrl(value: string | undefined): string | undefined {
   } catch { return undefined; }
 }
 
-function portableProject(project: Project): Project {
+/** Fields earlier versions stored for work on several PCs. Old rows may still have them. */
+interface OldProject extends Project { folderMappings?: unknown }
+interface OldThread extends Thread { pendingMove?: unknown; runnerPinned?: unknown; handover?: unknown }
+
+function portableProject(project: OldProject): Project {
   const { routines: _routines, folderMappings: _mappings, runnerId: _runner, ...stored } = project;
   return { ...stored, repoUrl: safeRepoUrl(stored.repoUrl) };
 }
 
-function portableThread(thread: Thread): Thread {
+function portableThread(thread: OldThread): Thread {
   const {
     pendingFiles: _files, pendingInput: _input, pendingInputs: _queue, pendingMove: _move, runnerId: _runner, runnerPinned: _pinned,
     handover: _handover, instructionsSeen: _instructions, promptVersion: _prompt, ...stored
@@ -172,7 +176,8 @@ export async function buildBackup(
         const copiedAttachments = attachments?.flatMap((attachment) => {
           const target = attachmentPath(project.id, attachment);
           if (!target || !include(target, () => filePath(project.id, attachment))) return [];
-          return [{ ...attachment, path: "", thumb: undefined }];
+          // The file may have changed since it was attached.
+          return [{ ...attachment, size: tree.get(target)!.length, path: "", thumb: undefined }];
         });
         const copiedOutputs = outputs?.filter((output) => {
           if (!threadIds.has(output.threadId)) return false;
@@ -349,7 +354,9 @@ export function restoreBackup(tree: BackupTree, store: Store, settings: Settings
           if (!plain(a) || typeof a.name !== "string" || typeof a.mime !== "string" || typeof a.url !== "string" || typeof a.size !== "number") throw invalid();
           const path = attachmentPath(project.id, a);
           const file = path ? tree.get(path) : undefined;
-          if (!path || !file || file.length !== a.size || file.length > 50 * MB) throw invalid();
+          if (!path || !file || file.length > 50 * MB) throw invalid();
+          // Backups made before 1.5.1 may give the size at the time of attaching. The manifest already vouched for the bytes.
+          a.size = file.length;
           a.path = join(dataDir, base, "uploads", basename(path));
           a.thumb = undefined;
           restoredFiles.set(`${base}/uploads/${basename(path)}`, file);

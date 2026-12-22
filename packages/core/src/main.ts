@@ -2,7 +2,8 @@ import { ClaudeCli } from "./acp/claude.ts";
 import { LocalAcpEngine } from "./acp/local.ts";
 import { Backups } from "./backup/service.ts";
 import { randomBytes } from "node:crypto";
-import { getLocale, t } from "./i18n.ts";
+import { getLocale, setLocale, t } from "./i18n.ts";
+import { systemLocale } from "./preferences.ts";
 import { once } from "node:events";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -76,7 +77,17 @@ async function startCodex(): Promise<CodexAppServer> {
 
 const claude = mock ? undefined : new LocalAcpEngine(undefined, new ClaudeCli());
 const agy = mock ? undefined : new LocalAcpEngine();
-const { orch, host } = await createLocalOrchestrator(null, { agy, claude, dataDir, model: process.env.YOUHANESS_MODEL });
+/** Says why the app cannot start, on the desktop's start page too, and ends. */
+async function cannotStart(error: unknown): Promise<never> {
+  console.error(error);
+  const message = error instanceof Error ? error.message : String(error);
+  // Pipes are written asynchronously on Windows; exiting first would lose the line.
+  if (desktop) await new Promise((done) => process.stdout.write(`@@youhaness-fatal ${JSON.stringify(message)}\n`, done));
+  process.exit(1);
+}
+
+setLocale(systemLocale(process.env.YOUHANESS_SYSTEM_LOCALE ?? Intl.DateTimeFormat().resolvedOptions().locale));
+const { orch, host } = await createLocalOrchestrator(null, { agy, claude, dataDir, model: process.env.YOUHANESS_MODEL }).catch(cannotStart);
 let codex: CodexAppServer | undefined;
 let starting: Promise<void> | undefined;
 orch.setCodexStatus({ state: "starting" });
@@ -168,7 +179,7 @@ const backup = new Backups(orch, host, !mock);
 const mockGitHub = mock && process.env.YOUHANESS_MOCK_GITHUB_URL;
 const mockOrigin = mockGitHub && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(mockGitHub) ? mockGitHub : undefined;
 const mockStun = mock && process.env.YOUHANESS_MOCK_STUN;
-const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "1.5.0", testRtc: mock,
+const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "1.5.1", testRtc: mock,
   testStun: mockStun && /^stun:127\.0\.0\.1:\d{1,5}$/.test(mockStun) ? mockStun : undefined,
   ...(mock ? {
     clientId: mockOrigin ? undefined : "",

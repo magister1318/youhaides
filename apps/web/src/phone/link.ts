@@ -18,7 +18,7 @@ type Candidate = { pc: RTCPeerConnection; send: SendFrame; stop: AbortController
 type DirectCandidate = Extract<Frame, { t: "direct-candidate" }>;
 const DIRECT_MS = 20_000;
 const PRESENCE_MS = 120_000;
-const slowReplyTypes = new Set(["history", "fileHistory", "projectCreated", "moveInfo", "review", "library", "diagnostics", "searchResults", "memory",
+const slowReplyTypes = new Set(["history", "fileHistory", "projectCreated", "review", "library", "diagnostics", "searchResults", "memory",
   "notice", "folders", "folderPicked", "mcp", "mcpLogin", "sendFailed", "error"]);
 let active: PhoneLink | undefined;
 export const activeLink = () => active;
