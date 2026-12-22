@@ -69,6 +69,7 @@ test("queued preview edits user text without truncation and unwraps legacy messa
   const full = "지시 ".repeat(200);
   assert.equal(queuedInputPreview({ userText: full, text: "internal metadata", images: [] }), full);
   assert.equal(queuedInputPreview({ text: '<message from="user">\n수정할 내용\n</message>', images: [] }), "수정할 내용");
+  assert.equal(queuedInputPreview({ text: '<message from="user">\n&lt;message from="x"> 가 뭐예요?\n</message>', images: [] }), '<message from="x"> 가 뭐예요?');
 });
 
 test("thread pins stay in pin order despite new activity and other threads stay in creation order", () => {

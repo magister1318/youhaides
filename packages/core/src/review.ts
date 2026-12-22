@@ -164,9 +164,11 @@ export function parsePrStatus(raw: any): PrStatus {
     };
   });
   const author = (x: any) => String(x?.author?.login ?? "someone");
+  // GitHub leaves the association out for some bots; only a stated outsider is called one.
+  const outsider = (x: any) => (["NONE", "CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "MANNEQUIN"].includes(String(x?.authorAssociation ?? "")) ? { outsider: true } : {});
   const notes = [
-    ...(raw.reviews ?? []).map((r: any) => ({ key: `review:${r.id}`, kind: "review" as const, author: author(r), state: String(r.state ?? "").toLowerCase(), body: String(r.body ?? "") })),
-    ...(raw.comments ?? []).map((c: any) => ({ key: `comment:${c.id}`, kind: "comment" as const, author: author(c), body: String(c.body ?? "") })),
+    ...(raw.reviews ?? []).map((r: any) => ({ key: `review:${r.id}`, kind: "review" as const, author: author(r), ...outsider(r), state: String(r.state ?? "").toLowerCase(), body: String(r.body ?? "") })),
+    ...(raw.comments ?? []).map((c: any) => ({ key: `comment:${c.id}`, kind: "comment" as const, author: author(c), ...outsider(c), body: String(c.body ?? "") })),
   ];
   return { state: state === "merged" ? "merged" : state === "closed" ? "closed" : "open", checks, notes };
 }

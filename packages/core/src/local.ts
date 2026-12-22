@@ -9,6 +9,7 @@ import { LOCAL_RUNNER, Orchestrator } from "./orchestrator.ts";
 import { Store } from "./store.ts";
 import { FileSettings } from "./settings-node.ts";
 import { openBackend } from "./store-node.ts";
+import { isCurrentRule } from "./orchestrator/allowRules.ts";
 import { DiskFiles } from "./files-node.ts";
 
 /** The local app: one PC (this one), data in `dataDir`. */
@@ -34,8 +35,25 @@ export async function createLocalOrchestrator(
   orch.setSystemLanguage(systemLocale(process.env.YOUHANESS_SYSTEM_LOCALE ?? Intl.DateTimeFormat().resolvedOptions().locale));
   // After the language is known: the notice is text the person reads.
   if (damaged) orch.startupNotices.push(translate("core.settings_damaged", { file: damaged }));
+  const dropped = dropOldRules(store);
+  if (dropped.length) orch.startupNotices.push(translate("core.allow_rules_dropped", { rules: dropped.join(", ") }));
   if (codex) await orch.connectRunner(LOCAL_RUNNER, { codex, host, fresh: true, name: translate("local.this_pc"), appVersion: process.env.YOUHANESS_APP_VERSION });
   return { orch, host };
+}
+
+/**
+ * Until 1.5.1 "always allow in this project" could cover every `python` or `npm run` command.
+ * Those rules no longer match anything; they are taken off the list and named to the person.
+ */
+export function dropOldRules(store: Store): string[] {
+  const dropped = new Set<string>();
+  for (const project of store.projects) {
+    if (!project.allow?.some((rule) => !isCurrentRule(rule))) continue;
+    for (const rule of project.allow) if (!isCurrentRule(rule)) dropped.add(rule.label);
+    project.allow = project.allow.filter(isCurrentRule);
+    store.touch();
+  }
+  return [...dropped];
 }
 
 /**

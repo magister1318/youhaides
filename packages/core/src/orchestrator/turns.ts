@@ -5,7 +5,8 @@ import { getLocale, t as translate } from "../i18n.ts";
 import { textInput } from "../codex/protocol.ts";
 import { RpcRequestError } from "../codex/rpc.ts";
 import { COORDINATOR_CONFIG, COORDINATOR_OUTPUT_SCHEMA } from "../policy.ts";
-import { COORDINATOR_PROMPT_VERSION, coordinatorInstructions, workerInstructions, wrapMessage } from "../prompts.ts";
+import { disarmTags } from "../messageTags.ts";
+import { COORDINATOR_PROMPT_VERSION, coordinatorInstructions, personsText, workerInstructions, wrapMessage } from "../prompts.ts";
 import { toolsFor } from "../tools.ts";
 import type { Message, PendingInput, Project, Thread, Upload } from "../types.ts";
 import { sharedPath } from "./files.ts";
@@ -71,7 +72,7 @@ export function updatePendingInput(ctx: Context, threadId: string, inputId: stri
       // Legacy queues keep their protocol wrapper and attachment paths when edited.
       const wrapped = /^(<message\b[^>]*>\n)([\s\S]*)(\n<\/message>)$/.exec(input.text);
       const attachments = /\n\n<attachments>[\s\S]*<\/attachments>$/.exec(wrapped?.[2] ?? input.text)?.[0] ?? "";
-      input.text = wrapped ? `${wrapped[1]}${text}${attachments}${wrapped[3]}` : `${text}${attachments}`;
+      input.text = wrapped ? `${wrapped[1]}${disarmTags(text)}${attachments}${wrapped[3]}` : `${text}${attachments}`;
     }
   } else if (action === "delete") {
     list.splice(at, 1);
@@ -185,7 +186,7 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
         thread.pendingInputs.unshift(input);
       }
       if (thread.kind === "coordinator") {
-        const said = /^<message from="user">\n([\s\S]*)\n<\/message>$/.exec(input.text)?.[1];
+        const said = personsText(input.text);
         if (said) ctx.undelegated.set(thread.id, said);
         else ctx.undelegated.delete(thread.id);
       }

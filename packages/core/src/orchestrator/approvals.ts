@@ -4,7 +4,8 @@ import { type ApprovalDecision, type DynamicToolCallParams } from "../codex/prot
 import type { IncomingRequest } from "../codex/rpc.ts";
 import type { Approval, ThreadState } from "../types.ts";
 import type { OrchestratorContext } from './context.ts';
-import { allowRuleOf, approvalAnswer, describeElicitation, describeFileChange, describePermissions, errMsg, formContent, formFields, id, PendingApproval } from './shared.ts';
+import { allowRuleOf } from './allowRules.ts';
+import { approvalAnswer, describeElicitation, describeFileChange, describePermissions, errMsg, formContent, formFields, id, PendingApproval } from './shared.ts';
 
 type Context = Pick<OrchestratorContext,
   | 'addMessage'

@@ -7,6 +7,7 @@ export const en = {
   "notifications.no_repo": "No repository",
   "notifications.event_count": "{count} {count:event|events}",
   "store.cannot_open": "Your saved conversations could not be opened. The file was left as it is. Check that no other program is using it; if this keeps happening, copy the file somewhere safe and ask for help. File: {file} ({reason})",
+  "core.allow_rules_dropped": "\"Always allow in project\" is narrower now, so these permissions that covered too much were removed: {rules}. You can allow the command again when asked.",
   "core.settings_damaged": "The settings file was damaged, so Youhaness started with default settings. Check your language, notifications and MCP servers. Original file: {file}",
   "phone.state_damaged": "The phone connection data was damaged and has been reset. Connect your phone again in Settings. Original file: {file}",
   "core.untitled": "Untitled",

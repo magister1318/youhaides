@@ -7,6 +7,7 @@ export const ja = {
   "notifications.no_repo": "リポジトリなし",
   "notifications.event_count": "{count}件",
   "store.cannot_open": "保存された会話を開けませんでした。ファイルはそのまま残しています。ほかのプログラムが使用していないか確認し、続く場合はファイルをコピーしてからお問い合わせください。ファイル: {file} ({reason})",
+  "core.allow_rules_dropped": "「プロジェクト内で常に許可」の範囲を狭めたため、広すぎた許可を一覧から外しました: {rules}。次に確認されたときに改めて許可できます。",
   "core.settings_damaged": "設定ファイルが破損していたため、初期設定で起動しました。言語、通知、MCPサーバーの設定を確認してください。元のファイル: {file}",
   "phone.state_damaged": "スマートフォンの接続情報が破損していたためリセットしました。設定からもう一度接続してください。元のファイル: {file}",
   "core.untitled": "無題",

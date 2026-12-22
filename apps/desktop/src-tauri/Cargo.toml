@@ -1,6 +1,6 @@
 [package]
 name = "youhaness-desktop"
-version = "1.5.1"
+version = "1.5.2"
 description = "Youhaness for Codex"
 license = "Apache-2.0"
 edition = "2021"

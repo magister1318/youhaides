@@ -67,7 +67,7 @@ export interface PrStatus {
   state: "open" | "merged" | "closed";
   /** `key` changes when a check runs again, so a new failure is a new key. */
   checks: Array<{ key: string; name: string; done: boolean; failed: boolean; url?: string }>;
-  notes: Array<{ key: string; kind: "review" | "comment"; author: string; state?: string; body: string }>;
+  notes: Array<{ key: string; kind: "review" | "comment"; author: string; /** GitHub says the author is no collaborator. */ outsider?: boolean; state?: string; body: string }>;
 }
 
 /** A file in a project's shared folder; `path` is relative to it, with forward slashes. */
