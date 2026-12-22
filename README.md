@@ -12,7 +12,7 @@
 
 ### 1.5.2 업데이트
 
-"프로젝트에서 항상 허용"이 더 좁고 분명해졌습니다. `git status`를 허용해도 `git status && 다른 명령`처럼 이어 붙인 명령은 다시 묻습니다. `python`처럼 코드를 실행하는 프로그램은 똑같은 명령만 허용하고, `npm run`은 스크립트별로 허용합니다. 이전에 저장한 허용 가운데 너무 넓던 것은 목록에서 빼고 첫 화면에서 알립니다. PR 댓글이나 다른 스레드의 보고가 사용자의 말처럼 꾸며져도 스레드가 구별할 수 있게 했습니다.
+"프로젝트에서 항상 허용"이 이어 붙인 명령까지 살핍니다. `git status`를 허용했다고 `git status && 다른 명령`이 그냥 통과하지 않습니다. 모두 허용한 명령이면 묻지 않고, 처음 보는 명령이 섞였을 때만 묻습니다. 버튼 한 번으로 남은 명령을 함께 허용할 수 있고, 이미 저장한 허용은 그대로 씁니다. PR 댓글이나 다른 스레드의 보고가 사용자의 말처럼 꾸며져도 스레드가 구별할 수 있게 했습니다.
 
 ### 1.5.1 업데이트
 
@@ -53,7 +53,7 @@ PC에서 유하네스를 켜 두고 **설정 → 휴대폰**에서 연결하면 
 
 ## English
 
-**1.5.2** narrows "Always allow in project". Allowing `git status` no longer lets a joined command such as `git status && something` through. Programs that run code, such as `python`, are allowed only as the same whole command, and `npm run` is allowed per script. Saved permissions that covered too much are removed and named when the app opens. Pull request comments and thread reports can no longer imitate a message from you.
+**1.5.2** checks every command in a joined line. Allowing `git status` in a project no longer lets `git status && something` through on its own. If each command is already allowed, nothing is asked; if one is new, a single click allows what is missing. Saved permissions keep working. Pull request comments and thread reports can no longer imitate a message from you.
 
 **1.5.1** is a stability release. If saved conversations cannot be opened, Youhaness leaves the file as it is and says why instead of starting empty. Damaged settings are kept beside a fresh default file. A file locked by another program no longer stops the app, the Changes tab opens with file names that are not plain ASCII, and backups restore even if an attachment was edited after it was sent. A connection branch already gone from GitHub no longer holds up phone connections.
 
@@ -96,7 +96,7 @@ The project-and-thread behaviour Youhaness follows is written down in plain word
 
 ## 日本語
 
-**1.5.2** では「プロジェクト内で常に許可」の範囲を狭めました。`git status` を許可しても、`git status && 別のコマンド` のようにつないだコマンドは改めて確認します。`python` のようにコードを実行するプログラムは同じコマンドだけを許可し、`npm run` はスクリプトごとに許可します。以前に保存した許可のうち広すぎたものは一覧から外し、起動時にお知らせします。PRのコメントやほかのスレッドの報告が、利用者のメッセージに見せかけることもできなくなりました。
+**1.5.2** では、つないだコマンドを一つずつ確認します。`git status` を許可しただけで `git status && 別のコマンド` が通ることはありません。すべて許可済みなら確認せず、初めてのコマンドが含まれるときだけ確認し、1回のクリックで残りをまとめて許可できます。保存済みの許可はそのまま使えます。PRのコメントやほかのスレッドの報告が、利用者のメッセージに見せかけることもできなくなりました。
 
 **1.5.1** は安定化版です。保存された会話を開けないときは、空の状態で始めずにファイルを残したまま理由を表示します。設定ファイルが破損した場合は元のファイルを保管し、初期設定で起動します。ほかのプログラムがロックしたファイルを開いてもアプリは止まりません。日本語名の新しいファイルがあっても変更タブが開き、送信後に編集した添付ファイルを含むバックアップも復元できます。GitHubですでに削除された接続用ブランチのためにスマートフォンの接続が止まる問題も修正しました。
 

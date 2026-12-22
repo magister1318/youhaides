@@ -24,7 +24,7 @@ import * as uploadsModule from './orchestrator/uploads.ts';
 import { MemorySettings, type Settings } from "./settings.ts";
 import type { Store } from "./store.ts";
 import type { AccountState, AllowRule, ApprovalChange, Attachment, Author, Diagnostics, FolderListing, LibraryItem, McpServer, McpServerView, McpStatus, Message, ModelChoice, ModelOption, OutputFile, PendingInput, Project, Routine, RoutineActor, RoutineOp, RoutineRun, RoutineRunView, RunnerInfo, SearchHit, Snapshot, Thread, ThreadReview, ThreadState, UiEvent, Upload } from "./types.ts";
-export { allowRuleOf } from './orchestrator/allowRules.ts';
+export { allowRulesOf } from './orchestrator/allowRules.ts';
 export { codexTrouble, formFields, HISTORY_PAGE, LOCAL_RUNNER, OfflineError, prUrlOf, UploadGoneError, WORKING_RECOVERY_MS } from './orchestrator/shared.ts';
 export type { OrchestratorOptions } from './orchestrator/shared.ts';
 

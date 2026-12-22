@@ -7,7 +7,6 @@ export const ko = {
   "notifications.no_repo": "저장소 없음",
   "notifications.event_count": "{count}건",
   "store.cannot_open": "저장된 대화를 열지 못했습니다. 파일은 그대로 두었습니다. 다른 프로그램이 쓰고 있지 않은지 확인하고, 계속되면 파일을 복사해 둔 뒤 도움을 요청하세요. 파일: {file} ({reason})",
-  "core.allow_rules_dropped": "\"프로젝트에서 항상 허용\"이 더 좁아져, 너무 넓던 허용을 목록에서 뺐습니다: {rules}. 다음에 물을 때 다시 허용할 수 있습니다.",
   "core.settings_damaged": "설정 파일이 손상되어 기본 설정으로 시작했습니다. 언어, 알림, MCP 서버 설정을 확인하세요. 원래 파일: {file}",
   "phone.state_damaged": "휴대폰 연결 정보가 손상되어 초기화했습니다. 설정에서 휴대폰을 다시 연결하세요. 원래 파일: {file}",
   "core.untitled": "Untitled",

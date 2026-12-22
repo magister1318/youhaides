@@ -4,7 +4,7 @@ import { type ApprovalDecision, type DynamicToolCallParams } from "../codex/prot
 import type { IncomingRequest } from "../codex/rpc.ts";
 import type { Approval, ThreadState } from "../types.ts";
 import type { OrchestratorContext } from './context.ts';
-import { allowRuleOf } from './allowRules.ts';
+import { allowRulesOf, isAllowed, offerOf } from './allowRules.ts';
 import { approvalAnswer, describeElicitation, describeFileChange, describePermissions, errMsg, formContent, formFields, id, PendingApproval } from './shared.ts';
 
 type Context = Pick<OrchestratorContext,
@@ -73,12 +73,13 @@ export function resolveApprovalNow(ctx: Context, approvalId: string, decision: A
     const thread = ctx.store.thread(a.threadId);
     const project = thread && ctx.store.project(thread.projectId);
     if (project && a.allow) {
-      if (!project.allow?.some((r) => r.key === a.allow!.key)) project.allow = [...(project.allow ?? []), a.allow];
+      const missing = allowRulesOf(a.kind, a.params).filter((r) => !isAllowed([r], project.allow));
+      if (missing.length) project.allow = [...(project.allow ?? []), ...missing];
       ctx.store.touch();
       ctx.emitUi({ type: "project", project });
       for (const other of [...ctx.approvals.values()]) {
         const t = ctx.store.thread(other.threadId);
-        if (other.id !== a.id && t?.projectId === project.id && other.allow?.key === a.allow.key) ctx.resolveApproval(other.id, "accept");
+        if (other.id !== a.id && t?.projectId === project.id && other.allow && isAllowed(allowRulesOf(other.kind, other.params), project.allow)) ctx.resolveApproval(other.id, "accept");
       }
     }
     decision = "accept";
@@ -165,8 +166,10 @@ export async function onServerRequest(ctx: Context, runnerId: string, req: Incom
         const form = kind === "mcpTool" ? formFields(params.requestedSchema) : [];
         const asks = form.length > 0 || (kind === "mcpTool" && params.mode === "url");
         if (thread.alwaysAllow && !asks) return rpc.respond(rpcId, approvalAnswer({ kind, params }, "acceptForSession"));
-        const allow = allowRuleOf(kind, params);
-        if (!asks && allow && ctx.store.project(thread.projectId)?.allow?.some((r) => r.key === allow.key)) return rpc.respond(rpcId, approvalAnswer({ kind, params }, "accept"));
+        const allowed = ctx.store.project(thread.projectId)?.allow;
+        const needed = allowRulesOf(kind, params);
+        if (!asks && isAllowed(needed, allowed)) return rpc.respond(rpcId, approvalAnswer({ kind, params }, "accept"));
+        const allow = offerOf(needed, allowed);
         const shown =
           kind === "command" ? { summary: params.command ?? translate("approvals.command"), reason: params.reason ?? null, cwd: params.cwd ?? thread.cwd ?? null }
           : kind === "fileChange" ? describeFileChange(ctx.fileChanges.get(params.itemId), params.grantRoot, params.reason)

