@@ -3,6 +3,7 @@ import { t as translate } from "../i18n.ts";
 import { type ThreadItem } from "../codex/protocol.ts";
 import type { IncomingNotification } from "../codex/rpc.ts";
 import { coordinatorViolation, parseCoordinatorDecision } from "../policy.ts";
+import { personsText } from "../prompts.ts";
 import type { Thread } from "../types.ts";
 import type { OrchestratorContext } from './context.ts';
 import { approvalChanges, codexTrouble, describeActivity, LONG_ITEMS } from './shared.ts';
@@ -255,7 +256,7 @@ export function withPersonsWords(ctx: Context, coordinator: Thread, task: string
 }
 
 export function personsRequest(ctx: Context, thread: Thread): string | undefined {
-  return ctx.undelegated.get(thread.id) ?? /^<message from="user">\n([\s\S]*)\n<\/message>$/.exec(thread.pendingInput?.text ?? "")?.[1];
+  return ctx.undelegated.get(thread.id) ?? personsText(thread.pendingInput?.text ?? "");
 }
 
 export function imagesForRequest(ctx: Context, thread: Thread, text = ctx.personsRequest(thread) ?? ""): string[] {

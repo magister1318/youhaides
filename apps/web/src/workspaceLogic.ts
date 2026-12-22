@@ -1,4 +1,5 @@
 import { t as translate } from "./i18n/index.ts";
+import { rearmTags } from "../../../packages/core/src/messageTags.ts";
 import type { LibraryItem, PendingInput, SavedPrompt, Snapshot, Thread } from "../../../packages/core/src/types.ts";
 
 export function filterPrompts(prompts: readonly SavedPrompt[], projectId: string, query: string): SavedPrompt[] {
@@ -15,7 +16,7 @@ export function opensPromptPicker(previous: string, next: string, prompts: reado
 }
 
 export function queuedInputPreview(input: PendingInput): string {
-  return input.userText ?? input.text.replace(/^<message[^>]*>\n?|\n?<\/message>$/g, "");
+  return input.userText ?? rearmTags(input.text.replace(/^<message[^>]*>\n?|\n?<\/message>$/g, ""));
 }
 
 export function sortThreads(a: Thread, b: Thread): number {

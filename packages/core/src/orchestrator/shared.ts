@@ -7,7 +7,7 @@ import { type Host } from "../host.ts";
 import type { Memory } from "../memory.ts";
 import { type Settings } from "../settings.ts";
 import type { Store } from "../store.ts";
-import type { AccountState, AllowRule, Approval, ApprovalChange, Attachment, FormField, Message, Project, RunnerInfo, ThreadState } from "../types.ts";
+import type { AccountState, Approval, ApprovalChange, Attachment, FormField, Message, Project, RunnerInfo, ThreadState } from "../types.ts";
 
 export interface OrchestratorOptions {
   claude?: import("../acp/local.ts").LocalAcpEngine;
@@ -67,42 +67,6 @@ export function describePermissions(p: any): string {
 }
 
 /** What the approval card shows for an MCP elicitation. */
-/**
- * What "always allow in this project" covers for a request: one MCP tool, one program (with
- * its subcommand, like "git push"), or file changes. Null for requests too varied to allow
- * wholesale (permission requests).
- */
-export function allowRuleOf(kind: Approval["kind"], params: any): AllowRule | null {
-  if (kind === "fileChange") return { key: "fileChange", label: translate("shared.file_change") };
-  if (kind === "mcpTool") {
-    const meta = params?._meta ?? {};
-    const server = String(params?.serverName ?? "");
-    // Codex names the tool only in its question: Allow the x MCP server to run tool "y"?
-    const tool = String(meta.tool_name ?? meta.toolName ?? /tool "([^"]+)"/.exec(String(params?.message ?? ""))?.[1] ?? "");
-    if (!server) return null;
-    return { key: `mcp:${server}/${tool}`, label: tool ? `MCP ${server}: ${tool}` : `MCP ${server}` };
-  }
-  if (kind === "command") {
-    const words = commandWords(String(params?.command ?? ""));
-    if (!words.length) return null;
-    const name = words.slice(0, 2).join(" ");
-    return { key: `command:${name.toLowerCase()}`, label: translate("shared.command", { name }) };
-  }
-  return null;
-}
-
-/** A command's program and subcommand, without the shell that wraps it ("git push" in `powershell -Command "git push origin x"`). */
-function commandWords(command: string): string[] {
-  let c = command.trim();
-  const inner = /(?:^|\s)-(?:Command|c)\s+(["']?)([\s\S]*)\1\s*$/i.exec(c);
-  if (/^("?[^"\s]*(?:powershell|pwsh|cmd|bash|sh)(?:\.exe)?"?)(\s|$)/i.test(c) && inner) c = inner[2]!.trim();
-  const words = c.split(/\s+/).filter(Boolean).map((w) => w.replace(/^["']|["']$/g, ""));
-  const program = (words[0] ?? "").split(/[\\/]/).pop()!.replace(/\.exe$/i, "");
-  if (!program) return [];
-  const sub = words[1];
-  return sub && /^[a-z][\w-]*$/i.test(sub) ? [program, sub] : [program];
-}
-
 /** The fields of an MCP elicitation's requested schema (a flat object of primitives), in its order. */
 export function formFields(schema: any): FormField[] {
   const props = schema?.properties;

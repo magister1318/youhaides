@@ -10,6 +10,10 @@
 - **비용**: 유하네스는 무료(Apache-2.0)입니다. AI 사용량과 과금은 선택한 서비스의 계정과 요금제에 따릅니다.
 - **내 데이터**: 대화와 파일은 PC에 저장되며 요청과 첨부 자료는 선택한 AI 서비스에 전송됩니다. **유하랩스는 아무것도 받지 않습니다.** 선택한 백업은 내 GitHub 비공개 저장소에 올라갑니다. 휴대폰을 연결하면 내 PC와 휴대폰이 암호화해서 데이터를 주고받습니다.
 
+### 1.5.2 업데이트
+
+"프로젝트에서 항상 허용"이 이어 붙인 명령까지 살핍니다. `git status`를 허용했다고 `git status && 다른 명령`이 그냥 통과하지 않습니다. 모두 허용한 명령이면 묻지 않고, 처음 보는 명령이 섞였을 때만 묻습니다. 버튼 한 번으로 남은 명령을 함께 허용할 수 있고, 이미 저장한 허용은 그대로 씁니다. PR 댓글이나 다른 스레드의 보고가 사용자의 말처럼 꾸며져도 스레드가 구별할 수 있게 했습니다.
+
 ### 1.5.1 업데이트
 
 안정화 판입니다. 대화 저장소를 열지 못하면 빈 앱으로 시작하지 않고 파일을 그대로 둔 채 이유를 알립니다. 설정 파일이 손상되면 원본을 옆에 보관하고 기본 설정으로 시작합니다. 다른 프로그램이 잠근 파일을 열어도 앱이 멈추지 않습니다. 한글 이름의 새 파일이 있어도 변경 탭이 열리고, 첨부를 나중에 고쳤어도 백업을 되살릴 수 있습니다. GitHub에서 이미 지워진 연결 브랜치 때문에 휴대폰 연결이 멈추던 문제도 고쳤습니다.
@@ -48,6 +52,8 @@ PC에서 유하네스를 켜 두고 **설정 → 휴대폰**에서 연결하면 
 ---
 
 ## English
+
+**1.5.2** checks every command in a joined line. Allowing `git status` in a project no longer lets `git status && something` through on its own. If each command is already allowed, nothing is asked; if one is new, a single click allows what is missing. Saved permissions keep working. Pull request comments and thread reports can no longer imitate a message from you.
 
 **1.5.1** is a stability release. If saved conversations cannot be opened, Youhaness leaves the file as it is and says why instead of starting empty. Damaged settings are kept beside a fresh default file. A file locked by another program no longer stops the app, the Changes tab opens with file names that are not plain ASCII, and backups restore even if an attachment was edited after it was sent. A connection branch already gone from GitHub no longer holds up phone connections.
 
@@ -89,6 +95,8 @@ The project-and-thread behaviour Youhaness follows is written down in plain word
 ---
 
 ## 日本語
+
+**1.5.2** では、つないだコマンドを一つずつ確認します。`git status` を許可しただけで `git status && 別のコマンド` が通ることはありません。すべて許可済みなら確認せず、初めてのコマンドが含まれるときだけ確認し、1回のクリックで残りをまとめて許可できます。保存済みの許可はそのまま使えます。PRのコメントやほかのスレッドの報告が、利用者のメッセージに見せかけることもできなくなりました。
 
 **1.5.1** は安定化版です。保存された会話を開けないときは、空の状態で始めずにファイルを残したまま理由を表示します。設定ファイルが破損した場合は元のファイルを保管し、初期設定で起動します。ほかのプログラムがロックしたファイルを開いてもアプリは止まりません。日本語名の新しいファイルがあっても変更タブが開き、送信後に編集した添付ファイルを含むバックアップも復元できます。GitHubですでに削除された接続用ブランチのためにスマートフォンの接続が止まる問題も修正しました。
 
