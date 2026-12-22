@@ -1,3 +1,4 @@
+import { isOpenDecision } from "./workspaceLogic.ts";
 import { t as translate } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
@@ -19,7 +20,7 @@ export function waitingIn(s: Snapshot, projectId: string): Waiting[] {
   }
   for (const d of s.decisions) {
     const thread = threads.get(d.threadId);
-    if (thread && d.chosen === null && !d.answer && !d.withdrawn && !thread.archived) out.push({ thread, decision: d, at: d.createdAt });
+    if (thread && isOpenDecision(d) && !thread.archived) out.push({ thread, decision: d, at: d.createdAt });
   }
   return out.sort((a, b) => a.at - b.at);
 }
@@ -50,7 +51,7 @@ export function Inbox({ state, send, project, onSelect, openRequest = 0 }: { sta
           {items.map((w,i) => (
             <div key={"approval" in w ? w.approval.id : w.decision.id} className="inbox-item">
               <button className="link inbox-thread" onClick={() => onSelect(w.thread.id)}>
-                <StateDot state={w.thread.state} /> {w.thread.title}
+                <StateDot thread={w.thread} /> {w.thread.title}
               </button>
               {items.length>1&&<button className="icon-btn" aria-label={w.thread.title} aria-expanded={selected===ids[i]} onClick={()=>choose(ids[i]!)}><ChevronRight size={16}/></button>}
               <div hidden={selected!==ids[i]}>{"approval" in w ? <ApprovalCard a={w.approval} send={send} /> : <DecisionCard d={w.decision} send={send} />}</div>

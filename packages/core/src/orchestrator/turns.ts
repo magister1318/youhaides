@@ -11,8 +11,10 @@ import { toolsFor } from "../tools.ts";
 import type { Message, PendingInput, Project, Thread, Upload } from "../types.ts";
 import { sharedPath } from "./files.ts";
 import { firstRoutineInput, holdDelivery } from "./schedules.ts";
+import { claudeChoice, ENGINES, engineOf, isLocalEngine } from '../engines.ts';
+import { failThread } from './state.ts';
 import type { OrchestratorContext } from './context.ts';
-import { codexTrouble, COORDINATOR_EFFORT, errMsg, hashText, id, imagesOf, OfflineError, Runner, withAttachments } from './shared.ts';
+import { codexTrouble, errMsg, hashText, id, imagesOf, OfflineError, Runner, withAttachments } from './shared.ts';
 
 type Context = Pick<OrchestratorContext,
   | 'onNotification'
@@ -106,6 +108,19 @@ export async function sendUserMessage(ctx: Context, threadId: string, text: stri
   return ctx.deliver(thread, body, imagesOf(attachments), { id: id("input"), text: body, images: imagesOf(attachments), userText: text, messageId: message.id, attachmentCount: attachments.length, waitForTurn: !steer });
 }
 
+/** Added to a worker's instruction when it is sent again: part of the work may already be there. */
+const RETRY_NOTE = "\n<retry>\nThe last attempt at this instruction failed before it finished. Check what is already done, then finish the rest.\n</retry>";
+
+/** "Try again" on a failed thread: sends the instruction that failed once more. */
+export async function retryThread(ctx: Context, threadId: string): Promise<void> {
+  const thread = ctx.mustThread(threadId);
+  const input = thread.failure?.input;
+  if (thread.state !== "failed" || !input || thread.activeTurnId || thread.pendingInputs?.length) return;
+  const text = thread.kind === "coordinator" || input.text.endsWith(RETRY_NOTE) ? input.text : input.text + RETRY_NOTE;
+  ctx.addMessage(thread.id, "system", translate("turns.trying_again"));
+  return ctx.deliver(thread, text, input.images, { ...input, id: id("input"), text, waitForTurn: true });
+}
+
 export function setThreadModel(ctx: Context, threadId: string, model: string | null, effort: string | null): void {
   const thread = ctx.mustThread(threadId);
   thread.model = model;
@@ -151,6 +166,7 @@ export function withNewInstructions(ctx: Context, thread: Thread, text: string):
 export function deliver(ctx: Context, thread: Thread, text: string, images: string[] = [], input: PendingInput = { text, images }): Promise<void> {
   input.id ??= id("input");
   thread.archived = undefined;
+  delete thread.failure;
   (thread.pendingInputs ??= []).push(input);
   if (!thread.activeTurnId && thread.state !== "working") { thread.state = "working"; thread.stateSince = Date.now(); }
   ctx.touchThread(thread);
@@ -192,8 +208,8 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
       }
       const connection = runner.connection;
       thread.pendingInput = input;
-      const engine = ctx.store.project(thread.projectId)?.engine;
-      const agy = engine === "agy" || engine === "claude";
+      const engine = engineOf(ctx.store.project(thread.projectId));
+      const agy = isLocalEngine(engine);
       if (agy && input.delivery && firstRoutineInput(thread)) {
         holdDelivery(ctx, thread);
         break;
@@ -201,8 +217,7 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
       if (agy && input.delivery) {
         // No ACP turn history to verify an interrupted send. Never replay it automatically.
         ctx.acceptInput(thread, input);
-        ctx.addMessage(thread.id, "system", translate(engine === "claude" ? "claude.failed" : "agy.closed"));
-        ctx.setState(thread, "failed");
+        failThread(ctx, thread, translate(engine === "claude" ? "claude.failed" : "agy.closed"), input);
         continue;
       }
       if (input.delivery) {
@@ -229,8 +244,7 @@ export function drain(ctx: Context, thread: Thread): Promise<void> {
           thread.routineRun!.failure = "delivery";
         }
         delete thread.pendingInput;
-        ctx.addMessage(thread.id, "system", translate("turns.could_not_deliver_the_message", { value: engine === "claude" ? translate("claude.failed") : agy ? agyError(err) : codexTrouble(errMsg(err)) }));
-        ctx.setState(thread, "failed");
+        failThread(ctx, thread, translate("turns.could_not_deliver_the_message", { value: engine === "claude" ? translate("claude.failed") : agy ? agyError(err) : codexTrouble(errMsg(err)) }), input);
       }
       ctx.acceptInput(thread, input);
     }
@@ -258,8 +272,9 @@ export async function deliverNow(ctx: Context, thread: Thread, runner: Runner, i
   const { images } = input;
   const project = ctx.store.project(thread.projectId);
   const shared = project ? await sharedPath(project, runner) : null;
-  if (project?.engine === "agy" || project?.engine === "claude") {
-    const agy = ctx.opts[project.engine];
+  const engine = engineOf(project);
+  if (project && isLocalEngine(engine)) {
+    const agy = ctx.opts[engine];
     if (!agy) throw new Error(translate("agy.missing"));
     if (!thread.cwd) await ctx.prepareThread(thread, project, runner);
     const memory = ctx.memoryOf(project.id).index();
@@ -268,6 +283,7 @@ export async function deliverNow(ctx: Context, thread: Thread, runner: Runner, i
     const instructions = thread.kind === "coordinator"
       ? coordinatorInstructions(project, memory, thread.cwd, restored, shared, language)
         + "\nOnly use youhaness_coordinator tools. Never run shell commands or edit files. Final JSON format: " + JSON.stringify(COORDINATOR_OUTPUT_SCHEMA)
+        + (engine === "claude" ? "\nModels for spawn_thread, only if the person asked for one: " + ENGINES.claude.models.map((m) => `${m.id} (${m.displayName})`).join(", ") : "")
       : workerInstructions(project, thread, memory, shared, restored, language);
     await agy.ensure(ctx, thread, runner.info.id, instructions);
     if (thread.pendingInputs?.[0] !== input) return;
@@ -275,7 +291,7 @@ export async function deliverNow(ctx: Context, thread: Thread, runner: Runner, i
     input.delivery = { kind: thread.activeTurnId ? "steer" : "start", afterTurnId: thread.activeTurnId, userMessageIds: [] };
     ctx.store.touch();
     ctx.store.flush();
-    agy.prompt(thread, ctx.withNewInstructions(thread, text), images);
+    agy.prompt(thread, ctx.withNewInstructions(thread, text), images, engine === "claude" ? claudeChoice(thread.kind, thread, ctx.projectDefault(thread)) : undefined);
     return;
   }
   const codex = ctx.codexOf(runner);
@@ -311,8 +327,7 @@ export async function deliverNow(ctx: Context, thread: Thread, runner: Runner, i
     threadId: codexThreadId,
     input: textInput(text, images),
     model: thread.model ?? ctx.projectDefault(thread).model ?? ctx.opts.model ?? null,
-    // The coordinator only routes work; the PC's default (often xhigh) made it take ten seconds and more.
-    effort: thread.effort ?? ctx.projectDefault(thread).effort ?? (thread.kind === "coordinator" ? COORDINATOR_EFFORT : null),
+    effort: thread.effort ?? ctx.projectDefault(thread).effort ?? ENGINES.codex.defaults[thread.kind].effort,
     approvalsReviewer: "user",
     outputSchema: thread.kind === "coordinator" ? COORDINATOR_OUTPUT_SCHEMA : undefined,
   });

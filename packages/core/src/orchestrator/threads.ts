@@ -1,3 +1,4 @@
+import { ENGINE_IDS, isLocalEngine } from "../engines.ts";
 import { sessionEngine, localEngine } from "./shared.ts";
 import { t as translate } from "../i18n.ts";
 import { wrapMessage } from "../prompts.ts";
@@ -49,7 +50,7 @@ export function backgroundFor(ctx: Context, threadId: string): boolean { return 
    */
 export async function createProject(ctx: Context, input: { engine?: Project["engine"]; name: string; repoPath?: string; repoUrl?: string; instructions?: string; runnerId?: string }): Promise<Project> {
   const now = Date.now();
-  const base = { ...(input.engine === "agy" || input.engine === "claude" ? { engine: input.engine } : {}), id: id("prj"), name: input.name.trim() || translate("core.untitled"), instructions: input.instructions?.trim() ?? "", coordinatorThreadId: id("thr"), createdAt: now };
+  const base = { ...(input.engine && ENGINE_IDS.includes(input.engine) && isLocalEngine(input.engine) ? { engine: input.engine } : {}), id: id("prj"), name: input.name.trim() || translate("core.untitled"), instructions: input.instructions?.trim() ?? "", coordinatorThreadId: id("thr"), createdAt: now };
   let project: Project;
   if (input.repoPath?.trim()) {
     const runner = ctx.runner(input.runnerId);

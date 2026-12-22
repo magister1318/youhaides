@@ -7,6 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { JsonRpcPeer } from "../codex/rpc.ts";
+import { claudeChoice, ENGINES } from "../engines.ts";
 import type { AccountState } from "../types.ts";
 type Usage = AccountState["usage"];
 
@@ -25,7 +26,7 @@ type Proc = {
 type Launch = { cancelled: boolean; queued: Input[]; result?: Promise<Reply> };
 type Session = {
   cwd: string; coordinator: boolean; instructions: string; servers: Record<string, unknown>;
-  resume: boolean; model: string; effort: string | null;
+  resume: boolean; model: string; effort: string;
   launching?: Launch;
   running?: Proc;
 };
@@ -35,6 +36,10 @@ type Session = {
  * shows as a turn of its own instead of being dropped.
  */
 export const CLAUDE_TURN = "_youhaness/turn";
+/** ACP extension notification: Claude Code answered with another model than the one picked. */
+export const CLAUDE_MODEL = "_youhaness/model";
+/** Stands in when the picked model is busy, unknown to this Claude Code or not in the plan. */
+const FALLBACK_MODEL = ENGINES.claude.defaults.worker.model!;
 /** How long a finished turn may wait for background commands it started. */
 export const BACKGROUND_WAIT_MS = 30_000;
 
@@ -107,7 +112,8 @@ export class ClaudeCli {
       this.sessions.set(id, {
         cwd: params.cwd, coordinator: params.mcpServers[0].name === "youhaness_coordinator",
         instructions: params._meta?.antigravity?.systemPrompt?.append ?? "",
-        servers: serverConfig(params.mcpServers), resume: method === "session/resume", model: "sonnet", effort: params.mcpServers[0].name === "youhaness_coordinator" ? "low" : "high",
+        servers: serverConfig(params.mcpServers), resume: method === "session/resume",
+        ...claudeChoice(params.mcpServers[0].name === "youhaness_coordinator" ? "coordinator" : "worker"),
       });
       return { sessionId: id };
     }
@@ -116,6 +122,9 @@ export class ClaudeCli {
     if (!s) throw new Error("Unknown Claude session");
     if (method === "session/close") { s.running?.stop(); this.sessions.delete(id); return {}; }
     if (method !== "session/prompt") throw new Error("Unknown Claude request");
+    // Picked in the app for this turn. A process still running takes a new model with its next turn
+    // (see `prompt`); a new effort needs a new process.
+    if (params.choice) Object.assign(s, params.choice);
     const content = params.prompt.map((b: any) => b.type === "image"
       ? { type: "image", source: { type: "base64", media_type: b.mimeType, data: b.data } } : b);
     const message = { type: "user", uuid:randomUUID(), session_id: id, parent_tool_use_id: null, message: { role: "user", content } };
@@ -165,7 +174,8 @@ export class ClaudeCli {
         "--include-partial-messages", "--permission-mode", "default", "--permission-prompt-tool", "stdio",
         "--strict-mcp-config", "--mcp-config", config, "--append-system-prompt-file", instructions,
         "--setting-sources", "user", "--model", s.model, s.resume ? "--resume" : "--session-id", id];
-      if (s.effort) args.push("--effort", s.effort);
+      args.push("--effort", s.effort);
+      if (s.model !== FALLBACK_MODEL) args.push("--fallback-model", FALLBACK_MODEL);
       if (s.coordinator) args.push("--tools", "Read,Glob,Grep");
       if (launch.cancelled) { await removeDir(); return { stopReason: "cancelled" }; }
       child = spawn(bin!, args, { cwd: s.cwd, windowsHide: true, stdio: "pipe" });
@@ -230,10 +240,14 @@ export class ClaudeCli {
       if (!background.size) idle = setTimeout(() => { closeTurn(success(held)); endInput(); }, 1000);
       cap ??= setTimeout(() => closeTurn(success(held)), this.backgroundWaitMs);
     };
-    let exited!: () => void;
+    let exited!: () => void, model = s.model;
     const proc: Proc = {
       prompt: input => {
         if (ended || proc.cancelled || !stdin.writable) return null;
+        if (!turn && s.model !== model) {
+          model = s.model;
+          send({ type: "control_request", request_id: "youhaness-model-" + input.uuid, request: { subtype: "set_model", model } });
+        }
         const t = turn ?? openTurn(true);
         resume();
         pending.add(input.uuid);
@@ -317,6 +331,8 @@ export class ClaudeCli {
           } else if (msg.type === "system" && msg.session_id === id) {
             // A background command can trigger another Claude run (including
             // permission requests) after the original command's result.
+            if (msg.subtype === "model_fallback" && msg.fallback_model)
+              hub.notify(CLAUDE_MODEL, { sessionId: id, picked: s.model, used: String(msg.fallback_model) });
             if (msg.subtype === "background_tasks_changed" && Array.isArray(msg.tasks)) {
               background.clear();
               for (const task of msg.tasks) if (task?.task_id) background.add(task.task_id);

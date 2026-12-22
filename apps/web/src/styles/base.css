@@ -261,13 +261,13 @@ kbd { font-family: var(--font); font-size: 11px; color: var(--muted); border: 1p
 .dot { display: inline-block; width: 7px; min-width: 7px; max-width: 7px; height: 7px; min-height: 7px; max-height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
 /* A working state dot is a place marker; the activity line is what moves. */
 .dot.working { background: var(--working); box-shadow: 0 0 0 3px color-mix(in srgb, var(--working) 22%, transparent); }
-.dot.blocked { background: var(--warn); }
+.dot.blocked, .dot.decision, .dot.approval { background: var(--warn); }
 .dot.done { background: var(--accent); }
 .dot.review { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); flex: none; min-height: 7px; }
 .dot.failed { background: var(--danger); }
 .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--hover); color: var(--text-2); }
 .pill.working { background: color-mix(in srgb, var(--working) 14%, transparent); color: var(--working); }
-.pill.blocked { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.pill.blocked, .pill.decision, .pill.approval { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 .pill.done { background: var(--accent-soft); color: var(--accent); }
 .pill.failed { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
 .spinner { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--working); animation: spin .8s linear infinite; vertical-align: -2px; flex: none; }

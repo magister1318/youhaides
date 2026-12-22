@@ -197,6 +197,7 @@ export class Orchestrator extends EventEmitter {
       archiveThread: (...args) => this.archiveThread(...args),
       pinThread: (...args) => this.pinThread(...args),
       resumeThread: (...args) => this.resumeThread(...args),
+      retryThread: (...args) => this.retryThread(...args),
       updateProject: (...args) => this.updateProject(...args),
       reorderProjects: (...args) => this.reorderProjects(...args),
       moveProject: (...args) => this.moveProject(...args),
@@ -445,6 +446,7 @@ export class Orchestrator extends EventEmitter {
   archiveThread(threadId: string, archived: boolean): void { return threads.archiveThread(this.context, threadId, archived); }
   pinThread(threadId: string, pinned: boolean): void { return threads.pinThread(this.context, threadId, pinned); }
   resumeThread(threadId: string): Promise<void> { return threads.resumeThread(this.context, threadId); }
+  retryThread(threadId: string): Promise<void> { return turns.retryThread(this.context, threadId); }
   updateProject(projectId: string, patch: { filePin?: { key: string; pinned: boolean }; name?: string; instructions?: string; defaults?: Project["defaults"]; allow?: AllowRule[]; mcpOff?: string[]; pinned?: boolean; routines?: Array<Partial<Routine>> }): void { return threads.updateProject(this.context, projectId, patch); }
   reorderProjects(ids: string[]): void { return threads.reorderProjects(this.context, ids); }
   moveProject(projectId: string, to: { repoPath?: string; repoUrl?: string }): Promise<void> { return threads.moveProject(this.context, projectId, to); }

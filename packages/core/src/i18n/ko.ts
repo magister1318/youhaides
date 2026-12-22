@@ -1,4 +1,6 @@
 export const ko = {
+  "claude.model_fallback": "고른 모델({model})을 지금 쓸 수 없어 {used} 모델로 답합니다. 다음 지시 때 고른 모델을 다시 시도합니다.",
+  "turns.trying_again": "다시 시도합니다.",
   "claude.failed": "Claude Code 실행 실패. 설치, claude auth login 로그인 상태 및 사용 한도를 확인하세요.",
   "agy.missing": "Antigravity CLI를 설치해 agy를 PATH에 추가한 뒤 유하네스를 다시 시작하세요.",
   "agy.login": "터미널에서 agy login으로 로그인한 뒤 다시 보내세요.",

@@ -1,25 +1,31 @@
 import { formatDate, formatRelative, t as translate } from "./i18n/index.ts";
-import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, createContext, useContext, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import type { ThreadState } from "../../../packages/core/src/types.ts";
+import type { Thread } from "../../../packages/core/src/types.ts";
+import { statusLabel, waitingThreads, type ThreadStatus } from "./workspaceLogic.ts";
 
-export const STATE_LABEL: Record<ThreadState, string> = {
-  get idle() { return translate("ui.waiting"); },
-  get working() { return translate("conversation.working"); },
-  get blocked() { return translate("ui.needs_attention"); },
-  get review() { return translate("threadList.in_review"); },
-  get done() { return translate("conversation.done"); },
-  get failed() { return translate("conversation.failed"); },
-};
+/** Which threads wait for the person (see waitingThreads); set once around the app. */
+export const WaitingThreads = createContext<ReturnType<typeof waitingThreads>>(new Map());
 
-export function StateDot({ state }: { state: ThreadState }) {
-  return <span className={`dot ${state}`} aria-label={STATE_LABEL[state]} />;
+/** A thread's status and its name, the same on every screen. */
+export function useThreadStatus(): (t: Thread) => { status: ThreadStatus; label: string } {
+  const waiting = useContext(WaitingThreads);
+  return (t) => {
+    const status = waiting.get(t.id) ?? t.state;
+    return { status, label: statusLabel(status) };
+  };
 }
 
-export function StatePill({ state }: { state: ThreadState }) {
+export function StateDot({ thread }: { thread: Thread }) {
+  const { status, label } = useThreadStatus()(thread);
+  return <span className={`dot ${status}`} role="img" aria-label={label} title={label} />;
+}
+
+export function StatePill({ thread }: { thread: Thread }) {
+  const { status, label } = useThreadStatus()(thread);
   return (
-    <span className={`pill ${state}`}>
-      <StateDot state={state} /> {STATE_LABEL[state]}
+    <span className={`pill ${status}`}>
+      <span className={`dot ${status}`} aria-hidden="true" /> {label}
     </span>
   );
 }

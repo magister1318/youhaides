@@ -10,6 +10,12 @@
 - **비용**: 유하네스는 무료(Apache-2.0)입니다. AI 사용량과 과금은 선택한 서비스의 계정과 요금제에 따릅니다.
 - **내 데이터**: 대화와 파일은 PC에 저장되며 요청과 첨부 자료는 선택한 AI 서비스에 전송됩니다. **유하랩스는 아무것도 받지 않습니다.** 선택한 백업은 내 GitHub 비공개 저장소에 올라갑니다. 휴대폰을 연결하면 내 PC와 휴대폰이 암호화해서 데이터를 주고받습니다.
 
+### 1.6.0 업데이트
+
+- **Claude 모델 고르기**: Claude Code 프로젝트에서 Opus 5.6, Fable 5.2, Sonnet, Haiku 5.5와 추론 강도를 고를 수 있습니다. 프로젝트 설정에서 프로젝트 채팅과 작업 스레드의 기본값을, 입력창에서 스레드마다 다르게 정합니다. 바꾸지 않으면 전과 같이 Sonnet으로 실행합니다. 고른 모델을 쓸 수 없을 때는 멈추지 않고 Sonnet이 이어서 답하며, 대화에 그 사실을 알립니다.
+- **어디서나 같은 상태 이름**: 목록, 상태 보드, 대화에서 **결정 필요**, **승인 필요**, **작업 중**, **검토 대기**, **실패**, **완료**로 똑같이 보입니다.
+- **다시 시도**: 실패한 작업이 상태 보드 맨 위에 이유와 함께 나옵니다. 버튼을 누르면 마지막 지시를 다시 쓰지 않아도 이어서 합니다.
+
 ### 1.5.2 업데이트
 
 "프로젝트에서 항상 허용"이 이어 붙인 명령까지 살핍니다. `git status`를 허용했다고 `git status && 다른 명령`이 그냥 통과하지 않습니다. 모두 허용한 명령이면 묻지 않고, 처음 보는 명령이 섞였을 때만 묻습니다. 버튼 한 번으로 남은 명령을 함께 허용할 수 있고, 이미 저장한 허용은 그대로 씁니다. PR 댓글이나 다른 스레드의 보고가 사용자의 말처럼 꾸며져도 스레드가 구별할 수 있게 했습니다.
@@ -34,7 +40,7 @@
    ![SmartScreen 경고 넘기기: ① 추가 정보 → ② 실행](docs/images/smartscreen.png)
 3. 첫 실행 안내 또는 새 프로젝트의 **프로젝트 AI**에서 엔진을 선택합니다. 기존 프로젝트와 기본 선택은 Codex입니다. 프로젝트 채팅과 작업 스레드는 같은 엔진을 사용합니다.
    - **Codex**를 고르면 앱에서 설치 상태를 확인하고 ChatGPT에 로그인합니다.
-   - **Claude Code**는 별도 설치 후 터미널에서 `claude auth login`으로 로그인하세요. Sonnet을 사용하며 프로젝트 채팅은 낮은 추론 강도, 작업 스레드는 높은 강도로 실행됩니다. CLI가 제공하는 경우 사이드바에서 5시간·주간 사용량을 확인할 수 있습니다.
+   - **Claude Code**는 별도 설치 후 터미널에서 `claude auth login`으로 로그인하세요. 처음에는 Sonnet으로 실행되고(프로젝트 채팅은 낮은 추론 강도, 작업 스레드는 높은 강도), 프로젝트 설정이나 입력창에서 Opus 5.6 같은 다른 모델로 바꿀 수 있습니다. CLI가 제공하는 경우 사이드바에서 5시간·주간 사용량을 확인할 수 있습니다.
    - **Antigravity CLI**는 별도 설치합니다. 터미널에서 `agy login`으로 로그인한 뒤 유하네스를 다시 시작하세요. `agy acp`를 지원하는 버전이 PATH에 필요합니다. CLI 기본 모델과 권한 설정을 사용하며 Codex 전용 샌드박스와 외부 MCP 설정은 적용되지 않습니다.
 
 ### 백업과 다른 PC로 옮기기
@@ -52,6 +58,8 @@ PC에서 유하네스를 켜 두고 **설정 → 휴대폰**에서 연결하면 
 ---
 
 ## English
+
+**1.6.0** lets you pick the Claude model in Claude Code projects: Opus 5.6, Fable 5.2, Sonnet or Haiku 5.5, with a reasoning effort. Set defaults in project settings or choose per thread in the message box; if you change nothing it keeps using Sonnet. When the chosen model cannot be used, Sonnet carries on and the chat says so. A thread now has the same status name everywhere (Decision needed, Approval needed, Working, In review, Failed, Done). Failed work appears at the top of the status board with the reason, and **Try again** sends the last instruction once more.
 
 **1.5.2** checks every command in a joined line. Allowing `git status` in a project no longer lets `git status && something` through on its own. If each command is already allowed, nothing is asked; if one is new, a single click allows what is missing. Saved permissions keep working. Pull request comments and thread reports can no longer imitate a message from you.
 
@@ -77,7 +85,7 @@ Youhaness is a "project chat + task threads" workspace that runs on **Codex, Ant
    The window appears in your Windows language. This picture is from Korean Windows: ① is **More info**, ② is **Run anyway**.
 3. Choose **Project AI** during setup or when creating a project. Project chat and workers share one engine. Existing projects keep Codex, the default.
    - For **Codex**, check installation and sign into ChatGPT in the app.
-   - Install **Claude Code** and run `claude auth login`. Sonnet uses low effort in project chat and high effort in workers. The sidebar shows five-hour and weekly usage when reported by the CLI.
+   - Install **Claude Code** and run `claude auth login`. It starts with Sonnet (low effort in project chat, high effort in workers); choose another model such as Opus 5.6 in project settings or the message box. The sidebar shows five-hour and weekly usage when reported by the CLI.
    - Install **Antigravity CLI** separately, put a version supporting `agy acp` on PATH, run `agy login` in a terminal and restart Youhaness. The CLI uses its own default model and permissions. Codex sandbox and external MCP settings do not apply.
 
 ### Backup and moving to another PC
@@ -95,6 +103,8 @@ The project-and-thread behaviour Youhaness follows is written down in plain word
 ---
 
 ## 日本語
+
+**1.6.0** では、Claude Code のプロジェクトで Opus 5.6、Fable 5.2、Sonnet、Haiku 5.5 と推論強度を選べます。プロジェクト設定で既定値を、入力欄でスレッドごとの設定を変えられ、変更しなければこれまでどおり Sonnet で動きます。選んだモデルが使えないときは Sonnet が続けて回答し、会話でお知らせします。スレッドの状態は、どの画面でも同じ名前（決定が必要、承認が必要など）で表示されます。失敗した作業は理由とともにステータスボードの一番上に表示され、**もう一度試す** で最後の指示をもう一度送れます。
 
 **1.5.2** では、つないだコマンドを一つずつ確認します。`git status` を許可しただけで `git status && 別のコマンド` が通ることはありません。すべて許可済みなら確認せず、初めてのコマンドが含まれるときだけ確認し、1回のクリックで残りをまとめて許可できます。保存済みの許可はそのまま使えます。PRのコメントやほかのスレッドの報告が、利用者のメッセージに見せかけることもできなくなりました。
 
@@ -120,7 +130,7 @@ The project-and-thread behaviour Youhaness follows is written down in plain word
    画面は Windows の言語で表示されます。この画像は韓国語版 Windows のものです。① が **詳細情報**、② が **実行** です。
 3. 初回ガイドまたは新規作成時に **プロジェクトの AI** を選びます。チャットと作業スレッドは同じ AI を使用します。既存のプロジェクトと既定の選択は Codex です。
    - **Codex** はアプリでインストールを確認し、ChatGPT にログインします。
-   - **Claude Code** をインストールし、`claude auth login` でログインしてください。Sonnet の推論強度はチャットで低、作業スレッドで高です。CLI が提供する場合、5 時間と週間の使用量を表示します。
+   - **Claude Code** をインストールし、`claude auth login` でログインしてください。最初は Sonnet で実行し（チャットは低、作業スレッドは高）、プロジェクト設定や入力欄で Opus 5.6 などに変更できます。CLI が提供する場合、5 時間と週間の使用量を表示します。
    - **Antigravity CLI** は `agy acp` 対応版を別途インストールして PATH に追加し、ターミナルで `agy login` を実行してからユハネスを再起動してください。CLI の既定モデルと権限が適用されます。Codex のサンドボックスと外部 MCP 設定は適用されません。
 
 ### バックアップと別の PC への移行

@@ -1,3 +1,4 @@
+import { modelsFor } from "./engine.ts";
 import { t as translate } from "./i18n/index.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { waitingIn } from "./Inbox.tsx";
@@ -53,7 +54,7 @@ export function useAppWorkspace() {
   const project = chat ? (state.projects.find((p) => p.id === chat.projectId) ?? null) : null;
   const open = state.threads.find((t) => t.id === openId && t.projectId === project?.id) ?? null;
   const runner = runnerOf(state, project, chat);
-  const models = runner?.models ?? [];
+  const models = modelsFor(project, runner);
   const panes = usePaneWidths();
   // A phone shows one pane at a time: the menu, the project chat, the thread list or a thread.
   const narrow = useNarrow();

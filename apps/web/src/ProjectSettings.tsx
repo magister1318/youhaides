@@ -1,3 +1,4 @@
+import { ENGINES, engineOf, isLocalEngine } from "../../../packages/core/src/engines.ts";
 import { t as translate, effortLabel } from "./i18n/index.ts";
 import { useEffect, useState } from "react";
 import type { ModelChoice, ModelOption, Project } from "../../../packages/core/src/types.ts";
@@ -7,14 +8,14 @@ import { type PageCommand } from "./useYouhaness.ts";
 
 type Send = (cmd: PageCommand) => void;
 
-function ModelSelect({ label, models, value, onChange }: { label: string; models: ModelOption[]; value: ModelChoice | undefined; onChange: (v: ModelChoice) => void }) {
+function ModelSelect({ label, unset, models, value, onChange }: { unset: string; label: string; models: ModelOption[]; value: ModelChoice | undefined; onChange: (v: ModelChoice) => void }) {
   const model = models.find((m) => m.id === value?.model) ?? null;
   const efforts = model?.efforts ?? [...new Set(models.flatMap((m) => m.efforts))];
   return (
     <div className="field-row">
       <span>{label}</span>
       <select value={value?.model ?? ""} onChange={(e) => onChange({ model: e.target.value || null, effort: value?.effort ?? null })}>
-        <option value="">{translate("projectSettings.follow_codex_settings")}</option>
+        <option value="">{unset}</option>
         {models.map((m) => <option key={m.id} value={m.id}>{m.displayName}</option>)}
       </select>
       <select value={value?.effort ?? ""} onChange={(e) => onChange({ model: value?.model ?? null, effort: e.target.value || null })}>
@@ -34,6 +35,8 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
   models: ModelOption[];
   send: Send;
 }) {
+  const engine = engineOf(project), local = isLocalEngine(engine);
+  const unset = translate(local ? "composer.app_default" : "projectSettings.follow_codex_settings");
   const [name, setName] = useState(project.name);
   const [instructions, setInstructions] = useState(project.instructions);
   const [defaults, setDefaults] = useState(project.defaults ?? {});
@@ -41,7 +44,7 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
   const [mcpOff, setMcpOff] = useState(project.mcpOff ?? []);
   useEffect(() => {
     if (!open) return;
-    if (project.engine !== "agy" && project.engine !== "claude" && !mcp) send({ type: "loadMcp" });
+    if (!local && !mcp) send({ type: "loadMcp" });
     setMcpOff(project.mcpOff ?? []);
     setName(project.name);
     setInstructions(project.instructions);
@@ -66,13 +69,16 @@ export function ProjectSettingsDialog({ open, onOpenChange, project, location, m
             <label>{translate("projectSettings.project_instructions")}{" "}<textarea rows={5} value={instructions} placeholder={translate("projectSettings.rules_for_all_threads_and_the_coordinator")} onChange={(e) => setInstructions(e.target.value)} />
               <span className="muted small">{translate("projectSettings.applies_to_the_coordinator_and_all_threads")}</span>
             </label>
-            {project.engine === "claude" ? <div className="field"><b>Claude Code</b><span className="muted small">{translate("engine.claude")}</span></div> : project.engine === "agy" ? <div className="field"><b>Antigravity CLI</b><span className="muted small">{translate("engine.hint")}</span></div> : <>
+            {local && <div className="field"><b>{ENGINES[engine].name}</b><span className="muted small">{translate(engine === "claude" ? "engine.claude" : "engine.hint")}</span></div>}
+            {(!local || models.length > 0) && (
             <div className="field">
               <div className="field-label">{translate("composer.default_model")}</div>
-              <ModelSelect label={translate("appDialogs.coordinator")} models={models} value={defaults.coordinator} onChange={(v) => setDefaults({ ...defaults, coordinator: v })} />
-              <ModelSelect label={translate("projectSettings.new_thread")} models={models} value={defaults.thread} onChange={(v) => setDefaults({ ...defaults, thread: v })} />
+              <ModelSelect unset={unset} label={translate("appDialogs.coordinator")} models={models} value={defaults.coordinator} onChange={(v) => setDefaults({ ...defaults, coordinator: v })} />
+              <ModelSelect unset={unset} label={translate("projectSettings.new_thread")} models={models} value={defaults.thread} onChange={(v) => setDefaults({ ...defaults, thread: v })} />
               <span className="muted small">{translate("projectSettings.a_model_selected_in_a_thread_takes")}</span>
             </div>
+            )}
+            {!local && <>
             <div className="field">
               <div className="field-label">{translate("projectSettings.allow_without_asking")}</div>
               {allow.length === 0 ? (

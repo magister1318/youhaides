@@ -1,3 +1,4 @@
+import { engineOf } from "../../../packages/core/src/engines.ts";
 /**
  * What the schedule pages show: routine rows with their status, rule descriptions, run outcomes
  * and times in a routine's own zone. Pure (Intl and the translation catalog only) so it is tested
@@ -46,7 +47,7 @@ export function routineRows(projects: Project[], threads: Thread[], now: number)
   const byId = new Map(threads.map((x) => [x.id, x]));
   return projects.flatMap((project) => (project.routines ?? []).map((routine) => {
     const { run, thread } = lastRunOf(routine, byId);
-    return { routine, project, engine: project.engine ?? "codex", status: routineStatus(routine, run, thread, now), lastRun: run, lastThread: thread };
+    return { routine, project, engine: engineOf(project), status: routineStatus(routine, run, thread, now), lastRun: run, lastThread: thread };
   }));
 }
 

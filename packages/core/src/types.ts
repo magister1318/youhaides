@@ -284,6 +284,8 @@ export interface Thread {
   pr?: { url: string; state: "open" | "merged" | "closed"; seen: string[]; checkedAt?: number; failing?: string[] };
   /** The person chose "always allow": Youhaness answers this thread's approval requests itself. */
   alwaysAllow?: boolean;
+  /** Only while `failed`: why, and the instruction "Try again" sends once more. */
+  failure?: { reason: string; input?: PendingInput };
   /** The app restarted while this thread was working; the turn was lost. */
   interrupted?: boolean;
   /** The project instructions this thread's Codex context has (a fingerprint, see withNewInstructions). */
@@ -514,6 +516,8 @@ export interface RunnerInfo {
   models: ModelOption[];
   /** What Codex uses when Youhaness does not pick: its config.toml model and effort, and its version. */
   codexDefaults: ModelChoice & { version: string | null };
+  /** Claude models to pick from and what is used otherwise. Missing on a PC before 1.6, which cannot switch models. */
+  claude?: { models: ModelOption[]; defaults: Record<ThreadKind, ModelChoice> };
   /** The Youhaness desktop app running this PC's runner; null for a runner started by hand. */
   appVersion?: string | null;
 }
@@ -684,6 +688,7 @@ export type UiCommand =
   | { type: "loadRoutineRuns"; projectId: string; routineId: string; before?: number; limit?: number }
   | { type: "setAlwaysAllow"; threadId: string; on: boolean }
   | { type: "resumeThread"; threadId: string }
+  | { type: "retryThread"; threadId: string }
   | { type: "loadReview"; threadId: string }
   | { type: "loadLibrary"; projectId: string }
   | { type: "deleteShared"; projectId: string; path: string | null }

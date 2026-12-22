@@ -75,7 +75,7 @@ async function startCodex(): Promise<CodexAppServer> {
   }
 }
 
-const claude = mock ? undefined : new LocalAcpEngine(undefined, new ClaudeCli());
+const claude = new LocalAcpEngine(undefined, new ClaudeCli(mock ? [process.execPath, join(here, "../test/mock-claude.mjs")] : undefined));
 const agy = mock ? undefined : new LocalAcpEngine();
 /** Says why the app cannot start, on the desktop's start page too, and ends. */
 async function cannotStart(error: unknown): Promise<never> {
@@ -179,7 +179,7 @@ const backup = new Backups(orch, host, !mock);
 const mockGitHub = mock && process.env.YOUHANESS_MOCK_GITHUB_URL;
 const mockOrigin = mockGitHub && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(mockGitHub) ? mockGitHub : undefined;
 const mockStun = mock && process.env.YOUHANESS_MOCK_STUN;
-const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "1.5.2", testRtc: mock,
+const phone = new PhoneService({ dataDir, orch, token, version: process.env.YOUHANESS_APP_VERSION ?? "1.6.0", testRtc: mock,
   testStun: mockStun && /^stun:127\.0\.0\.1:\d{1,5}$/.test(mockStun) ? mockStun : undefined,
   ...(mock ? {
     clientId: mockOrigin ? undefined : "",

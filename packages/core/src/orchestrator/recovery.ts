@@ -1,3 +1,4 @@
+import { failThread } from "./state.ts";
 import { sessionEngine } from "./shared.ts";
 import { t as translate } from "../i18n.ts";
 import { type PrStatus } from "../host.ts";
@@ -83,10 +84,9 @@ export function recoverWorking(ctx: Context, now: number): void {
       ctx.addMessage(thread.id, "system", translate("recovery.task_preparation_was_interrupted_sending_the_saved"));
       void ctx.deliver(thread, input.text, input.images, input);
     } else {
-      ctx.addMessage(thread.id, "system", thread.pendingInput?.recovered
+      failThread(ctx, thread, thread.pendingInput?.recovered
         ? translate("recovery.task_preparation_was_interrupted_again_and_the")
-        : translate("recovery.task_preparation_was_interrupted_and_the_saved"));
-      ctx.setState(thread, "failed");
+        : translate("recovery.task_preparation_was_interrupted_and_the_saved"), thread.pendingInput);
     }
   }
 }
