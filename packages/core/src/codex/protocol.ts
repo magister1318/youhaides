@@ -94,23 +94,6 @@ export interface DynamicToolCallResponse {
   success: boolean;
 }
 
-export interface CommandApprovalParams {
-  threadId: string;
-  turnId: string;
-  itemId: string;
-  reason?: string | null;
-  command?: string | null;
-  cwd?: string | null;
-}
-
-export interface FileChangeApprovalParams {
-  threadId: string;
-  turnId: string;
-  itemId: string;
-  reason?: string | null;
-  grantRoot?: string | null;
-}
-
 export type ApprovalDecision = "accept" | "acceptForSession" | "decline" | "cancel";
 
 export type LoginStartParams = { type: "chatgpt" } | { type: "chatgptDeviceCode" };

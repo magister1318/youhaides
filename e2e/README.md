@@ -13,3 +13,7 @@ When Playwright is available on the Node module path, the script also checks onb
 For phone connection, build the local and remote web apps, install Chromium with `npx playwright install chromium`, and run `node --import tsx e2e/stage2-phone.mjs`. This runs a loopback GitHub mock and checks both the WebRTC direct connection and the Data connection through the signal repository. `YOUHANESS_S2_SHOTS` saves the phone and PC wizard screenshots in light and dark. The QR in those screenshots uses fixture credentials.
 
 `node e2e/reading-position.cjs` checks at 390×844 that the message being read moves at most 4 px when a row above it grows and when older messages load above it. `node e2e/result-seen.cjs` checks that a finished thread's result counts as seen only after the thread is opened and the result is shown. Both use the same local mock setup and need the web build.
+
+On Windows, run the phone check from PowerShell, not Git Bash: Git Bash puts its own `whoami` first, and the PC then cannot store the connection safely, so no QR appears.
+
+To change the version everywhere it is written, run `node scripts/set-version.mjs <version>`; `--check` reports places that disagree.

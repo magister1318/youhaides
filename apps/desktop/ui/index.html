@@ -25,15 +25,15 @@
   <main>
     <img src="logo.svg" alt="">
     <h1 id="name">유하네스</h1>
-    <p id="status">이 PC에서 Codex를 시작하는 중입니다…</p>
+    <p id="status">유하네스를 시작하는 중입니다…</p>
     <p id="problem" role="alert" hidden></p>
     <div class="bar" role="progressbar" aria-labelledby="status"></div>
   </main>
   <script>
     // The window opens before the local server answers; say so in the system language.
     const text = {
-      en: ["Youhaness", "Starting Codex on this PC…", "Youhaness could not start. Trying again…", "It ended several times while starting. Details are in the log: "],
-      ja: ["ユハネス", "このPCでCodexを起動しています…", "ユハネスを起動できませんでした。再試行しています…", "起動中に何度も終了しました。詳しくはログを確認してください: "],
+      en: ["Youhaness", "Starting Youhaness…", "Youhaness could not start. Trying again…", "It ended several times while starting. Details are in the log: "],
+      ja: ["ユハネス", "ユハネスを起動しています…", "ユハネスを起動できませんでした。再試行しています…", "起動中に何度も終了しました。詳しくはログを確認してください: "],
     }[(navigator.language || "ko").slice(0, 2)];
     if (text) {
       document.documentElement.lang = navigator.language.slice(0, 2);

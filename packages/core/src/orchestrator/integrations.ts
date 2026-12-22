@@ -173,7 +173,7 @@ export async function diagnostics(ctx: Context, runnerId: string): Promise<Diagn
     try {
       pc = await r.host.diagnostics();
     } catch (err) {
-      pcError = /unknown|not found|method/i.test(errMsg(err)) ? translate("integrations.this_version_of_youhaness_cannot_provide_pc") : errMsg(err);
+      pcError = errMsg(err);
     }
   }
   return {
@@ -206,11 +206,7 @@ export async function refreshCodex(ctx: Context, runnerId: string): Promise<stri
     return translate("integrations.downloading_codex_it_will_switch_versions_and", { latest: check.latest, count });
   }
   if (check) return translate("integrations.codex_is_up_to_date_refreshed_the", { running: check.running, count });
-  // Runners from before desktop 0.1.17 pass the call on to Codex, which does not know it.
-  const old = /updateCodex|method not found|unknown variant/i.test(failure ?? "");
-  return old
-    ? translate("integrations.refreshed_the_model_list_update_the_youhaness", { count })
-    : translate("integrations.refreshed_the_model_list_could_not_check", { count, failure });
+  return translate("integrations.refreshed_the_model_list_could_not_check", { count, failure });
 }
 
 export function updateApp(ctx: Context, runnerId: string): Promise<void> {
@@ -218,13 +214,7 @@ export function updateApp(ctx: Context, runnerId: string): Promise<void> {
 }
 
 export async function hostCall<T>(ctx: Context, runnerId: string, fn: (h: Host) => Promise<T>): Promise<T> {
-  const r = ctx.runner(runnerId);
-  try {
-    return await fn(ctx.hostOf(r));
-  } catch (err) {
-    if (/unknown host call|writeUpload|method not found|unknown variant/i.test(errMsg(err))) throw new Error(translate("integrations.youhaness_on_is_outdated_update_it_on", { name: r.info.name }));
-    throw err;
-  }
+  return fn(ctx.hostOf(ctx.runner(runnerId)));
 }
 
 export function memoryFiles(ctx: Context, projectId: string): Array<{ name: string; content: string }> {

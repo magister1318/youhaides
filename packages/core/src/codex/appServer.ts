@@ -1,3 +1,4 @@
+import { APP_VERSION } from "../version.ts";
 import { t as translate } from "../i18n.ts";
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { isAbsolute } from "node:path";
@@ -47,7 +48,7 @@ export class CodexAppServer extends CodexClient {
 
     const conn = new JsonRpcConnection(child.stdout!, child.stdin!);
     const init = await conn.request("initialize", {
-      clientInfo: { name: "youhaness", title: "Youhaness", version: this.opts.clientVersion ?? "1.6.0" },
+      clientInfo: { name: "youhaness", title: "Youhaness", version: this.opts.clientVersion ?? APP_VERSION },
       // dynamicTools on thread/start is an experimental field.
       capabilities: { experimentalApi: true, requestAttestation: false },
     });

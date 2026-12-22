@@ -106,14 +106,6 @@ export class JsonRpcPeer extends EventEmitter {
     }
   }
 
-  /**
-   * Send every request still waiting for an answer again, e.g. to a restarted server that never
-   * saw them. Answers to the first sending, if any arrive, are matched the same way.
-   */
-  resendPending(): void {
-    for (const [id, p] of this.pending) this.write({ id, method: p.method, params: p.params });
-  }
-
   /** Fail every request still waiting for an answer, e.g. because the other side restarted. */
   failPending(reason: string): void {
     const pending = [...this.pending.values()];

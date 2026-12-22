@@ -1,4 +1,4 @@
-# 유하네스 하네스 명세 (v0.2)
+# 유하네스 하네스 명세
 
 > **English summary.** This file describes, in plain words, how a "Claude-projects-style" workspace behaves from the user's side: a project chat with a coordinator, task threads that run in parallel, mid-turn instructions, checklists, decision cards, and project memory. Youhaness implements this behaviour with Codex, Antigravity CLI or Claude Code. It is written from what a user sees and experiences, not copied from any vendor's internal prompts. When Youhaness changes how it behaves, this file changes first.
 

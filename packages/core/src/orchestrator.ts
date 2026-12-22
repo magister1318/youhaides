@@ -504,7 +504,7 @@ export class Orchestrator extends EventEmitter {
   private deliverNow(thread: Thread, runner: Runner, input: PendingInput): Promise<void | false> { return turns.deliverNow(this.context, thread, runner, input); }
   private ensureCodexThread(thread: Thread, runner: Runner, shared: string | null | undefined = undefined): Promise<string> { return turns.ensureCodexThread(this.context, thread, runner, shared); }
   private prepareThread(thread: Thread, project: Project, runner: Runner): Promise<void> { return turns.prepareThread(this.context, thread, project, runner); }
-  private chatSoFar(coord: Thread): string | Promise<string> { return turns.chatSoFar(this.context, coord); }
+  private chatSoFar(coord: Thread): string { return turns.chatSoFar(this.context, coord); }
   forkThread(threadId: string, upto?: { messageId: string; before?: boolean }): Promise<Thread> { return threads.forkThread(this.context, threadId, upto); }
   runSchedules(now: number | undefined = undefined): Promise<void> { return recovery.runSchedules(this.context, now); }
   /** Starts a run (a due slot when `now` is given, else "run now") and returns its thread, or the open run that held it; throws when nothing started. */
